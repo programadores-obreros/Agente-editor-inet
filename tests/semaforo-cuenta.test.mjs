@@ -516,3 +516,34 @@ test("25. el token no sale en nada de lo que se dibuja", async () => {
     assert.doesNotMatch(JSON.stringify(m.vigia.actual()), /tok-secreto/)
   }
 })
+
+// ── Lo que encontró la auditoría independiente del 2026-11-30 ─────────────────────────────────
+//
+// POR QUÉ FALTABAN. El test 25 recorre justo «ok → sesión inválida → error» y sólo miraba que el
+// token no saliera dibujado: nunca afirmaba que el verde se apagaba. El auditor hizo que una
+// falla NO pisara una confirmación buena y las 25 pruebas siguieron verdes: tras un 401 el
+// cuadradito seguía en verde hasta los 12 minutos.
+
+test("26. una respuesta mala APAGA el verde en el acto: sesión inválida, error y sin respuesta", async () => {
+  for (const mala of [{ estado: "sesion-invalida" }, new Error("sin red"), { estado: "no-se-pudo-confirmar" }]) {
+    const m = mundo({ leido: CON_SESION })
+    await m.vigia.latido()
+    assert.equal(m.vigia.actual().color, "verde", "precondición: arranca en verde")
+    m.respuesta = mala
+    m.ahora += S.REPREGUNTA_MS
+    await m.vigia.latido()
+    assert.deepEqual(m.vigia.actual(), { color: "amarillo", texto: S.TEXTO_SIN_COMPROBAR }, JSON.stringify(mala))
+    // Y no vuelve a verde solo: sigue amarillo mientras la plataforma no confirme de nuevo.
+    m.ahora += 2000
+    await m.vigia.latido()
+    assert.equal(m.vigia.actual().color, "amarillo")
+  }
+})
+
+test("27. un nombre con CUALQUIER arroba es un correo y no se muestra (también ＠ y ﹫)", () => {
+  for (const correo of ["juan.perez@gmail.com", "juan.perez＠gmail.com", "juan.perez﹫gmail.com", "@", "a＠b"]) {
+    assert.equal(S.nombreParaMostrar(correo), "", correo)
+  }
+  // Precondición del guardián: un nombre común sí pasa.
+  assert.equal(S.nombreParaMostrar("María Gómez"), "María Gómez")
+})

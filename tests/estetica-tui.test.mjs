@@ -377,3 +377,41 @@ test("13. el semáforo se dibuja en inicio y en la charla, aparte del logo, y el
   assert.match("sesionLocal.borrarSesionGuardada(carpeta)", ESCRIBE)
   assert.match('writeFileSync(ruta, "x")', ESCRIBE)
 })
+
+// ── Lo que encontró la auditoría independiente del 2026-11-30 ─────────────────────────────────
+
+test("14. el pedido del semáforo a la plataforma no sigue redirecciones", () => {
+  // Con un 307 a otro origen el cuadradito quedaba en verde con el nombre que mandara ESE
+  // servidor. Esta prueba es de texto (el plugin no se puede importar en Node: es JSX): cuida
+  // que nadie saque la opción, no que `fetch` la respete.
+  const pedidos = [...codigoPlugin.matchAll(/\bfetch\(([^)]*)\)/g)].map((m) => m[1])
+  // El otro `fetch` del plugin es el chequeo de versión (a GitHub, sin token): ese no cuenta.
+  const delSemaforo = pedidos.filter((p) => p.startsWith("url,"))
+  assert.equal(delSemaforo.length, 1, `esperaba UN pedido del semáforo, encontré: ${JSON.stringify(pedidos)}`)
+  assert.match(delSemaforo[0], /redirect: "error"/)
+})
+
+test("15. encender el semáforo tiene tope: un import colgado no frena el arranque", async () => {
+  // El arranque espera `encenderSemaforo`. En Windows no se pudo probar si los imports de
+  // archivos vecinos resuelven desde el hilo de la pantalla: si se cuelgan, sin tope Tecnia Bot
+  // no arranca. Primero, que el arranque lo use:
+  assert.match(codigoPlugin, /await Promise\.all\(\[hayVersionNueva\(\), conTope\(encenderSemaforo\(api\), TOPE_ENCENDIDO_MS\)\]\)/)
+  const tope = /const TOPE_ENCENDIDO_MS = ([\d_]+)\n/.exec(plugin)
+  assert.ok(tope, "no encuentro TOPE_ENCENDIDO_MS")
+  assert.ok(Number(tope[1].replaceAll("_", "")) <= 3000, "un tope de más de 3 s ya es un arranque lento")
+  // Después, que `conTope` haga lo que dice. Se saca del plugin TAL CUAL está escrita y se
+  // ejecuta: no es una copia.
+  const fuente = /\nfunction conTope<T>\([\s\S]*?\n}\n/.exec(plugin)
+  assert.ok(fuente, "no encuentro la función conTope en el plugin")
+  const { mkdtempSync, writeFileSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const archivo = join(mkdtempSync(join(tmpdir(), "tecnia-tope-")), "tope.ts")
+  writeFileSync(archivo, `export ${fuente[0].trimStart()}`)
+  const { conTope } = await import(archivo)
+  assert.equal(await conTope(Promise.resolve("listo"), 1000), "listo", "lo que termina a tiempo se devuelve")
+  assert.equal(await conTope(Promise.reject(new Error("no")), 1000), null, "lo que falla da null, no rechaza")
+  const antes = Date.now()
+  assert.equal(await conTope(new Promise(() => {}), 60), null, "lo que no termina nunca da null al llegar el tope")
+  const tardo = Date.now() - antes
+  assert.ok(tardo >= 50 && tardo < 1000, `tardó ${tardo} ms`)
+})

@@ -97,7 +97,9 @@ const LETRAS_SEGURAS = "áéíóúñÑüÜ"
  *   quepan («María Fernanda Gómez» → «María»); si ni la primera entra, se corta.
  */
 export function nombreParaMostrar(crudo: unknown): string {
-  if (typeof crudo !== "string" || crudo.includes("@")) return ""
+  // Cualquier arroba, también las que no son la del teclado (＠ de ancho completo, ﹫ chica): un
+  // nombre con arroba es un correo, y el correo no se muestra nunca.
+  if (typeof crudo !== "string" || /[@\uFF20\uFE6B]/.test(crudo)) return ""
   let limpio = ""
   for (const ch of crudo) {
     if (LETRAS_SEGURAS.includes(ch)) {

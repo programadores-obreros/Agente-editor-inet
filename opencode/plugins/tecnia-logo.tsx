@@ -564,6 +564,32 @@ const ANCHO_CON_TEXTO = 80
 type Dibujo = { color: string; texto: string }
 type Semaforo = { dibujo: () => Dibujo; angosto: () => boolean }
 
+// Tope para ENCENDER el semáforo. Encenderlo son imports y dos archivos de esta compu (7 ms
+// medidos en Linux), pero es la primera vez que este plugin importa archivos vecinos desde el
+// hilo de la pantalla, y en Windows no se pudo probar (auditoría del 2026-11-30): si ese
+// import rechaza, el `try` de abajo lo atrapa; si en cambio se queda colgado, sin este tope el
+// arranque de Tecnia Bot esperaría para siempre. Pasado el tope no hay cuadradito y el bot
+// arranca igual.
+const TOPE_ENCENDIDO_MS = 1_500
+
+/** La promesa, o `null` si no terminó a tiempo o falló. Nunca rechaza y no deja un reloj vivo. */
+function conTope<T>(promesa: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolver) => {
+    const reloj = setTimeout(() => resolver(null), ms)
+    ;(reloj as { unref?: () => void }).unref?.()
+    promesa.then(
+      (valor) => {
+        clearTimeout(reloj)
+        resolver(valor)
+      },
+      () => {
+        clearTimeout(reloj)
+        resolver(null)
+      },
+    )
+  })
+}
+
 async function encenderSemaforo(api: TuiPluginApi): Promise<Semaforo | null> {
   try {
     const [senal, logica, sesionLocal, vinculo, cuenta] = await Promise.all([
@@ -579,7 +605,11 @@ async function encenderSemaforo(api: TuiPluginApi): Promise<Semaforo | null> {
     const pedir: Parameters<typeof vinculo.leerSesion>[0]["fetch"] = (url, init) => {
       const cortes = [init.signal, alCerrar].filter((s): s is AbortSignal => Boolean(s))
       const signal = cortes.length > 1 && typeof AbortSignal.any === "function" ? AbortSignal.any(cortes) : init.signal
-      return fetch(url, { ...init, signal })
+      // `redirect: "error"`: la plataforma no redirige. Si algo en el medio contesta con una
+      // redirección, la respuesta que llegue NO es de la plataforma y no puede poner el
+      // cuadradito en verde (auditoría del 2026-11-30: con un 307 a otro origen quedaba verde
+      // «Tecnia Lab: Impostor»; el token no viajaba, pero el verde era falso).
+      return fetch(url, { ...init, signal, redirect: "error" })
     }
     // La señal va primero: si solid-js no resuelve, no se enciende nada.
     const [dibujo, publicar] = senal.crearSenal<Dibujo>({ color: "amarillo", texto: logica.TEXTO_SIN_COMPROBAR })
@@ -664,7 +694,7 @@ const tui: TuiPlugin = async (api) => {
   const version = versionInstalada()
   // El semáforo se prepara mientras se espera el chequeo de versión: son sólo
   // archivos de esta compu. La consulta a la plataforma NO se espera.
-  const [nueva, semaforoCuenta] = await Promise.all([hayVersionNueva(), encenderSemaforo(api)])
+  const [nueva, semaforoCuenta] = await Promise.all([hayVersionNueva(), conTope(encenderSemaforo(api), TOPE_ENCENDIDO_MS)])
   const pegar = avisoDePegar(process.platform)
 
   // Sin key propia el agente corre en Big Pickle (gratis por tiempo limitado; las
