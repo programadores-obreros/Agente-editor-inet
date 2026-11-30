@@ -3,6 +3,11 @@
 Pasó de verdad, el día que se publicó la 0.5.0 (30 de noviembre de 2026). Está escrito
 para que la próxima vez lleve diez minutos y no una hora.
 
+> **Leé primero «Lo que pasó después».** La primera versión de este documento decía que
+> cambiar el archivo de la release lo había arreglado. **No lo arregló**: una hora y media
+> después el antivirus marcó también el reemplazo. Lo de abajo se deja como estaba escrito,
+> porque así se entiende el error; la conclusión que vale es la del final.
+
 ## Qué pasó
 
 El `.exe` no está firmado (ver [`publicar-release.md`](publicar-release.md)). Microsoft
@@ -67,14 +72,58 @@ a los 1, 3 y 6 minutos mirando el registro del antivirus: ninguna detección nue
 máquina y seis minutos. Mientras el `.exe` no esté firmado, esto puede volver a pasar con
 cualquier versión.
 
+## Lo que pasó después: el reemplazo no era un arreglo
+
+Ese mismo día, hora de la notebook:
+
+| Hora | Qué pasó |
+|---|---|
+| 08:06 | Se baja el reemplazo (`8119aa51…`) de la página y se instala. Sin alarma. |
+| 08:07, 08:09, 08:12, 09:13 | Se lee el archivo cuatro veces. Sin detección. Con eso se escribió «arreglado». |
+| 09:26 | Se desinstala Tecnia Bot, se baja otra vez de la página y se instala. Baja bien, instala bien («LISTO»). |
+| 09:28 | Se lee el archivo: Defender lo detecta como `Trojan:Win32/Bearfoos.A!ml` y lo saca de Descargas. |
+
+**El mismo archivo que a las 09:13 pasaba, a las 09:28 no.** No cambió el archivo: cambió
+lo que el antivirus opina de él. El veredicto `!ml` sale de un modelo en la nube que se va
+formando a medida que el archivo aparece en más descargas; un instalador nuevo y sin firma
+puede pasar la primera hora y caer en la segunda.
+
+Lo que se sostuvo las dos veces, con los dos archivos:
+
+- **Bajar funciona e instalar funciona.** Tecnia Bot queda instalado y anda.
+- La detección llega **después**, cuando algo vuelve a leer el `.exe`, y lo que se lleva es
+  **el instalador de Descargas**. En las dos ocasiones lo que lo leyó fue un script de
+  diagnóstico (`Get-FileHash`); no se sabe qué lo dispararía en la compu de un docente.
+- **Lo instalado no fue detectado nunca** (cero detecciones fuera de Descargas).
+- Después de una detección, **en esa compu** la descarga siguiente sale bloqueada
+  («Virus detectado»).
+
+Lo que NO se sabe: si a un docente, en una compu donde nunca saltó, le bloquea la descarga
+o lo deja instalar. Se probó en una sola notebook.
+
+**La conclusión que vale:** cambiar el archivo de la release no arregla nada, sólo corre el
+problema una hora. Dos compilaciones del mismo código terminaron marcadas las dos. Lo único
+que lo resuelve es lo de «Lo que falta»: **firmar el `.exe`**, y mientras tanto reportar el
+falso positivo a Microsoft. Hasta entonces hay que decírselo al docente antes de que lo
+vea: el instalador es nuevo y sin firma, Windows puede mostrar una advertencia de
+antivirus, Tecnia Bot queda instalado igual, y si le bloquea la descarga que avise.
+
+Y un error de método, para no repetirlo: **seis minutos sin detección no son «arreglado»**.
+Se afirmó con eso, y era lo único que había; alcanzaba para decir «por ahora no lo marca»,
+no para decir que estaba resuelto.
+
 ## Qué deja como regla
 
+0. **Reemplazar el archivo no es un arreglo** (ver «Lo que pasó después»). Sirve, como
+   mucho, para ganar una hora.
 1. **Después de publicar, se baja el `.exe` publicado en una Windows real y se espera.**
    No el candidato: el publicado, que es otro archivo. Y no alcanza con verlo instalar: hay
-   que volver a mirar la carpeta de Descargas y el antivirus **cinco minutos después**. Está
+   que volver a mirar la carpeta de Descargas y el antivirus **cinco minutos después**, y
+   otra vez a la hora o dos: el veredicto cambia con el tiempo. Está
    agregado como paso 5 en [`publicar-release.md`](publicar-release.md).
-2. **Antes de taguear, conviene guardar el candidato** (el `.exe` del workflow corrido a
-   mano sobre la rama de la release): si el del tag sale marcado, es el reemplazo.
+2. **Guardar el candidato** (el `.exe` del workflow corrido a mano sobre la rama de la
+   release) sirve para comparar: si al del tag lo marca y al candidato no, el veredicto es del
+   archivo y no del código. No sirve como arreglo.
 3. **Si un archivo «desaparece» de Descargas, no se le pregunta al usuario si lo borró: se
    mira el antivirus.** El día de la 0.5.0 se preguntó, el dueño contestó «puede ser», y se
    dio por bueno. Era Defender. Costó diez minutos y casi sale un correo a todos los
@@ -85,8 +134,10 @@ cualquier versión.
      ForEach-Object { $_.InitialDetectionTime; (Get-MpThreat -ThreatID $_.ThreatID).ThreatName; $_.Resources }
    ```
 4. **Leer el archivo con PowerShell dispara la revisión del antivirus.** Calcularle el hash
-   fue lo que hizo saltar la primera detección. Sirve como prueba barata: copiar el `.exe` a
-   una carpeta aparte, leerlo, esperar, y ver si sigue ahí.
+   fue lo que hizo saltar las detecciones. Sirve como prueba barata: copiar el `.exe` a
+   una carpeta aparte, leerlo, esperar, y ver si sigue ahí. Pero tiene un costo: una vez que
+   salta en una compu, esa compu bloquea las descargas siguientes. No hacerlo en la máquina
+   con la que se va a mostrar la instalación.
 
 ## Lo que falta
 
