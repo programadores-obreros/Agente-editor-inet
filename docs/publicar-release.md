@@ -94,6 +94,9 @@ git push origin v0.4.2
 # 4. mirar que el CI haya quedado verde
 gh run list --workflow=build-installer.yml --limit 3
 gh release view v0.4.2      # tienen que estar el .exe, el SHA256SUMS.txt y LAS NOTAS
+
+# 5. bajar el .exe PUBLICADO en una Windows real, instalarlo, y volver a mirar a los 5 minutos
+#    (ver abajo: «Después de publicar»)
 ```
 
 ### Antes de mergear: los jobs que tienen que estar en verde
@@ -145,6 +148,30 @@ El splash del bot lee `VERSION` **de la rama `main`** y avisa *"Hay una version 
 contesta "ya estás en la última".** En la 0.4.1 el tag salió siete segundos después del
 merge; esa ventana es la que hay que mantener corta. Si por algo no vas a taguear en el
 momento, no mergees todavía.
+
+## Después de publicar: bajar el `.exe` publicado y esperar
+
+El `.exe` que arma el workflow del tag **no es el mismo archivo** que el candidato que se
+probó antes, aunque salga del mismo código: cada compilación da un archivo distinto. Y el
+antivirus juzga archivos, no código.
+
+En la 0.5.0 el `.exe` publicado bajó bien, se instaló bien, y **dos minutos después**
+Microsoft Defender lo marcó como troyano y lo sacó de Descargas; desde ahí, el navegador
+decía «Virus detectado» a quien lo bajara. Era un falso positivo de ese archivo (el
+candidato, del mismo árbol, no lo marcaba). La historia completa y cómo se arregló:
+[`antivirus-marca-el-instalador.md`](antivirus-marca-el-instalador.md).
+
+Por eso, después del paso 4:
+
+1. En una Windows real, entrar a la página pública y bajar el instalador **desde el botón**,
+   como un docente.
+2. Instalarlo. Tiene que terminar en «LISTO» y abrir mostrando la versión nueva.
+3. **Cinco minutos después**, mirar que el `.exe` siga en Descargas y que el antivirus no
+   haya registrado nada. Si el archivo no está, no lo borró nadie: mirar el antivirus.
+4. Recién ahí avisarles a los docentes.
+
+Conviene tener guardado el candidato (el `.exe` del workflow corrido a mano antes de
+taguear): si el del tag sale marcado, es el reemplazo.
 
 ## Qué hace el CI al ver el tag
 
