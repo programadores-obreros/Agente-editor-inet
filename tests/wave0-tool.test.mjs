@@ -342,7 +342,7 @@ test("F-05: vista-fisica.execute() sobre un proyecto ARMADO resume placa/piezas/
     assert.match(respuesta, /Muestra:/, `respuesta: ${respuesta}`)
     assert.match(respuesta, /ESP32 DevKit/, `tiene que nombrar la placa por su nombreVisible: ${respuesta}`)
     assert.match(respuesta, /LED/, `tiene que nombrar el componente: ${respuesta}`)
-    assert.match(respuesta, /1 aviso que frena el proyecto/, `el LED sin resistencia en serie es REQUISITO_INSATISFECHO (blocking): ${respuesta}`)
+    assert.match(respuesta, /cómo está: «Hay algo para corregir», con 1 aviso para corregir\.$/, `el LED sin resistencia en serie es REQUISITO_INSATISFECHO (blocking): ${respuesta}`)
   } finally {
     await cerrarVistaFisica(dirActivo, idProyecto)
   }
@@ -367,7 +367,7 @@ test("resumenDelProyecto (función pura): vacío vs. armado, sin pasar por HTTP/
     assert.match(resumenArmado, /ESP32 DevKit/)
     assert.match(resumenArmado, /LED/)
     // 2026-11-29: decía «1 motivo bloqueante»; el asistente le repetía esa jerga al docente.
-    assert.match(resumenArmado, /; 1 aviso que frena el proyecto\.$/)
+    assert.match(resumenArmado, /; cómo está: «Hay algo para corregir», con 1 aviso para corregir\.$/)
     assert.doesNotMatch(resumenArmado, /bloqueante|motivo/)
   } finally {
     servicio.cerrar()

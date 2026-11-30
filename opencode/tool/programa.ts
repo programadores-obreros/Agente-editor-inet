@@ -364,7 +364,7 @@ export async function ejecutarPrograma(
       const bloqueantes = snapshot.validacion.motivos.filter((m) => m.severidad === "blocking")
       if (bloqueantes.length > 0) {
         return comoCarga(
-          { resultado: "NO SE CARGÓ — el proyecto tiene avisos que lo frenan (están en la sección «Avisos» de la ventana): corregilos con `proyecto-fisico` antes de cargar.", ok: false, codigo: "PROYECTO_CON_MOTIVOS_BLOQUEANTES", motivos: bloqueantes },
+          { resultado: "NO SE CARGÓ — el proyecto tiene algo para corregir (está en la sección «Avisos» de la ventana): corregilo con `proyecto-fisico` antes de cargar.", ok: false, codigo: "PROYECTO_CON_MOTIVOS_BLOQUEANTES", motivos: bloqueantes },
           { idProyecto, revision },
         )
       }

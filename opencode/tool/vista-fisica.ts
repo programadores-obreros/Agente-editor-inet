@@ -308,21 +308,32 @@ export function resumenDelProyecto(snapshot: SnapshotConVista, conocimiento: Pic
     return asignados.length > 0 ? `${nombre} — ${asignados.join(", ")}` : nombre
   })
   const motivosBloqueantes = (snapshot.vista?.motivos ?? []).filter((motivo) => motivo.severidad === "blocking").length
-  const partes = [nombrePlaca, ...piezas, avisosQueFrenan(motivosBloqueantes)]
+  const partes = [nombrePlaca, ...piezas, comoEstaElProyecto(snapshot.vista?.resumen?.estado?.texto, motivosBloqueantes)]
   return `Muestra: ${partes.join("; ")}.`
 }
 
 /**
- * Cuántos avisos frenan el proyecto, dicho como lo dice la ventana (su sección se llama «Avisos»).
+ * Cómo está el proyecto, con las MISMAS palabras que el resumen de arriba de la ventana
+ * («El proyecto está completo», «Todavía le falta algo», «Hay algo para corregir»), más cuántos
+ * avisos hay que corregir.
  *
  * POR QUÉ EXISTE (2026-11-29, prueba 14 en la notebook real). Este renglón decía «0 motivos
  * bloqueantes» y el asistente se lo repitió al docente tal cual: «Cero motivos bloqueantes, así
- * que está listo para seguir». «Motivo bloqueante» es el nombre que tiene ADENTRO; el docente
- * lo ve en la ventana como un aviso. Lo que la tool le da al modelo es lo que el modelo dice.
+ * que está listo para seguir». «Motivo bloqueante» es el nombre que tiene ADENTRO.
+ *
+ * POR QUÉ NO ALCANZA CON CONTAR (auditoría independiente del 2026-11-30). El primer arreglo decía
+ * «ningún aviso que frene el proyecto» cuando la cuenta daba cero. Es FALSO para un proyecto al
+ * que le falta un pin o una regla: ahí no hay ningún aviso de los que frenan y el proyecto igual
+ * no está listo (el generador lo rechaza y la ventana dice «Todavía le falta algo»). De esa frase
+ * el asistente sacaba «está listo para seguir». Cero avisos no es «está completo»: el estado lo
+ * deriva el núcleo, y acá se repite el texto que la ventana ya muestra.
+ *
+ * Sin `estado` (un snapshot sin vista) NO se afirma nada sobre cómo está: se dice que no se sabe.
  */
-export function avisosQueFrenan(cantidad: number): string {
-  if (cantidad === 0) return "ningún aviso que frene el proyecto"
-  return cantidad === 1 ? "1 aviso que frena el proyecto" : `${cantidad} avisos que frenan el proyecto`
+export function comoEstaElProyecto(estado: string | undefined, avisosParaCorregir: number): string {
+  const avisos = avisosParaCorregir === 0 ? "" : avisosParaCorregir === 1 ? ", con 1 aviso para corregir" : `, con ${avisosParaCorregir} avisos para corregir`
+  if (estado === undefined || estado.trim() === "") return `no pude saber cómo está el proyecto${avisos}: miralo con \`proyecto-fisico leer\``
+  return `cómo está: «${estado}»${avisos}`
 }
 
 export default tool({
@@ -330,7 +341,7 @@ export default tool({
 
 Usala cuando el alumno/docente quiera VER y tocar el circuito en el navegador, no un archivo para imprimir o pegar en otro lado.
 
-La respuesta siempre incluye un resumen del proyecto (vacío, o placa/piezas/pines/avisos que frenan el proyecto) — no asumas que está armado sólo porque la tool abrió. Si el servidor de este proyecto ya estaba abierto en esta sesión, no abre una pestaña nueva salvo que pidas \`reabrir: true\`.`,
+La respuesta siempre incluye un resumen del proyecto (vacío, o placa/piezas/pines y cómo está, con las mismas palabras que muestra la ventana). «El proyecto está completo» habla del armado: no dice que el programa esté generado ni cargado — no asumas que está armado sólo porque la tool abrió. Si el servidor de este proyecto ya estaba abierto en esta sesión, no abre una pestaña nueva salvo que pidas \`reabrir: true\`.`,
   args: {
     idProyecto: tool.schema
       .string()
