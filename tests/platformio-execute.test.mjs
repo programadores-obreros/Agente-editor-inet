@@ -20,7 +20,7 @@ import { test, before, after, beforeEach } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs"
 import { join, dirname, isAbsolute } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import os from "node:os"
 
 /** La plataforma de la máquina, leída antes de que ningún test la pise. Ver el último test. */
@@ -29,7 +29,7 @@ const PLATAFORMA_REAL = process.platform
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..")
 const OUT = join(os.tmpdir(), "tecniabot-platformio-execute-test")
 const HOME_FALSO = join(OUT, "home")
-const HOME_ORIGINAL = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+const HOME_ORIGINAL = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
 
 // ── Bun falso ────────────────────────────────────────────────────────────────
 //
@@ -98,6 +98,10 @@ before(async () => {
   mkdirSync(HOME_FALSO, { recursive: true })
   process.env.HOME = HOME_FALSO
   process.env.USERPROFILE = HOME_FALSO
+  // Higiene (Slice 2, ADR-001 §6): el registro de cargas prioriza XDG_CONFIG_HOME sobre
+  // HOME. Con esa variable puesta en la sesión de quien corre los tests, los `flash` de
+  // acá escribían el `tecnia-cargas.json` REAL. Se fija al temporal, como pines-codigo.
+  process.env.XDG_CONFIG_HOME = join(HOME_FALSO, ".config")
   writeFileSync(
     join(OUT, "mock-plugin.ts"),
     "const chain=new Proxy(function(){return chain},{get:()=>chain,apply:()=>chain});export const tool=(c)=>c;tool.schema=chain;",
@@ -105,6 +109,9 @@ before(async () => {
   const src = readFileSync(join(REPO, "opencode/tool/platformio.ts"), "utf8")
     .replace('/// <reference path="../env.d.ts" />', "")
     .replace('import { tool } from "@opencode-ai/plugin"', 'import { tool } from "./mock-plugin.ts"')
+    // Slice 2 (gate de carga): platformio.ts importa de `../carga/`, que desde la copia en
+    // el temporal no existe. Se apunta al módulo REAL del repo: no se copia `carga/`.
+    .replaceAll('from "../carga/', `from "${pathToFileURL(join(REPO, "opencode/carga")).href}/`)
   writeFileSync(join(OUT, "platformio.ts"), src)
   mod = await import(join(OUT, "platformio.ts"))
   // `agent`: flash y both cargan solo con el agente Tecnia Bot (0.4.8).
@@ -120,6 +127,8 @@ beforeEach(() => {
 after(() => {
   process.env.HOME = HOME_ORIGINAL.HOME
   process.env.USERPROFILE = HOME_ORIGINAL.USERPROFILE
+  if (HOME_ORIGINAL.XDG_CONFIG_HOME === undefined) delete process.env.XDG_CONFIG_HOME
+  else process.env.XDG_CONFIG_HOME = HOME_ORIGINAL.XDG_CONFIG_HOME
 })
 
 // ── compile ──────────────────────────────────────────────────────────────────
@@ -360,13 +369,15 @@ test("diagnostico en Windows (simulado): Get-CimInstance en UTF-8, y lee el CH34
 // `finally` para no filtrarle la plataforma falsa a los tests que corren
 // despues (node --test comparte el módulo entero).
 
-// ESTE AYUDANTE NO RESTAURABA NADA, y el comentario de arriba decía que sí. Devolvía lo que
-// devuelve `Object.defineProperty`, que es el objeto `process`, no el descriptor de antes; el
-// `finally` de cada test hacía `defineProperty(process, "platform", process)`, que no cambia
-// nada. «darwin» quedaba puesto para todos los tests siguientes del archivo.
-// Se descubrió el 2026-11-23 al unir esta línea con la de intención, que tiene un ayudante
-// igual para «win32»: juntos, un test que lee `/dev/ttyUSB0` corrió con «win32» y se puso rojo.
-// Ahora devuelve el descriptor ORIGINAL, que es lo que el `finally` necesita.
+// ESTOS DOS AYUDANTES NO RESTAURABAN NADA, y el comentario de arriba decía que sí. Devolvían lo
+// que devuelve `Object.defineProperty`, que es el objeto `process`, no el descriptor de antes;
+// el `finally` de cada test hacía `defineProperty(process, "platform", process)`, que no cambia
+// nada. La plataforma falsa quedaba puesta para todos los tests siguientes del archivo.
+// No se notaba mientras cada línea del producto tenía su copia: en una quedaba «darwin» y en
+// la otra «win32», y ningún test de después dependía de la diferencia. Al unir las dos líneas
+// (2026-11-23) un test que lee `/dev/ttyUSB0` corrió con «win32» puesto y se puso rojo: lo
+// encontré sondeando `process.platform` adentro de ese test.
+// Ahora devuelven el descriptor ORIGINAL, que es lo que el `finally` necesita.
 function conPlataforma(valor) {
   const original = Object.getOwnPropertyDescriptor(process, "platform")
   Object.defineProperty(process, "platform", { value: valor, configurable: true })
@@ -450,6 +461,77 @@ test("monitor en macOS con puerto malicioso: RECHAZA y no lanza osascript ni nad
     // malicioso adentro — en particular, ningun comando lleva "curl".
     assert.equal(spawns.length, 1, `se lanzo algo de mas: ${lanzados().join(" | ")}`)
     assert.ok(!lanzados().some((l) => l.includes("curl")), "el vector de inyeccion no debe llegar a ningun spawn")
+  } finally {
+    Object.defineProperty(process, "platform", original)
+  }
+})
+
+// ── monitor en Windows: whitelist del puerto antes de llegar a cmd.exe ────────
+//
+// La rama de Windows lanza `cmd /c start ... cmd /k pio ... --port <puerto>`.
+// Aunque se arme como array para `Bun.spawn`, el que recibe la linea es
+// `cmd.exe`, y cmd.exe vuelve a leer su linea de comandos: `&`, `|`, `^`, `<`,
+// `>` son operadores para el. Hasta este test el puerto llegaba sin validar
+// (la whitelist vivia solo en la rama de macOS).
+//
+// Historia honesta (ver Engineering Baseline, DR-01): la inyeccion NO se
+// reprodujo en una VM — quedo como hallazgo PLAUSIBLE por lectura de codigo y
+// se endurecio de forma preventiva. Este test fija el CONTRATO, no un exploit:
+// en win32 sólo pasa `COM<n>`, y lo demas se rechaza ANTES de cualquier spawn.
+// Ningun valor de aca se ejecuta: `Bun.spawn` es el falso de arriba.
+
+function comoWin32() {
+  return conPlataforma("win32")
+}
+
+test("monitor en Windows con puerto valido: lanza cmd /c start con el MISMO argv de antes del cambio", async () => {
+  const original = comoWin32()
+  try {
+    escenario()
+    const r = await mod.default.execute({ action: "monitor", port: "COM3", baud: 115200 }, ctx)
+    assert.match(r, /Abri una ventana nueva/, "un puerto valido tiene que abrir el monitor, no rechazarlo")
+
+    const lanzado = spawns.find((s) => s.cmd[0] === "cmd")
+    assert.ok(lanzado, `no lanzo cmd: ${lanzados().join(" | ")}`)
+    // El argv completo, igual al que armaba el codigo antes del cambio: el fix
+    // sólo puede RECHAZAR, nunca cambiar lo que se ejecuta con un puerto valido.
+    const pioPath = lanzado.cmd[6]
+    assert.deepEqual(lanzado.cmd, [
+      "cmd", "/c", "start", "Monitor Serial - COM3", "cmd", "/k",
+      pioPath, "device", "monitor", "--port", "COM3", "--baud", "115200",
+    ])
+  } finally {
+    Object.defineProperty(process, "platform", original)
+  }
+})
+
+test("monitor en Windows con puerto invalido: RECHAZA antes de cualquier spawn y no lanza cmd", async () => {
+  // Metacaracteres de cmd.exe pegados a un puerto real, y formas que no son
+  // `COM<n>`. El marcador es texto inerte: nunca llega a ejecutarse.
+  const invalidos = [
+    "COM3&echo TECNIA_MARCADOR",
+    "COM3|echo TECNIA_MARCADOR",
+    "COM3^&echo TECNIA_MARCADOR",
+    "COM3>TECNIA_MARCADOR",
+    "COM3 TECNIA_MARCADOR",
+    '"COM3"',
+    "/dev/ttyUSB0",
+    "cualquier cosa",
+  ]
+  const original = comoWin32()
+  try {
+    for (const puerto of invalidos) {
+      spawns = []
+      escenario()
+      const r = await mod.default.execute({ action: "monitor", port: puerto }, ctx)
+      assert.match(r, /No reconozco ese puerto/, `deberia rechazar: ${JSON.stringify(puerto)}`)
+      assert.match(r, /COM3/, "tiene que decir que forma se esperaba")
+      assert.equal(indice("cmd /c"), -1, `abrio cmd con ${JSON.stringify(puerto)}: ${lanzados().join(" | ")}`)
+      // El unico spawn esperado es el pre-chequeo `pio --version` de execute():
+      // nada se lanzo con el puerto invalido adentro.
+      assert.equal(spawns.length, 1, `se lanzo algo de mas con ${JSON.stringify(puerto)}: ${lanzados().join(" | ")}`)
+      assert.ok(!lanzados().some((l) => l.includes("TECNIA_MARCADOR")), "el puerto invalido no debe llegar a ningun spawn")
+    }
   } finally {
     Object.defineProperty(process, "platform", original)
   }

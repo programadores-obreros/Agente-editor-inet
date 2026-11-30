@@ -15,7 +15,7 @@ El 80% de los errores de los alumnos son de **cableado**, no de código (polarid
 |---------|---------------|
 | **Dibujo ASCII** | SIEMPRE en el chat/terminal. Es lo que el alumno ve al instante, sin abrir nada. |
 | **Tabla de colores de cable** | SIEMPRE, junto al dibujo. Se entiende hasta impresa en papel. |
-| **Diagrama Mermaid** | SOLO cuando generás un archivo `.md` (guía, TP). Se renderiza en GitHub/VS Code, NO en la terminal. |
+| **Diagrama Mermaid** | SOLO cuando el docente te pide un archivo `.md`. Se renderiza en GitHub/VS Code, NO en la terminal. Una guía o un TP para los alumnos no es un `.md`: es una página del tool `pagina` (skill `paginas`), y ahí las conexiones van en una tabla. |
 
 Para una respuesta normal en el chat: **dibujo ASCII + tabla de colores**. El Mermaid agregalo únicamente si estás escribiendo un archivo que se va a leer en GitHub o VS Code.
 
@@ -25,10 +25,10 @@ Usá SIEMPRE estos colores, tanto en el dibujo ASCII (nombrándolos) como en la 
 
 | Color del cable | Para qué |
 |-----------------|----------|
-| 🔴 Rojo | Positivo: 5V, 3.3V, VCC |
-| ⚫ Negro | Tierra: GND |
-| 🟡 Amarillo / 🟢 Verde / 🔵 Azul | Señales y datos (pines digitales/analógicos) |
-| 🟠 Naranja | PWM o señales especiales |
+| Rojo | Positivo: 5V, 3.3V, VCC |
+| Negro | Tierra: GND |
+| Amarillo / Verde / Azul | Señales y datos (pines digitales/analógicos) |
+| Naranja | PWM o señales especiales |
 
 > Regla: rojo y negro NUNCA para señales. Se reservan para alimentación. Esto le salva la vida al alumno cuando el circuito crece.
 
@@ -41,19 +41,19 @@ Ejemplo (LED + botón en Arduino UNO):
 ```
    Arduino UNO                    LED
   ┌───────────┐
-  │      pin13├──🟡──[220Ω]──►|── ánodo (pata larga)
-  │           │                │
-  │       GND ├──⚫────────────┘  cátodo (pata corta)
+  │      pin13├─amarillo─[220Ω]──►|── ánodo (pata larga)
+  │           │                   │
+  │       GND ├─negro─────────────┘  cátodo (pata corta)
   │           │
-  │      pin 2├──🟢──┐
-  │           │      │  Botón
-  │       GND ├──⚫─[ /]── (al presionar, conecta pin2 a GND)
+  │      pin 2├─verde──┐
+  │           │        │  Botón
+  │       GND ├─negro─[ /]── (al presionar, conecta pin2 a GND)
   └───────────┘
 ```
 
 Reglas del dibujo ASCII:
 - Poné el micro (Arduino/ESP32) como una caja a la izquierda con sus pines.
-- En cada cable, escribí el emoji del color (🔴⚫🟡🟢) para reforzar la convención.
+- En cada cable, escribí el color CON LA PALABRA (rojo, negro, amarillo, verde) para reforzar la convención. Nunca con un círculo de color ni con ningún emoji: la consola de Windows del docente no los dibuja y salen como un cuadradito con un signo de pregunta (visto en la notebook real, 2026-11-29).
 - Marcá siempre ánodo (pata larga) y cátodo (pata corta) en los LED.
 - Mostrá la resistencia en el lugar real (entre el pin y el LED).
 - Agregá notas al pie para explicar comportamientos ("al presionar...").
@@ -65,15 +65,15 @@ Reglas del dibujo ASCII:
 
 | Desde (componente)       | Pin | Cable        | Hacia    | Pin              |
 |--------------------------|-----|--------------|----------|------------------|
-| LED ánodo (pata larga)   | +   | 🟡 amarillo  | Arduino  | pin 13 (con 220Ω)|
-| LED cátodo (pata corta)  | -   | ⚫ negro     | Arduino  | GND              |
-| Botón terminal 1         |     | 🟢 verde     | Arduino  | pin 2            |
-| Botón terminal 2         |     | ⚫ negro     | Arduino  | GND              |
+| LED ánodo (pata larga)   | +   | amarillo  | Arduino  | pin 13 (con 220Ω)|
+| LED cátodo (pata corta)  | -   | negro     | Arduino  | GND              |
+| Botón terminal 1         |     | verde     | Arduino  | pin 2            |
+| Botón terminal 2         |     | negro     | Arduino  | GND              |
 ```
 
 ## Formato 3: Diagrama Mermaid (SOLO para archivos .md)
 
-Usalo únicamente cuando escribís un archivo que se va a leer en GitHub o VS Code (una guía, un TP). En la terminal NO se renderiza, así que ahí va el ASCII.
+Usalo únicamente cuando escribís un archivo `.md` que se va a leer en GitHub o VS Code, porque el docente lo pidió así. En la terminal NO se renderiza, así que ahí va el ASCII. Una guía o un TP para repartir se arma con el tool `pagina` (skill `paginas`): la página no dibuja Mermaid, las conexiones van en su tabla.
 
 ```mermaid
 flowchart LR
@@ -82,11 +82,11 @@ flowchart LR
     R[Resistencia 220Ω]
     BTN[Botón]
 
-    ARD -->|🟡 pin 13| R
+    ARD -->|pin 13| R
     R -->|ánodo +| LED
-    LED -->|⚫ cátodo GND| ARD
-    ARD -->|🟢 pin 2| BTN
-    BTN -->|⚫ GND| ARD
+    LED -->|cátodo GND| ARD
+    ARD -->|pin 2| BTN
+    BTN -->|GND| ARD
 ```
 
 Reglas del Mermaid:
@@ -107,8 +107,8 @@ Cuando el circuito lo amerite, agregá una nota de seguridad:
 ## Resumen del flujo
 
 1. En el chat → **dibujo ASCII + tabla de colores** + advertencias.
-2. En un archivo .md (guía/TP) → agregá también el **Mermaid**.
-3. SIEMPRE los colores de cable (🔴 positivo, ⚫ GND, colores = señal): el alumno aprende el estándar real.
+2. En un archivo `.md` que el docente pidió → agregá también el **Mermaid**. Una guía o un TP para repartir → tool `pagina`, con las conexiones en tabla.
+3. SIEMPRE los colores de cable (positivo, GND, colores = señal): el alumno aprende el estándar real.
 
 ## Por qué así y no con un simulador o una imagen
 
