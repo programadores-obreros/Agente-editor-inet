@@ -6,7 +6,7 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ### Interno
 
-- **Quedó escrito qué hacer si el antivirus marca el instalador publicado.** Pasó el día de la 0.5.0: Microsoft Defender marcó como troyano, por error, el instalador que estaba en la página, dos minutos después de bajarlo. Se cambió ese archivo por otro compilado del mismo código, que el antivirus no marca, y se comprobó bajándolo de la página en una notebook real. Si bajaste la 0.5.0 el 30 de noviembre de 2026 antes de las 11:04 (hora universal) y tu antivirus la bloqueó, volvé a bajarla. El procedimiento para publicar ahora pide bajar el instalador publicado y volver a mirar a los cinco minutos.
+- **El antivirus de Windows puede marcar el instalador de la 0.5.0 como si fuera un virus. No lo es.** Pasa porque el instalador es nuevo y todavía no está firmado: Microsoft Defender desconfía de los instaladores sin firma que poca gente bajó. En nuestras pruebas, bajarlo e instalarlo funcionó, Tecnia Bot quedó andando, y lo que el antivirus se llevó después fue el instalador de la carpeta de Descargas, no el programa. Si a vos te bloquea la descarga, avisanos. El día de la publicación cambiamos el instalador por otro compilado del mismo código creyendo que eso lo arreglaba; una hora después el antivirus marcó ese también. La solución es firmar el instalador, y el trámite está en curso. Quedó escrito en `docs/antivirus-marca-el-instalador.md`.
 
 ## [0.5.0] — 2026-11-30
 

@@ -157,9 +157,10 @@ antivirus juzga archivos, no código.
 
 En la 0.5.0 el `.exe` publicado bajó bien, se instaló bien, y **dos minutos después**
 Microsoft Defender lo marcó como troyano y lo sacó de Descargas; desde ahí, el navegador
-decía «Virus detectado» a quien lo bajara. Era un falso positivo de ese archivo (el
-candidato, del mismo árbol, no lo marcaba). La historia completa y cómo se arregló:
-[`antivirus-marca-el-instalador.md`](antivirus-marca-el-instalador.md).
+decía «Virus detectado» a quien lo bajara. Es un falso positivo: se cambió el archivo por
+otra compilación del mismo código, que pasó una hora sin alarma y después cayó también.
+**Cambiar el archivo no lo arregla; lo que lo arregla es firmar el `.exe`.** La historia
+completa: [`antivirus-marca-el-instalador.md`](antivirus-marca-el-instalador.md).
 
 Por eso, después del paso 4:
 
@@ -168,10 +169,11 @@ Por eso, después del paso 4:
 2. Instalarlo. Tiene que terminar en «LISTO» y abrir mostrando la versión nueva.
 3. **Cinco minutos después**, mirar que el `.exe` siga en Descargas y que el antivirus no
    haya registrado nada. Si el archivo no está, no lo borró nadie: mirar el antivirus.
-4. Recién ahí avisarles a los docentes.
+4. **Volver a mirar a la hora o dos.** En la 0.5.0 el segundo archivo pasó una hora y
+   después lo marcó: «no lo marca a los cinco minutos» no es «no lo marca».
+5. Recién ahí avisarles a los docentes, y mientras el `.exe` no esté firmado, avisarles
+   también que Windows puede mostrar una advertencia de antivirus.
 
-Conviene tener guardado el candidato (el `.exe` del workflow corrido a mano antes de
-taguear): si el del tag sale marcado, es el reemplazo.
 
 ## Qué hace el CI al ver el tag
 
