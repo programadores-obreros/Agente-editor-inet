@@ -113,7 +113,7 @@ if [ "$PYTHON3_ANDA" = "no" ] && command -v python3 >/dev/null 2>&1; then
   fi
 fi
 
-mkdir -p "$CONFIG_DIR"/{agent,tool,skills,command,plugins,themes,plataforma}
+mkdir -p "$CONFIG_DIR"/{agent,tool,skills,command,plugins,themes,plataforma,nucleo,servidor,vista-fisica,conocimiento,carga,codegen}
 
 # Copiamos todo el contenido de cada carpeta (asi los archivos nuevos
 # se instalan solos, sin tener que actualizar este script cada vez).
@@ -122,12 +122,42 @@ cp -r "$SRC/tool/."    "$CONFIG_DIR/tool/"
 cp -r "$SRC/skills/."  "$CONFIG_DIR/skills/"
 cp -r "$SRC/command/." "$CONFIG_DIR/command/"
 
-# Plugins + theme violeta. plugins/ trae dos cosas distintas:
+# Piezas de Phase 2 (vista física): nucleo/servidor/vista-fisica, SIEMPRE
+# hermanas de tool/ -- nunca adentro -- porque el registry de tools de OpenCode
+# levanta CUALQUIER .ts que encuentre bajo tool/ como si fuera una tool propia
+# (D12, PHASE_2_SLICE_1_HARDENING_DESIGN.md §1). `tool/vista-fisica.ts` importa
+# estos tres directorios con rutas relativas (`../servidor/...`, `../nucleo/...`)
+# resueltas contra su propia ubicacion, asi que tienen que quedar en el mismo
+# nivel que `tool/` dentro de $CONFIG_DIR -- ver ARCH_INSTALL_REPORT.md §1.
+cp -r "$SRC/nucleo/."       "$CONFIG_DIR/nucleo/"
+cp -r "$SRC/servidor/."     "$CONFIG_DIR/servidor/"
+cp -r "$SRC/vista-fisica/." "$CONFIG_DIR/vista-fisica/"
+# Component System Foundation #1: fachada ComponentKnowledge + anexos, hermana de
+# nucleo/ (la importan tool/ y vista-fisica/ con `../conocimiento/...`).
+cp -r "$SRC/conocimiento/." "$CONFIG_DIR/conocimiento/"
+# Codegen MVP: backend determinista IR -> C++ (proyección pura), hermano de nucleo/
+# (lo importa tool/programa.ts con `../codegen/...`).
+cp -r "$SRC/codegen/." "$CONFIG_DIR/codegen/"
+# Gate de carga (Slice 2): el runner de PlatformIO, la identidad de la placa y los
+# candados en disco, hermano de nucleo/. Lo importan tool/platformio.ts (`../carga/...`,
+# import ESTATICO: sin esta carpeta la tool no carga y el registry de OpenCode se cae
+# entero) y servidor/servicio-con-vista.ts (el candado del proyecto).
+cp -r "$SRC/carga/." "$CONFIG_DIR/carga/"
+
+# El lanzador `tecnia-bot` (H1, ciclo 4): revisa la carpeta ANTES de abrir OpenCode y sólo así
+# habilita la carga a la placa. Se usa en vez de `opencode` (ver install/tecnia-bot.sh).
+mkdir -p "$HOME/.local/bin"
+cp "$REPO_DIR/install/tecnia-bot.sh" "$HOME/.local/bin/tecnia-bot"
+chmod 755 "$HOME/.local/bin/tecnia-bot"
+
+# Plugins + theme violeta. plugins/ trae tres cosas distintas:
 # - tecnia-logo.tsx: plugin de TUI (logo del splash), se declara en tui.json más abajo.
 # - tecnia-idioma.ts (+ idioma/): plugin de servidor que saca la planificación en
 #   inglés que el modelo a veces escribe como texto visible. OpenCode lo carga solo
 #   (escanea plugins/*.ts del config): no se declara en ningún json. cp -r copia
 #   la subcarpeta idioma/, y el manifest de abajo la lista sola.
+# - tecnia-resguardo.ts (+ resguardo/): plugin de servidor que vuelve a pedir cuando
+#   Google corta la respuesta a mitad de camino. Se carga solo, igual que el de idioma.
 cp -r "$SRC/plugins/." "$CONFIG_DIR/plugins/"
 cp -r "$SRC/themes/."  "$CONFIG_DIR/themes/"
 
@@ -144,7 +174,7 @@ cp -r "$SRC/tecniabot-web/." "$CONFIG_DIR/tecniabot-web/"
 # Habilita actualizar limpio (borra huérfanos) y desinstalar sin tocar lo del usuario.
 MANIFEST="$CONFIG_DIR/tecnia-bot.manifest"
 VERSION="$(cat "$REPO_DIR/VERSION" 2>/dev/null || echo "0.0.0")"
-NUEVOS="$(cd "$SRC" && find agent tool skills command tecniabot-web plugins themes plataforma -type f | LC_ALL=C sort)"
+NUEVOS="$(cd "$SRC" && find agent tool skills command tecniabot-web plugins themes plataforma nucleo servidor vista-fisica conocimiento carga codegen -type f | LC_ALL=C sort)"
 
 # Borrar huérfanos: lo que instalamos ANTES y ya no existe (ej: un agente renombrado).
 if [ -f "$MANIFEST" ]; then
@@ -601,9 +631,9 @@ if [ -n "${TECNIA_SIN_PROMPT:-}" ]; then
   # key guardada se deja la que esta. Saltear la pregunta NUNCA borra nada.
   echo ""
   if [ "$TIENE_GOOGLE" = "1" ]; then
-    echo "  [i] TECNIA_SIN_PROMPT esta definida: no se pregunta nada y se deja la key de Google que ya estaba."
+    echo "  [i] La instalacion no pregunta la key de Google: se deja la que ya estaba guardada, y abajo se prueba."
   else
-    echo "  [i] TECNIA_SIN_PROMPT esta definida: no se pregunta la key de Google, se sigue sin key."
+    echo "  [i] La instalacion no pregunta la key de Google: se sigue sin key, con el modelo gratuito Big Pickle. Para poner una, escribi /clave adentro de Tecnia Bot."
   fi
 elif [ "$TIENE_GOOGLE" = "1" ]; then
   # EL CAMINO NUEVO. El texto nombra la cuota por PROYECTO porque es lo que mas
@@ -1436,8 +1466,9 @@ aviso_puerto_serie() {
 aviso_puerto_serie
 
 echo ""
-echo "Para empezar: abri una terminal en cualquier carpeta, escribi 'opencode',"
-echo "apreta Tab y elegi 'tecnia-bot'."
+echo "Para empezar: abri una terminal en la carpeta del proyecto, escribi 'tecnia-bot',"
+echo "apreta Tab y elegi 'tecnia-bot'. (Con 'opencode' a secas anda todo menos cargar a la placa.)"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "  [AVISO] $HOME/.local/bin no esta en tu PATH: agregalo para que 'tecnia-bot' se encuentre." ;; esac
 
 # LO ULTIMO QUE SE LEE. Va aca, despues de todo, y no arriba: /actualizar le
 # muestra al docente solo la COLA de esta salida (opencode/tool/actualizar.ts), y

@@ -50,7 +50,7 @@ $Src = Join-Path $RepoDir "opencode"
 
 Write-Host "==> Instalando Tecnia Bot en: $ConfigDir"
 
-foreach ($sub in @("agent", "tool", "skills", "command", "plugins", "themes", "plataforma")) {
+foreach ($sub in @("agent", "tool", "skills", "command", "plugins", "themes", "plataforma", "nucleo", "servidor", "vista-fisica", "carga", "conocimiento", "codegen")) {
     New-Item -ItemType Directory -Force -Path (Join-Path $ConfigDir $sub) | Out-Null
 }
 
@@ -61,12 +61,39 @@ Copy-Item (Join-Path $Src "tool\*")    (Join-Path $ConfigDir "tool\")    -Recurs
 Copy-Item (Join-Path $Src "skills\*")  (Join-Path $ConfigDir "skills\")  -Recurse -Force
 Copy-Item (Join-Path $Src "command\*") (Join-Path $ConfigDir "command\") -Recurse -Force
 
-# Plugins + theme violeta. plugins\ trae dos cosas distintas:
+# Piezas de Phase 2 (vista fisica): nucleo/servidor/vista-fisica, SIEMPRE
+# hermanas de tool\ -- nunca adentro -- porque el registry de tools de OpenCode
+# levanta CUALQUIER .ts que encuentre bajo tool\ como si fuera una tool propia
+# (D12, PHASE_2_SLICE_1_HARDENING_DESIGN.md, tabla de decisiones). tool\vista-
+# fisica.ts importa estos tres directorios con rutas relativas (..\servidor\...,
+# ..\nucleo\...) resueltas contra su propia ubicacion, asi que tienen que
+# quedar en el mismo nivel que tool\ dentro de $ConfigDir -- ver
+# ARCH_INSTALL_REPORT.md, seccion 1. Mismo patron -Recurse -Force que ya usa
+# tecniabot-web\* mas abajo: subcarpetas como nucleo\adaptadores\ o
+# vista-fisica\web\ se copian solas.
+Copy-Item (Join-Path $Src "nucleo\*")       (Join-Path $ConfigDir "nucleo\")       -Recurse -Force
+Copy-Item (Join-Path $Src "servidor\*")     (Join-Path $ConfigDir "servidor\")     -Recurse -Force
+Copy-Item (Join-Path $Src "vista-fisica\*") (Join-Path $ConfigDir "vista-fisica\") -Recurse -Force
+# Component System Foundation #1: fachada ComponentKnowledge + anexos, hermana de
+# nucleo\ (la importan tool\ y vista-fisica\ con rutas ..\conocimiento\...).
+Copy-Item (Join-Path $Src "conocimiento\*") (Join-Path $ConfigDir "conocimiento\") -Recurse -Force
+# Codegen MVP: backend determinista IR -> C++ (proyeccion pura), hermano de nucleo\
+# (lo importa tool\programa.ts con rutas ..\codegen\...).
+Copy-Item (Join-Path $Src "codegen\*") (Join-Path $ConfigDir "codegen\") -Recurse -Force
+# Gate de carga (Slice 2): el runner de PlatformIO, la identidad de la placa y los
+# candados en disco, hermano de nucleo\. Lo importan tool\platformio.ts (rutas
+# ..\carga\..., import ESTATICO: sin esta carpeta la tool no carga y el registry de
+# OpenCode se cae entero) y servidor\servicio-con-vista.ts (el candado del proyecto).
+Copy-Item (Join-Path $Src "carga\*") (Join-Path $ConfigDir "carga\") -Recurse -Force
+
+# Plugins + theme violeta. plugins\ trae tres cosas distintas:
 # - tecnia-logo.tsx: plugin de TUI (logo del splash), se declara en tui.json mas abajo.
 # - tecnia-idioma.ts (+ idioma\): plugin de servidor que saca la planificacion en
 #   ingles que el modelo a veces escribe como texto visible. OpenCode lo carga solo
 #   (escanea plugins\*.ts del config): no se declara en ningun json. -Recurse copia
 #   la subcarpeta idioma\, y el manifest de abajo la lista sola.
+# - tecnia-resguardo.ts (+ resguardo\): plugin de servidor que vuelve a pedir cuando
+#   Google corta la respuesta a mitad de camino. Se carga solo, igual que el de idioma.
 Copy-Item (Join-Path $Src "plugins\*") (Join-Path $ConfigDir "plugins\") -Recurse -Force
 Copy-Item (Join-Path $Src "themes\*")  (Join-Path $ConfigDir "themes\")  -Recurse -Force
 
@@ -89,7 +116,7 @@ $Version = if (Test-Path $VerFile) { ("" + (Get-Content $VerFile -Raw)).Trim() }
 
 # Lista de archivos instalados, rutas relativas a $ConfigDir con "/" (para que
 # coincidan con las que escribe el instalador de Linux).
-$Nuevos = foreach ($sub in @("agent", "tool", "skills", "command", "tecniabot-web", "plugins", "themes", "plataforma")) {
+$Nuevos = foreach ($sub in @("agent", "tool", "skills", "command", "tecniabot-web", "plugins", "themes", "plataforma", "nucleo", "servidor", "vista-fisica", "carga", "conocimiento", "codegen")) {
     Get-ChildItem -Path (Join-Path $Src $sub) -Recurse -File | ForEach-Object {
         $rel = $_.FullName.Substring($Src.Length + 1) -replace '\\', '/'
         $rel
@@ -663,10 +690,10 @@ if ($env:TECNIA_SIN_PROMPT) {
     $preguntar = $false
     Write-Host ""
     if ($tieneGoogle) {
-        Write-Host "  [i] TECNIA_SIN_PROMPT esta definida: no se pregunta nada y se deja la key de Google que ya estaba."
+        Write-Host "  [i] La instalacion no pregunta la key de Google: se deja la que ya estaba guardada, y abajo se prueba."
     }
     if (-not $tieneGoogle) {
-        Write-Host "  [i] TECNIA_SIN_PROMPT esta definida: no se pregunta la key de Google, se sigue sin key."
+        Write-Host "  [i] La instalacion no pregunta la key de Google: se sigue sin key, con el modelo gratuito Big Pickle. Para poner una, escribi /clave adentro de Tecnia Bot."
     }
 }
 

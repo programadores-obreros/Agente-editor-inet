@@ -486,7 +486,7 @@ if ($estadoAuth -eq "?") {
 # Es prolijidad, no parte del contrato: si falla no cambia nada de lo que se
 # informa, y no puede cortar el script antes del resumen y del codigo de salida.
 try {
-    foreach ($d in @("tecniabot-web", "skills", "plugins", "themes", "nucleo", "servidor", "vista-fisica", "plataforma", "conocimiento", "codegen")) {
+    foreach ($d in @("tecniabot-web", "skills", "plugins", "themes", "nucleo", "servidor", "vista-fisica", "carga", "plataforma", "conocimiento", "codegen")) {
         $path = Join-Path $ConfigDir $d
         if (Test-Path $path) {
             Get-ChildItem $path -Recurse -Directory | Where-Object { -not (Get-ChildItem $_.FullName -Recurse -File) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
