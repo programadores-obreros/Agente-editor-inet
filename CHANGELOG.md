@@ -4,6 +4,10 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+### Interno
+
+- **Quedó escrito qué hacer si el antivirus marca el instalador publicado.** Pasó el día de la 0.5.0: Microsoft Defender marcó como troyano, por error, el instalador que estaba en la página, dos minutos después de bajarlo. Se cambió ese archivo por otro compilado del mismo código, que el antivirus no marca, y se comprobó bajándolo de la página en una notebook real. Si bajaste la 0.5.0 el 30 de noviembre de 2026 antes de las 11:04 (hora universal) y tu antivirus la bloqueó, volvé a bajarla. El procedimiento para publicar ahora pide bajar el instalador publicado y volver a mirar a los cinco minutos.
+
 ## [0.5.0] — 2026-11-30
 
 **Tecnia Bot aprendió a programar por intención: le contás qué querés que haga el circuito, él arma el proyecto y el programa sale solo. Lo ves en una ventana con el circuito, las reglas en palabras, los bloques y el código, todo diciendo lo mismo.**
