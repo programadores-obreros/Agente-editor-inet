@@ -234,8 +234,9 @@ function esMasNueva(a: string, b: string): boolean {
 }
 
 // Chequeo suave de versión, hecho UNA vez al cargar el plugin (la función `tui`
-// es async, se espera al iniciar). Sin reactividad de solid-js (que NO resuelve
-// en un plugin externo): se calcula acá y se pasa como prop simple.
+// es async, se espera al iniciar). Sin reactividad de solid-js: se calcula acá
+// y se pasa como prop simple. (Sobre solid-js en un plugin externo, lo medido
+// está en ./logo/senal.ts: el import estático resuelve, el dinámico no.)
 // Timeout de 1.5s para no colgar el arranque si no hay internet.
 async function hayVersionNueva(): Promise<string | null> {
   try {
@@ -331,10 +332,10 @@ function Art(props: { api: TuiPluginApi; nueva: string | null; version: string |
 // Un solo tip propio (elegido al azar al cargar, o el aviso de la key si
 // corresponde). La viñeta es ■ y no ●: ● no está en las tablas OEM de Windows
 // y en la consola de una notebook real salía «?».
-function TipLine(props: { api: TuiPluginApi; tip: string; label?: string }) {
+function TipLine(props: { api: TuiPluginApi; tip: string; label?: string; pegado?: boolean }) {
   const api = props.api
   return (
-    <box width="100%" maxWidth={75} paddingTop={1}>
+    <box width="100%" maxWidth={75} paddingTop={props.pegado ? 0 : 1} flexShrink={0}>
       <text wrapMode="word" fg={pick(api, "textMuted", FALLBACK_VIOLET)} selectable={false}>
         <span style={{ fg: pick(api, "warning", FALLBACK_GOLD), bold: true }}>{`■ ${props.label ?? "Tip"}  `}</span>
         {props.tip}
@@ -491,6 +492,162 @@ async function vigilarLaFuente(): Promise<void> {
   }
 }
 
+// ----------------------------------------------------------------------------
+// CÓMO SE PEGA Y CÓMO SE COPIA (sólo Windows)
+//
+// Salió de una prueba con el dueño en su notebook (Windows 10, consola clásica):
+// apretó Ctrl+V con un texto copiado, no pasó nada y pareció roto. En esa consola
+// Ctrl+V pega IMÁGENES; el texto entra con Ctrl+Shift+V. Y seleccionar con el
+// mouse no copia solo: hay que apretar Ctrl+C.
+//
+// Por qué sólo en Windows y no siempre. En el binario de Linux de OpenCode
+// 1.18.18 soltar el mouse después de seleccionar copia solo: el `onMouseUp` que
+// copia está puesto mientras NO valga `OPENCODE_EXPERIMENTAL_DISABLE_COPY_ON_SELECT`,
+// y en ese binario viene apagado. Y pegar, fuera de Windows, depende de la
+// terminal de cada uno. Decirle «para copiar apretá Ctrl+C» a alguien en Linux
+// sería mentirle. Lo de Windows está visto en la notebook del dueño; lo de Linux
+// está LEÍDO en el binario, no probado con el mouse.
+// NO VERIFICADO: Windows Terminal (el de Windows 11). El aviso sale igual ahí.
+//
+// Va en un solo renglón, pegado al aviso de arriba: la pantalla de inicio tiene
+// los renglones contados (ver el comentario de `Art`). Los dos renglones de la
+// leyenda llevan `flexShrink={0}`: sin eso, en una ventana de 26 renglones éste
+// se escribía ENCIMA del tercer renglón del aviso de la key (visto en 1.18.18,
+// Linux). Con eso, lo que se achica es el aire de arriba del logo, y entran los
+// dos hasta los 24 renglones.
+// ----------------------------------------------------------------------------
+const AVISO_PEGAR = "Pegar texto: Ctrl+Shift+V (Ctrl+V pega imágenes) · Copiar: Ctrl+C"
+
+function avisoDePegar(plataforma: string): string | null {
+  return plataforma === "win32" ? AVISO_PEGAR : null
+}
+
+// ----------------------------------------------------------------------------
+// EL SEMÁFORO DE LA CUENTA DE TECNIA LAB
+//
+// Un cuadradito al lado del cuadro de escritura, en la pantalla de inicio y en
+// la charla: gris «sin cuenta», amarillo «cuenta sin comprobar», verde «Tecnia
+// Lab: <nombre>». Qué color va y cuándo se le pregunta a la plataforma se decide
+// en ./logo/cuenta-semaforo.ts (ahí están las reglas y la política, y se prueban
+// en tests/semaforo-cuenta.test.mjs). Acá sólo se lo conecta con el disco, con la
+// red y con la pantalla.
+//
+// El protocolo no se reescribe: se usan `leerSesionGuardada`, `leerSesion` y
+// `direccionSegura` de la carpeta plataforma, la misma que usa la tool `cuenta`.
+// Instalado, este archivo queda en ~/.config/opencode/plugins/ y la carpeta en
+// ~/.config/opencode/plataforma/: la ruta relativa es la misma que en el repo.
+// El plugin NO escribe ni borra la sesión: eso es de la tool.
+//
+// CÓMO SE ACTUALIZA SOLO. Un reloj lee cada `LATIDO_MS` el archivo de sesión y el
+// perfil (dos archivos chicos, sin red). Cuando la tool vincula o cierra, el
+// archivo cambia y el cuadradito cambia en el latido siguiente. Para que el
+// dibujo se entere hace falta una señal de solid-js, la del propio OpenCode:
+// la trae ./logo/senal.ts, que cuenta por qué va en un archivo aparte.
+//
+// NUNCA ROMPE, igual que el vigilante de la fuente: si falta la carpeta
+// plataforma, si solid-js no resuelve o si el slot no existe en esa versión, no
+// hay cuadradito y el bot anda igual. Sin señal no se dibuja nada, a propósito:
+// un cuadradito que no se puede actualizar quedaría mostrando un estado viejo.
+// ----------------------------------------------------------------------------
+const LATIDO_MS = 2_000
+// Tope de espera de la consulta. Más corto que el de la tool (10 s): acá nadie
+// está esperando la respuesta, y un pedido colgado no tiene que demorar el cierre.
+const ESPERA_CONSULTA_MS = 5_000
+const FALLBACK_VERDE = RGBA.fromInts(74, 222, 128) // #4ade80
+// Con la ventana más angosta que esto queda el cuadradito solo, sin texto.
+// Probado en 1.18.18 (Linux): a 76 columnas el texto más largo todavía entra al
+// lado de «Tecnia-Bot · Gemini 3.5 Flash Lite Google»; a 70 ya no, parte el
+// renglón del modelo en dos y lo deja ilegible. 80 deja margen para un nombre
+// de modelo más largo.
+const ANCHO_CON_TEXTO = 80
+
+type Dibujo = { color: string; texto: string }
+type Semaforo = { dibujo: () => Dibujo; angosto: () => boolean }
+
+async function encenderSemaforo(api: TuiPluginApi): Promise<Semaforo | null> {
+  try {
+    const [senal, logica, sesionLocal, vinculo, cuenta] = await Promise.all([
+      import("./logo/senal.ts"),
+      import("./logo/cuenta-semaforo.ts"),
+      import("../plataforma/sesion-local.ts"),
+      import("../plataforma/vinculo.ts"),
+      import("../plataforma/cuenta.ts"),
+    ])
+    const carpeta = sesionLocal.carpetaPorDefecto()
+    const alCerrar = api.lifecycle?.signal
+    // El mismo `fetch` que usa la tool, más el corte de OpenCode al cerrarse.
+    const pedir: Parameters<typeof vinculo.leerSesion>[0]["fetch"] = (url, init) => {
+      const cortes = [init.signal, alCerrar].filter((s): s is AbortSignal => Boolean(s))
+      const signal = cortes.length > 1 && typeof AbortSignal.any === "function" ? AbortSignal.any(cortes) : init.signal
+      return fetch(url, { ...init, signal })
+    }
+    // La señal va primero: si solid-js no resuelve, no se enciende nada.
+    const [dibujo, publicar] = senal.crearSenal<Dibujo>({ color: "amarillo", texto: logica.TEXTO_SIN_COMPROBAR })
+    const vigia = logica.crearVigia({
+      leer: () =>
+        logica.prepararLectura(sesionLocal.leerSesionGuardada(carpeta), logica.apiConfigurada(process.env), cuenta.direccionSegura),
+      preguntar: (consulta) =>
+        vinculo.leerSesion({ fetch: pedir, base: consulta.base, token: async () => consulta.token, esperaMs: ESPERA_CONSULTA_MS }),
+      modoAula: () => {
+        const perfil = join(carpeta, "tecnia-perfil.md")
+        // Sin perfil no es aula; si está y no se puede leer, `readFileSync` tira
+        // y el vigía lo cuenta como aula (sin nombre).
+        return logica.esModoAula(existsSync(perfil) ? readFileSync(perfil, "utf8") : null)
+      },
+      ahora: () => Date.now(),
+      avisar: () => publicar(vigia.actual()),
+    })
+
+    const esAngosto = (): boolean => {
+      try {
+        return (api.renderer?.width ?? 120) < ANCHO_CON_TEXTO
+      } catch {
+        return false
+      }
+    }
+    let ultimoAngosto = esAngosto()
+    const [angosto, ponerAngosto] = senal.crearSenal<boolean>(ultimoAngosto)
+
+    void vigia.latido()
+    const reloj = setInterval(() => {
+      void vigia.latido()
+      // El ancho se vuelve a mirar en cada latido: si achican la ventana, el
+      // texto se va en el latido siguiente.
+      const ahora = esAngosto()
+      if (ahora !== ultimoAngosto) {
+        ultimoAngosto = ahora
+        ponerAngosto(ahora)
+      }
+    }, LATIDO_MS)
+    // Que el reloj no impida cerrar OpenCode, y que se apague con el plugin.
+    ;(reloj as { unref?: () => void }).unref?.()
+    try {
+      api.lifecycle?.onDispose?.(() => clearInterval(reloj))
+    } catch {
+      // sin `lifecycle`: el reloj igual no retiene el proceso
+    }
+    return { dibujo, angosto }
+  } catch {
+    return null
+  }
+}
+
+function Cuadradito(props: { api: TuiPluginApi; semaforo: Semaforo }) {
+  const api = props.api
+  const tinta = (color: string) =>
+    color === "verde"
+      ? pick(api, "success", FALLBACK_VERDE)
+      : color === "amarillo"
+        ? pick(api, "warning", FALLBACK_GOLD)
+        : pick(api, "textMuted", FALLBACK_VIOLET)
+  return (
+    <text fg={pick(api, "textMuted", FALLBACK_VIOLET)} wrapMode="none" selectable={false}>
+      <span style={{ fg: tinta(props.semaforo.dibujo().color) }}>{"■ "}</span>
+      {props.semaforo.angosto() ? "" : props.semaforo.dibujo().texto}
+    </text>
+  )
+}
+
 const tui: TuiPlugin = async (api) => {
   // No se espera: si tarda o falla, el splash se dibuja igual.
   void vigilarLaFuente()
@@ -505,7 +662,10 @@ const tui: TuiPlugin = async (api) => {
   }
 
   const version = versionInstalada()
-  const nueva = await hayVersionNueva()
+  // El semáforo se prepara mientras se espera el chequeo de versión: son sólo
+  // archivos de esta compu. La consulta a la plataforma NO se espera.
+  const [nueva, semaforoCuenta] = await Promise.all([hayVersionNueva(), encenderSemaforo(api)])
+  const pegar = avisoDePegar(process.platform)
 
   // Sin key propia el agente corre en Big Pickle (gratis por tiempo limitado; las
   // conversaciones pueden usarse para mejorar el modelo): eso se dice SIEMPRE,
@@ -545,10 +705,35 @@ const tui: TuiPlugin = async (api) => {
         )
       },
       home_bottom() {
-        return <TipLine api={api} tip={tip} label={label} />
+        return (
+          <box flexDirection="column" alignItems="center" width="100%" flexShrink={0}>
+            <TipLine api={api} tip={tip} label={label} />
+            {pegar ? <TipLine api={api} tip={pegar} label="Teclas" pegado /> : null}
+          </box>
+        )
       },
     },
   })
+
+  // El semáforo de la cuenta, aparte: si una versión no tiene estos slots, se
+  // pierde el cuadradito y no el logo.
+  if (semaforoCuenta) {
+    try {
+      api.slots.register({
+        order: 100,
+        slots: {
+          home_prompt_right() {
+            return <Cuadradito api={api} semaforo={semaforoCuenta} />
+          },
+          session_prompt_right() {
+            return <Cuadradito api={api} semaforo={semaforoCuenta} />
+          },
+        },
+      } as Parameters<TuiPluginApi["slots"]["register"]>[0])
+    } catch {
+      // sin cuadradito: la tool `cuenta` sigue contestando cómo está el vínculo
+    }
+  }
 
   // La leyenda del cartel del checklist, aparte: si una versión no tiene el slot
   // `app_bottom`, se pierde la leyenda y no el logo.
