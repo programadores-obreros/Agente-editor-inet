@@ -45,6 +45,19 @@
 //   alcanzaba, y lo probé y no.
 //   app.js
 //   - `estructuraDeLaRevision` sin comparar la revisión                → «la estructura de otra revisión…»
+//   index.html y sistema.css (el botón «Ir a esas líneas ↓», 2026-11-29; mutado sobre una copia)
+//   - el enlace sin `tb-boton--primario`, o con otro texto              → «index.html: cada renglón del vínculo…»
+//   - `display: inline` en vez de `inline-flex`; sin `text-decoration: none`; sin el borde
+//     `--marca-honda`; el foco con `--marca` en vez de `--tinta`; sin la regla del foco
+//                                                                      → «“Ir a esas líneas” es la acción principal…»
+//   - en sistema.css: `--sobre-marca` gris, `--marca-honda` o `--tinta` del tema oscuro apagadas,
+//     `.tb-boton--primario` sin el fondo de la marca                   → el mismo test
+//   VISTO EN CHROMIUM y no acá (headless, contra el servidor real, 2026-11-29): el botón violeta al
+//   lado del renglón en claro y en oscuro, 40 px de alto como «Modo oscuro»; se llega con Tab y el
+//   anillo se ve en los dos temas; Enter y el clic siguen llevando a las líneas marcadas; consola
+//   sin errores. El test de acá NO pinta: calcula el contraste con los tokens. Una lección del
+//   recorrido: la primera vuelta de mutaciones «cambió el texto del botón» y quedó verde, porque
+//   el reemplazo había caído en el comentario del <style>, que cita el mismo texto.
 //
 // Corre con: node --test tests/vinculo-bloques-codigo.test.mjs
 
@@ -511,7 +524,7 @@ test("index.html: cada renglón del vínculo arranca oculto, es un aviso y su en
     assert.match(r[0], /role="status"/)
   }
   assert.match(deBloques[1], /<span id="vista-logica-vinculo-texto"><\/span>/)
-  assert.match(deBloques[1], /<a id="vista-logica-vinculo-enlace" class="tb-boton" href="#paso-programa">Ir a esas líneas ↓<\/a>/)
+  assert.match(deBloques[1], /<a id="vista-logica-vinculo-enlace" class="tb-boton tb-boton--primario" href="#paso-programa">Ir a esas líneas ↓<\/a>/)
   assert.match(deCodigo[1], /<span id="vista-codigo-vinculo-texto"><\/span>/)
   assert.match(deCodigo[1], /<a id="vista-codigo-vinculo-enlace" class="tb-boton" href="#vista-logica">Ir a los bloques ↑<\/a>/)
   // 2026-11-27, notebook: «Verlo en el código» no se leyó como algo para tocar. Los dos enlaces son
@@ -524,6 +537,65 @@ test("index.html: cada renglón del vínculo arranca oculto, es un aviso y su en
   assert.match(HTML, /#vista-logica \{ scroll-margin-top:/)
   // El renglón del código va DENTRO del cuadro del código, después del programa.
   assert.match(sinComentarios, /id="vista-codigo-texto"[^>]*><\/pre>\s*<p id="vista-codigo-vinculo"/)
+})
+
+// «Ir a esas líneas ↓» se tiene que NOTAR (2026-11-29, notebook: «no se nota mucho ese botón, pero sí
+// me llevó a la línea de código que corresponde»). Lo que andaba no se toca; lo que se cuida acá
+// es que sea la acción principal de ese momento y que se vea en los dos temas.
+//
+// Qué mide y qué no: lee las reglas del <style> de la página y los tokens de `sistema.css`, y
+// calcula el contraste con la fórmula de WCAG. NO pinta nada: que en pantalla se vea bien se miró
+// en Chromium aparte (ver el encabezado). Lo que sí ataja es que alguien le saque la clase, el
+// cuerpo de botón o el foco, o que cambie un token y el botón deje de leerse.
+test("«Ir a esas líneas» es la acción principal: botón primario, con cuerpo, foco propio y contraste en claro y en oscuro", () => {
+  const CSS = readFileSync(join(REPO, "opencode/tecniabot-web/diseno/sistema.css"), "utf8")
+  const regla = (fuente, selector) => {
+    const m = new RegExp(`(?:^|\\n)\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(fuente)
+    assert.ok(m, `falta la regla ${selector}`)
+    return m[1]
+  }
+  const valor = (cuerpo, propiedad) => new RegExp(`(?:^|[;\\s])${propiedad}:\\s*([^;]+);`).exec(cuerpo)?.[1].trim()
+
+  // 1. La forma. Un <a> es de línea: sin `display` el alto mínimo de `.tb-boton` no le hace nada.
+  const enlace = regla(HTML, "#vista-logica-vinculo-enlace")
+  assert.equal(valor(enlace, "display"), "inline-flex")
+  assert.equal(valor(enlace, "text-decoration"), "none", "es un botón, no un enlace subrayado")
+  assert.equal(valor(enlace, "border-color"), "var(--marca-honda)")
+  assert.match(valor(regla(CSS, ".tb-boton"), "min-height"), /^4\dpx$/, "el alto que lo hace tocable sale de la hoja")
+  // 2. Los colores salen de la hoja, de la variante primaria: los mismos nombres que se miden abajo.
+  const primario = regla(CSS, ".tb-boton--primario")
+  assert.equal(valor(primario, "background"), "var(--marca)")
+  assert.equal(valor(primario, "color"), "var(--sobre-marca)")
+  const encima = regla(CSS, ".tb-boton--primario:hover:not(:disabled)")
+  assert.equal(valor(encima, "background"), "var(--marca-honda)")
+  assert.equal(valor(encima, "color"), "var(--sup)")
+  // 3. El foco: propio, con la tinta. El general es violeta y sobre un botón violeta no se ve.
+  assert.equal(valor(regla(HTML, "#vista-logica-vinculo-enlace:focus-visible"), "box-shadow"), "0 0 0 2px var(--sup), 0 0 0 4px var(--tinta)")
+  // Nada de esto lo pisa una regla de la página con `!important`, salvo `hidden` y el papel.
+  assert.doesNotMatch(HTML.replace(/@media print \{[\s\S]*?\n  \}\n/, ""), /#vista-logica-vinculo-enlace[^{]*\{[^}]*!important/)
+
+  // 4. El contraste, con los tokens de verdad de cada tema.
+  const tokens = (selector) => Object.fromEntries([...regla(CSS, selector).matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)].map((m) => [m[1], m[2]]))
+  const claro = tokens(":root")
+  const oscuro = { ...claro, ...tokens(':root[data-theme="dark"]') }
+  assert.notEqual(oscuro["--sup"], claro["--sup"], "precondición: el tema oscuro cambia la superficie (si no, se mide dos veces lo mismo)")
+  const luz = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contraste = (a, b) => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05)
+  // El instrumento, antes de medir: negro contra blanco da 21, y un color contra sí mismo da 1.
+  assert.equal(Math.round(contraste("#000000", "#ffffff")), 21)
+  assert.equal(contraste("#6d28d9", "#6d28d9"), 1)
+  for (const [tema, t] of [["claro", claro], ["oscuro", oscuro]]) {
+    for (const nombre of ["--marca", "--sobre-marca", "--marca-honda", "--sup", "--tinta"]) assert.match(t[nombre] ?? "", /^#[0-9a-fA-F]{6}$/, `${tema}: falta el token ${nombre}`)
+    assert.ok(contraste(t["--sobre-marca"], t["--marca"]) >= 4.5, `${tema}: el texto del botón sobre su fondo (${contraste(t["--sobre-marca"], t["--marca"]).toFixed(2)})`)
+    assert.ok(contraste(t["--sup"], t["--marca-honda"]) >= 4.5, `${tema}: el texto con el puntero encima (${contraste(t["--sup"], t["--marca-honda"]).toFixed(2)})`)
+    assert.ok(contraste(t["--marca-honda"], t["--sup"]) >= 3, `${tema}: el borde del botón contra la tarjeta (${contraste(t["--marca-honda"], t["--sup"]).toFixed(2)})`)
+    assert.ok(contraste(t["--tinta"], t["--sup"]) >= 3, `${tema}: el anillo del foco contra la tarjeta (${contraste(t["--tinta"], t["--sup"]).toFixed(2)})`)
+    // El anillo no toca el botón: entre los dos queda un filete de 2 px del color de la tarjeta
+    // (el primer tramo del `box-shadow`). Por eso se mide contra la tarjeta y no contra el violeta.
+  }
 })
 
 test("los textos fijos de la página no invitan a tocar: eso sólo se dice cuando hay programa", () => {

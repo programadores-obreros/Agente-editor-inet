@@ -133,9 +133,11 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
       : datos.desenlace === "nunca"
         ? `Esta condición no se cumple nunca, esté como esté el ${nombreDe(datos, "sensor", nombres)}: la regla no depende de él. Revisá la comparación.`
         : null,
+  // 2026-11-29 (notebook): decía «El rango declarado en el catálogo…». «El catálogo» es jerga nuestra,
+  // y el dato tampoco es siempre del fabricante (ver `condicion-numerica.ts`): se dice como propio.
   UMBRAL_FUERA_DE_RANGO: (datos, nombres) =>
     textos(datos, ["etiquetaCapacidad", "cantidadGuardada", "rangoEnTexto", "sensorDeRegla"])
-      ? `El rango declarado en el catálogo para la lectura de ${campo(datos, "etiquetaCapacidad")} del ${nombreDe(datos, "sensorDeRegla", nombres)} es ${campo(datos, "rangoEnTexto")}. ${campo(datos, "cantidadGuardada")} queda fuera de ese rango: revisá el número de la regla.`
+      ? `Tecnia Bot considera que la lectura de ${campo(datos, "etiquetaCapacidad")} del ${nombreDe(datos, "sensorDeRegla", nombres)} va ${campo(datos, "rangoEnTexto")}. ${campo(datos, "cantidadGuardada")} queda fuera de ese rango: revisá el número de la regla.`
       : null,
   MAGNITUD_INCOMPATIBLE: (datos, nombres) =>
     textos(datos, ["etiquetaCapacidad", "cantidadGuardada", "sensorDeRegla"])

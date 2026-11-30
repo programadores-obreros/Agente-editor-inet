@@ -122,13 +122,18 @@ test("2: complementos: tabla total y exacta (>↔<=, <↔>=); sin igualdad", () 
   assert.equal(ROTULO_COMPARADOR["="], undefined)
 })
 
-test("5/29/30: rango REAL del catálogo sólo como ayuda (dicho como declarado), fuera de la frase; resolución null → nada", () =>
+test("5/29/30: rango REAL del catálogo sólo como ayuda (dicho como lo que Tecnia Bot considera, sin jerga), fuera de la frase; resolución null → nada", () =>
   cerrando(conRegla(numerica("cmp-5", ">", umbral(30.5))), ({ servicio }) => {
     assert.equal(K.capacidadCuantitativa("dht22", "temperatura").valor.resolucion, null, "precondición: el catálogo real no declara resolución")
     const r = reglaDe(servicio)
-    assert.equal(r.ayuda, "Rango declarado en el catálogo: de 0 a 60 °C.")
+    assert.equal(r.ayuda, "Tecnia Bot considera que este sensor mide de 0 a 60 °C.")
     assert.equal(r.texto, "Mientras la lectura de temperatura del DHT22 sea mayor a 30,5 °C, el LED está encendido.")
-    assert.ok(!r.texto.includes("Rango") && !r.traza.ramas.join(" ").includes("Rango"), "el rango no entra a la frase ni a la traza")
+    // Buscaba la palabra «Rango», que era de la frase vieja: con la nueva ya no aparece en ningún
+    // lado y la guarda no podía fallar. Ahora busca el rango mismo y la frase de la ayuda.
+    for (const fuera of ["de 0 a 60", "considera"]) assert.ok(!r.texto.includes(fuera) && !r.traza.ramas.join(" ").includes(fuera), `el rango no entra a la frase ni a la traza (${fuera})`)
+    // 2026-11-29, notebook: «declarado en el catálogo» es jerga nuestra. Y no se le atribuye al
+    // fabricante (el DHT22 real mide −40-80 °C, deuda H-01) ni se dice como un tope del programa.
+    assert.doesNotMatch(r.ayuda, /cat[aá]logo|declarad|fabricante|l[ií]mite|m[aá]ximo|permit/i)
     assert.ok(!JSON.stringify(r).includes("resoluci"), "nada inventado sobre la resolución")
     assert.equal(formatearNumero(-2.25), "-2,25")
   }))
@@ -137,7 +142,7 @@ test("humedad (rótulo y unidad reales): «lectura de humedad relativa … %»",
   cerrando(conRegla(numerica("cmp-5", "<", umbral(40, "porcentaje", "humedad"), "humedad")), ({ servicio }) => {
     const r = reglaDe(servicio)
     assert.equal(r.texto, "Mientras la lectura de humedad relativa del DHT22 sea menor a 40 %, el LED está encendido.")
-    assert.equal(r.ayuda, "Rango declarado en el catálogo: de 0 a 100 %.")
+    assert.equal(r.ayuda, "Tecnia Bot considera que este sensor mide de 0 a 100 %.")
   }))
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -399,7 +404,7 @@ test("16: umbral fuera del rango declarado → warning visible, la frase sigue, 
     assert.equal(s.validacion.readiness.listo, true, "warning no bloquea")
     const r = reglaDe(servicio)
     assert.equal(r.texto, "Mientras la lectura de temperatura del DHT22 sea mayor a 200 °C, el LED está encendido.")
-    assert.equal(r.motivos.find((x) => x.codigo === "UMBRAL_FUERA_DE_RANGO").explicacion, "El rango declarado en el catálogo para la lectura de temperatura del DHT22 es de 0 a 60 °C. 200 °C queda fuera de ese rango: revisá el número de la regla.")
+    assert.equal(r.motivos.find((x) => x.codigo === "UMBRAL_FUERA_DE_RANGO").explicacion, "Tecnia Bot considera que la lectura de temperatura del DHT22 va de 0 a 60 °C. 200 °C queda fuera de ese rango: revisá el número de la regla.")
     assert.equal(s.proyecto.comportamientos[0].cuando.umbral.valor, 200)
   }))
 
@@ -519,7 +524,7 @@ test("frase editable: puntuación correcta y campo de número (sin coma suelta n
     const plan = planDePintado(vista(servicio), { reglaNueva: false, operacionPendiente: false, trazasAbiertas: [] })
     const frase = plan.find((i) => i.tipo === "reglaFrase")
     assert.deepEqual(frase.selectores.find((s) => s.slot === "valor"), { slot: "valor", prefijo: "", tipo: "numero", valorActual: "12,5", deshabilitado: false })
-    assert.equal(frase.ayuda, "Rango declarado en el catálogo: de 0 a 60 °C.")
+    assert.equal(frase.ayuda, "Tecnia Bot considera que este sensor mide de 0 a 60 °C.")
     assert.equal(textoDeFrasePintada(frase), "Mientras la lectura de [temperatura] del [DHT22] sea [menor o igual a] [12,5] [°C], el [LED] está [encendido].")
   }))
 

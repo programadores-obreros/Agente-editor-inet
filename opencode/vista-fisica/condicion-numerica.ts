@@ -112,9 +112,21 @@ export function rangoEnTexto(capacidad: CapacidadCuantitativa, conocimiento: Com
   return `de ${min} a ${cantidadEnTexto(rango.max.valor, simboloDe(capacidad, rango.max.unidad, conocimiento))}`
 }
 
-/** Ayuda contextual (N-6): el rango DECLARADO en el catálogo, dicho como tal (no es un dato
- * verificado de la hoja de datos), o `null`. La resolución no se muestra en S1. */
+/** Ayuda contextual (N-6): el rango que el catálogo declara para la capacidad, o `null`. La
+ * resolución no se muestra en S1.
+ *
+ * QUÉ DICE Y QUÉ NO (2026-11-29, prueba en la notebook). Decía «Rango declarado en el catálogo: …»,
+ * y «el catálogo» es jerga nuestra: el docente no sabe de qué catálogo se habla. Ahora lo dice
+ * Tecnia Bot en primera persona, porque el dato es SUYO y no más que eso:
+ *   - NO es «lo que garantiza el fabricante»: hay un sensor del catálogo cuyo rango viene
+ *     heredado del simulador y no coincide con el del fabricante (deuda H-01, anotada junto al
+ *     dato). Atribuírselo sería afirmar algo que el dato no sostiene. El caso concreto está
+ *     nombrado en el test, no acá: este módulo no nombra nada del mundo físico (guarda 22);
+ *   - NO es un tope que el programa imponga: un número fuera del rango sólo trae un aviso
+ *     (`UMBRAL_FUERA_DE_RANGO`, warning), la regla se guarda igual. Por eso no dice «límite»,
+ *     «máximo» ni «permite».
+ * La frase la fijan palabra por palabra `tests/condiciones-numericas-s1.test.mjs`. */
 export function ayudaDeRango(capacidad: CapacidadCuantitativa, conocimiento: ComponentKnowledge): string | null {
   const rango = rangoEnTexto(capacidad, conocimiento)
-  return rango === null ? null : `Rango declarado en el catálogo: ${rango}.`
+  return rango === null ? null : `Tecnia Bot considera que este sensor mide ${rango}.`
 }
