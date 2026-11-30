@@ -308,8 +308,21 @@ export function resumenDelProyecto(snapshot: SnapshotConVista, conocimiento: Pic
     return asignados.length > 0 ? `${nombre} — ${asignados.join(", ")}` : nombre
   })
   const motivosBloqueantes = (snapshot.vista?.motivos ?? []).filter((motivo) => motivo.severidad === "blocking").length
-  const partes = [nombrePlaca, ...piezas, `${motivosBloqueantes} motivo${motivosBloqueantes === 1 ? "" : "s"} bloqueante${motivosBloqueantes === 1 ? "" : "s"}`]
+  const partes = [nombrePlaca, ...piezas, avisosQueFrenan(motivosBloqueantes)]
   return `Muestra: ${partes.join("; ")}.`
+}
+
+/**
+ * Cuántos avisos frenan el proyecto, dicho como lo dice la ventana (su sección se llama «Avisos»).
+ *
+ * POR QUÉ EXISTE (2026-11-29, prueba 14 en la notebook real). Este renglón decía «0 motivos
+ * bloqueantes» y el asistente se lo repitió al docente tal cual: «Cero motivos bloqueantes, así
+ * que está listo para seguir». «Motivo bloqueante» es el nombre que tiene ADENTRO; el docente
+ * lo ve en la ventana como un aviso. Lo que la tool le da al modelo es lo que el modelo dice.
+ */
+export function avisosQueFrenan(cantidad: number): string {
+  if (cantidad === 0) return "ningún aviso que frene el proyecto"
+  return cantidad === 1 ? "1 aviso que frena el proyecto" : `${cantidad} avisos que frenan el proyecto`
 }
 
 export default tool({
@@ -317,7 +330,7 @@ export default tool({
 
 Usala cuando el alumno/docente quiera VER y tocar el circuito en el navegador, no un archivo para imprimir o pegar en otro lado.
 
-La respuesta siempre incluye un resumen del proyecto (vacío, o placa/piezas/pines/motivos bloqueantes) — no asumas que está armado sólo porque la tool abrió. Si el servidor de este proyecto ya estaba abierto en esta sesión, no abre una pestaña nueva salvo que pidas \`reabrir: true\`.`,
+La respuesta siempre incluye un resumen del proyecto (vacío, o placa/piezas/pines/avisos que frenan el proyecto) — no asumas que está armado sólo porque la tool abrió. Si el servidor de este proyecto ya estaba abierto en esta sesión, no abre una pestaña nueva salvo que pidas \`reabrir: true\`.`,
   args: {
     idProyecto: tool.schema
       .string()
