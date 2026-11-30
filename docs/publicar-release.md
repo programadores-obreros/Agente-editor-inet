@@ -194,8 +194,11 @@ Por eso, después del paso 4:
    sección de esa versión, y **adjunta `.exe` + `SHA256SUMS.txt` + notas** al release.
 
 **El `.exe` no está firmado.** En Windows 11 con Control Inteligente de Aplicaciones
-activado, eso bloquea la instalación sin opción de saltear. Solicitud a SignPath
-Foundation en trámite.
+activado, eso bloquea la instalación sin opción de saltear. **Hoy no hay ninguna firma en
+trámite:** la solicitud a SignPath Foundation (12 de agosto de 2026) fue rechazada el 1 de
+septiembre de 2026. El detalle y las alternativas están en
+[`antivirus-marca-el-instalador.md`](antivirus-marca-el-instalador.md), sección «Lo que
+falta».
 
 ## Las notas del release: por qué son automáticas
 
