@@ -4,8 +4,22 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-11-30
+
+**Tecnia Bot aprendió a programar por intención: le contás qué querés que haga el circuito, él arma el proyecto y el programa sale solo. Lo ves en una ventana con el circuito, las reglas en palabras, los bloques y el código, todo diciendo lo mismo.**
+
+### Si ya tenés instalada una versión anterior
+
+Bajá este instalador y corrélo encima: no hace falta desinstalar. Tu perfil, tu memoria y tu cuenta vinculada se conservan.
+
+
 ### Nuevo
 
+- **Le contás qué querés que haga el circuito, y Tecnia Bot escribe el programa.** Por ejemplo: "quiero que prenda una luz roja cuando hace calor y una verde cuando está fresco". El bot te pregunta lo que le falta (con qué sensor, cuántos grados es "calor": no inventa los números), arma el proyecto con la placa, las piezas, los pines y las reglas, y el programa sale solo. A eso lo llamamos programar por intención. Cada regla es una frase: "Mientras la lectura de temperatura del DHT22 sea mayor a 28 °C, el LED está encendido".
+- **El programa no lo escribe el modelo: lo genera Tecnia Bot a partir del proyecto.** El mismo proyecto da siempre el mismo programa, y es exactamente el que se ve en la ventana, el que se compila y el que se carga. Si cambiás un número en una regla, el programa se vuelve a generar solo.
+- **Podés pedirle que lo compile y que lo cargue a la placa.** "Compilá el programa" lo compila y te dice si compiló; no afirma que está en la placa hasta haberlo cargado. Por ahora programa la placa ESP32 DevKit, con sensores de temperatura y humedad DHT22 y DHT11 (módulo Gravity), pulsador, interruptor y LED. Con otra placa u otra pieza te dice con su nombre qué es lo que todavía no programa.
+- **Un cuadradito te dice de un vistazo si tu cuenta de Tecnia Lab está vinculada.** Está al lado del nombre del modelo, abajo del cuadro donde escribís. Gris: no hay cuenta en esta compu. Amarillo: hay una cuenta guardada pero no se pudo comprobar (sin internet, por ejemplo). Verde, con tu nombre: Tecnia Lab acaba de confirmar que es tu cuenta. En modo aula no muestra el nombre, y tu correo no aparece nunca.
+- **En Windows, la pantalla de inicio te dice cómo pegar y copiar.** En esa ventana el texto se pega con Ctrl+Shift+V (Ctrl+V pega imágenes) y, para copiar, hay que seleccionar y apretar Ctrl+C. No es lo que uno espera, así que ahora está escrito.
 - **Podés vincular Tecnia Bot con tu cuenta de Tecnia Lab.** Es para docentes, con la cuenta que ya tenés en la plataforma. Pedíselo al bot ("quiero vincular Tecnia Bot con mi cuenta de Tecnia Lab"): se abre el navegador, entrás con tu cuenta y escribís en la página el código de seis números que te muestra el bot. La contraseña se escribe sólo en el navegador, nunca en el chat.
 - **Tu memoria de progreso puede viajar con vos.** Con la cuenta vinculada podés pedirle al bot que guarde en tu cuenta la memoria de esta compu ("guardá mi memoria en mi cuenta") y que la traiga en otra ("traé mi memoria"). Sólo lo hace cuando se lo pedís. Si en la cuenta y en la compu hay memorias distintas, te muestra las dos y elegís vos: nunca pisa una sin preguntar.
 - **Desde tu perfil en la plataforma, pestaña "Tecnia Bot",** ves qué recuerda el bot de vos y en qué compus está vinculado, y podés cortarle el acceso a cualquiera o borrar la memoria.
@@ -18,6 +32,11 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ### Arreglado
 
+- **En Windows, las letras ya no se llenan de signos de pregunta.** A mitad de una charla, al pegar algo o abrir el navegador, la ventana cambiaba de letra y los bordes y las tildes salían como "?". Ahora Tecnia Bot vuelve a poner la letra buena cuando eso pasa. Y el cartel que aparece al abrirlo muestra el robot de Tecnia Bot.
+- **El bot ya no usa emojis en la charla.** Esa ventana de Windows no los dibuja: cada uno salía como un cuadradito con un signo de pregunta, y parecía un error. Los colores de los cables los escribe con la palabra ("rojo", "negro").
+- **El bot te habla sin sus palabras de adentro.** Decía cosas como "cero motivos bloqueantes" o "APLICADO — revisión 26→27". Ahora dice "ya quedó en el proyecto", y cuando te cuenta cómo está el proyecto usa las mismas palabras que la ventana ("El proyecto está completo", "Todavía le falta algo"). Lo que NO se pudo hacer te lo sigue diciendo con todas las letras.
+- **El botón "Ir a esas líneas" se ve.** Al tocar un bloque aparecía un enlace finito que casi no se notaba. Ahora es un botón violeta.
+- **Debajo de cada regla ya no dice "Rango declarado en el catálogo".** Dice "Tecnia Bot considera que este sensor mide de 0 a 60 °C".
 - **La ventana del circuito ya no pierde el permiso para cambiar el proyecto.** Si tocabas un enlace del menú de arriba ("Decidí qué hace", por ejemplo) y después recargabas la página, la ventana se seguía viendo bien pero ya no dejaba cambiar un pin ni una regla: decía que se había abierto "sin la llave de la sesión". Ahora la pestaña recuerda la llave mientras está abierta. Lo vimos en un navegador de escritorio; falta la notebook.
 - **Con muchas reglas, el recuadro de los bloques ya no las corta.** Medía siempre lo mismo y, con cuatro reglas, mostraba dos y media. Ahora crece con lo que tiene adentro. Lo medimos con cuatro y con seis reglas en un navegador de escritorio; falta verlo en la notebook.
 - **Cuando no hay programa, Tecnia Bot dice por qué.** Si el proyecto está armado con una placa o una pieza que esta versión todavía no programa, la ventana lo dice con su nombre ("todavía no programa la placa «Arduino UNO». Por ahora programa: «ESP32 DevKit»"), y el bot te dice lo mismo. Antes la ventana decía sólo que "no sabe programar este proyecto" y el bot contestaba con un código interno.
@@ -46,21 +65,28 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ### Qué hay que saber
 
+- **Hay un solo proyecto por compu.** Si le pedís al bot que empiece uno nuevo, el anterior se borra y no queda copia. El bot te avisa antes de borrar.
+- **Tecnia Lab guarda tu memoria de progreso, no el proyecto armado.** El proyecto (placa, piezas, pines y reglas) vive en la compu donde lo armaste.
+- **Todavía no hay sensor de luz** entre las piezas que el bot sabe programar. Si se lo pedís, te lo dice y te ofrece una lámina de ejemplo.
+- **El proyecto no guarda el color de cada LED:** los nombra "LED" y "LED 2". El rojo y el verde los elegís vos al armar.
+- **El DHT22 se considera de 0 a 60 °C**, aunque el sensor mide también bajo cero. Con una regla "menor a −5 °C" la ventana te va a avisar que el número queda fuera de rango; el programa se genera igual.
 - **En una compu de aula no se vincula.** Si el perfil de la compu está en modo aula, el bot no deja vincular una cuenta: esa compu la usan muchos chicos y la cuenta de un docente quedaría al alcance del que se siente después.
 - **Cerrar la sesión no borra la memoria guardada en tu cuenta.** Sigue ahí para la próxima vez. Si querés borrarla, se hace desde tu perfil en la plataforma.
 - **Si desinstalás Tecnia Bot eligiendo borrar los datos personales, se borra también la sesión guardada en la compu.** Eso no la cierra en la plataforma: el desinstalador te avisa que entres a tu perfil y cortes el acceso de esa compu.
 - **El código de seis números sirve una sola vez y por cinco minutos.** Si lo escribís mal o tardás, hay que pedirle al bot que vincule de nuevo: sale un código distinto.
 - **En una Windows recién estrenada, el navegador puede mostrar primero su pantalla de bienvenida.** La página de vincular está en esa misma ventana: hay que pasar la bienvenida.
 
-### Qué no se probó
+### Qué se probó y qué no
 
-Una notebook de aula y Windows 10. El vínculo se probó de punta a punta contra la plataforma real en Linux y en una máquina virtual con Windows 11. En esa Windows, la página que aparece al volver del navegador y el aviso al cerrar la sesión no se vieron con esta versión: se probaron con una anterior, y los cambios posteriores sólo en Linux.
+**Probado en una notebook real con Windows 10, el 29 y 30 de noviembre de 2026**, con el instalador de esta versión, sin key (con Big Pickle) y en el navegador Brave: instalar encima de la versión anterior; la pantalla de inicio y la letra de la ventana; armar un proyecto desde cero contándole qué tiene que hacer (ESP32, DHT22 y dos LED, dos reglas de temperatura); que el programa se genere y que sea, letra por letra, el que se compila; compilarlo; la ventana del circuito con sus tres pasos, los bloques y el paso del bloque a sus líneas; cambiar un número en un bloque después de recargar la página; vincular la cuenta de Tecnia Lab contra la plataforma real y el cuadradito de la cuenta.
+
+**No se probó cargar el programa a una placa de verdad.** La carga del programa generado está habilitada en Windows y pasa las pruebas automáticas, pero en esa prueba no había ninguna placa a mano. Si al cargar algo no anda, contanos qué te dijo el bot. Tampoco se probaron, de la cuenta de Tecnia Lab, guardar y traer la memoria ni cerrar la sesión en esa notebook; ni una notebook de aula sin permisos, ni Windows 11, ni Edge o Firefox, ni la impresión en papel.
+
+**Lo que depende del modelo no se puede garantizar.** Que el bot no escriba un emoji o no use una palabra de adentro es una instrucción que se le da, y los modelos no siempre las cumplen. En la prueba las cumplió; si ves un cuadradito con un signo de pregunta en medio de una respuesta, es eso.
 
 El aviso de las herramientas de las placas se probó ejecutando el instalador de Linux con descargas que fallan. En Windows no se probó una descarga que falla: sólo la instalación limpia, que es la que corre en la verificación automática.
 
-La ventana del circuito nueva se miró sólo en Chromium sin ventana, en Linux, con un proyecto de prueba (ESP32, pulsador, dos sensores de temperatura y dos LED) y con uno vacío. No se probó en Windows, ni en la notebook del aula, ni en Edge o Firefox, ni imprimiendo en papel de verdad: el PDF se generó desde el navegador y se miró en pantalla.
-
-Las páginas se probaron con pruebas automáticas: que lo que el bot lee para decidir dice cuándo usarlas y cuándo no, que el catálogo de bloques es el que la página acepta, y que el ejemplo que copia es válido. **No se probó con el bot de verdad**: que elija una página cuando corresponde (y no la hoja del proyecto o el circuito), que no invente pines, y cómo le llega al modelo de Google la lista de bloques. Tampoco un disco lleno o una carpeta sin permiso de verdad.
+Las páginas para leer o repartir se probaron con pruebas automáticas y con un pedido real en la notebook (la guía del semáforo). No se probó a fondo que el bot elija una página cuando corresponde y no la hoja del proyecto o el circuito. Tampoco un disco lleno o una carpeta sin permiso de verdad.
 
 ## [0.4.11] — 2026-11-21
 
