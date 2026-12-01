@@ -113,6 +113,7 @@ export type ResultadoGuardar =
   | Falla
 
 export type ResultadoCrear =
+  /** `nombre` es el que tiene el proyecto en la plataforma. Tras una relectura puede no ser el que se mandó. */
   | { estado: "guardado"; version: 1; nombre: string; resumen: string; comprobado: "respuesta" | "relectura" }
   /** Ya había un proyecto con ese id y NO es lo que se mandó. */
   | ({ estado: "conflicto" } & LoQueHabia)
@@ -423,10 +424,17 @@ export async function guardarProyecto(
  * llama vuelve a llamar con el MISMO id. Ese segundo pedido encuentra el proyecto
  * ya creado y el servidor contesta `conflicto`. Eso solo no dice si lo que quedó
  * guardado es lo que se mandó. Por eso, ante un conflicto en la versión 1, acá se
- * vuelve a leer el proyecto y se compara: sólo si el circuito, el resumen y el
- * nombre son exactamente los que se mandaron se informa `guardado`, con
- * `comprobado: "relectura"`. Si son otros, es `conflicto`. Si no se pudo volver a
- * leer, es `sin-comprobar`: ni «guardado» ni «no guardado».
+ * vuelve a leer el proyecto y se compara: sólo si el circuito y el resumen son
+ * exactamente los que se mandaron, y la versión sigue siendo la 1, se informa
+ * `guardado`, con `comprobado: "relectura"`. Si son otros, es `conflicto`. Si no
+ * se pudo volver a leer, es `sin-comprobar`: ni «guardado» ni «no guardado».
+ *
+ * EL NOMBRE NO SE COMPARA, SE INFORMA. Entre el pedido que se perdió y la
+ * relectura el docente pudo cambiarle el nombre desde la web, y renombrar no
+ * cambia la versión. El circuito quedó guardado igual: decir «no es lo que mandé»
+ * sería falso. Por eso `nombre` es siempre el que tiene el proyecto en la
+ * plataforma, que puede no ser el que se mandó; quien llama le dice ése al docente.
+ * (Lo avisó la sesión de la plataforma al revisar este lado, el 1/12/2026.)
  *
  * Un conflicto en una versión mayor que 1 no puede ser este crear (el crear deja
  * la versión en 1): es otro proyecto con el mismo id que ya se volvió a guardar.
@@ -456,8 +464,8 @@ export async function crearProyecto(
     return { estado: "sin-comprobar", porque: leido.estado }
   }
   const p = leido.proyecto
-  if (p.version === 1 && p.irJson === datos.irJson && p.resumen === resumen && p.nombre === nombre) {
-    return { estado: "guardado", version: 1, nombre, resumen, comprobado: "relectura" }
+  if (p.version === 1 && p.irJson === datos.irJson && p.resumen === resumen) {
+    return { estado: "guardado", version: 1, nombre: p.nombre, resumen, comprobado: "relectura" }
   }
   return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
 }

@@ -513,7 +513,6 @@ test("crear, reintento: si lo que quedó guardado difiere en UNA cosa, no es «g
     "un espacio de más en el circuito": { irJson: `${IR_JSON} ` },
     "el mismo circuito vuelto a escribir": { irJson: JSON.stringify(JSON.parse(IR_JSON)) },
     "otro resumen": { resumen: `${RESUMEN}.` },
-    "otro nombre": { nombre: "Semáforo" },
     "ya lo volvieron a guardar": { version: 2 },
   }
   for (const [caso, cambio] of Object.entries(distintos)) {
@@ -523,6 +522,24 @@ test("crear, reintento: si lo que quedó guardado difiere en UNA cosa, no es «g
     assert.equal(r.etiquetaCompu, "NOTEBOOK-AULA", caso)
     assert.equal(r.version, cambio.version ?? 1, caso)
   }
+})
+
+test("crear, reintento: si en el medio lo renombraron desde la web, quedó guardado y se informa el nombre que tiene", async () => {
+  // Renombrar no cambia la versión ni el circuito. Decir «no es lo que mandé» sería falso.
+  const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: CREADO_ANTES }, { status: 200, cuerpo: con(RELEIDO, { nombre: "Semáforo (corregido)" }) })
+  const r = await crearProyecto(deps(fetchFalso), ID, NUEVO)
+  assert.deepEqual(r, { estado: "guardado", version: 1, nombre: "Semáforo (corregido)", resumen: RESUMEN, comprobado: "relectura" })
+})
+
+test("un conflicto o una lista con la compu sin nombre valen: la plataforma acepta una etiqueta vacía", async () => {
+  // Lo avisó la sesión de la plataforma: el canje de hoy acepta una etiqueta vacía.
+  // Exigir texto no vacío trataría un conflicto real como una respuesta inválida.
+  const conflicto = crearFetchFalso({ status: 409, cuerpo: con(CONFLICTO, { etiquetaCompu: "" }) })
+  assert.deepEqual(await guardarProyecto(deps(conflicto.fetchFalso), ID, { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }), { estado: "conflicto", version: 5, actualizado: 1_764_600_000_000, etiquetaCompu: "" })
+  const lista = crearFetchFalso({ status: 200, cuerpo: { proyectos: [con(ITEM, { etiquetaCompu: "" })], tope: 30 } })
+  assert.equal((await listarProyectos(deps(lista.fetchFalso))).estado, "ok")
+  const leido = crearFetchFalso({ status: 200, cuerpo: con(LEIDO, { etiquetaCompu: "" }) })
+  assert.equal((await leerProyecto(deps(leido.fetchFalso), ID)).estado, "ok")
 })
 
 test("crear, reintento: si no se pudo volver a leer, no dice ni «guardado» ni «no guardado»", async () => {
