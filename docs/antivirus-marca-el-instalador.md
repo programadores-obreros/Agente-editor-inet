@@ -173,8 +173,10 @@ no para decir que estaba resuelto.
   versión arranca de cero). Pero hay instaladores firmados que Defender marcó igual con un
   veredicto `!ml`. Donde este documento dice más arriba que firmar es «lo único que lo
   resuelve», léase «lo que más ayuda»: no se midió.
-- **El veredicto de Microsoft sobre el falso positivo.** Se reportó el 1 de diciembre de
-  2026 (ver «Cómo se le reporta a Microsoft», abajo) y está «In progress». No hay respuesta.
+- **Saber si la detección vuelve.** Microsoft contestó el mismo 1 de diciembre que sus
+  escáneres no marcan el archivo, y ese día la notebook dejó de marcarlo (ver «Qué contestó
+  Microsoft», abajo). Pero el veredicto ya había cambiado una vez con las horas, y se miró
+  una sola máquina.
 - **La respuesta de Certum.** Ese mismo día se les escribió a `infolinia@certum.pl` para
   preguntar, antes de pagar, si emiten el certificado a una persona que vive en Argentina,
   qué documentos aceptan, el precio final y cómo se renueva. No hay respuesta, y no se
@@ -229,5 +231,44 @@ Queda un «Submission ID» y el estado se sigue en
 `https://www.microsoft.com/wdsi/submissionhistory`, con la misma cuenta. Microsoft guarda
 el detalle 30 días: anotar el número y lo que se mandó.
 
-**Lo que NO se sabe todavía:** cuánto tardan, qué contestan, y si después de un veredicto
-favorable la detección desaparece también en las compus donde ya había saltado.
+## Qué contestó Microsoft
+
+Contestaron el mismo día, a las pocas horas (se envió 9:55; a las 12 ya figuraba contestado). El envío quedó «Completed» con este comentario:
+
+> Our scanners show no positive detection, and we have no telemetry indicators for the
+> file(s) submitted either. As such, this submission will be closed with no further action
+> pending.
+
+O sea: para Microsoft, ese día, el archivo estaba limpio, y cerraron el caso. No dice que
+la detección del 30 de noviembre no haya existido: está en el registro del antivirus de la
+notebook.
+
+Para seguir piden reproducir la detección con las definiciones al día y mandarles el
+diagnóstico de la máquina (`mpcmdrun.exe -GetFiles`, que deja `MPSupportFiles.cab` en
+`C:\ProgramData\Microsoft\Windows Defender\Support\`). Ese archivo lleva datos de la compu
+de quien lo manda: es decisión de esa persona.
+
+Se intentó reproducir, en la misma notebook y el mismo día:
+
+| Hora | Qué se hizo | Resultado |
+|---|---|---|
+| 12:02 a 12:09 | El instalador publicado (`8119aa51…`), copiado a una carpeta aparte con la marca de «bajado de internet», leído entero cada 20 segundos (21 lecturas). | Sigue ahí. Ninguna detección. |
+| 12:14 | El dueño lo baja de tecnialab.net.ar con el navegador y lo instala. | Baja sin cartel, instala, queda en Descargas. Ninguna detección en todo el día. |
+
+El 30 de noviembre, en esa misma máquina, alcanzaba con leerlo una vez para que saltara, y
+la descarga salía bloqueada.
+
+**No se mandó el diagnóstico**, porque no hubo detección que reproducir.
+
+**Lo que esto prueba:** que el 1 de diciembre de 2026, en esa notebook, el instalador de la
+0.5.0 se baja y se instala sin que el antivirus diga nada.
+
+**Lo que NO prueba:**
+
+- Que no vuelva. El 30 de noviembre el mismo archivo pasó limpio una hora y cayó después.
+  Esta vez se miró minutos, no días.
+- Qué pasa en otra compu. Sigue siendo una sola notebook.
+- Por qué cambió. Puede ser el reporte, o que el archivo juntó descargas y reputación solo.
+  No hay forma de distinguirlo con lo que se midió.
+- Nada sobre la versión siguiente: es otro archivo, sin firma, y arranca de cero. **Lo de
+  «Lo que falta» sigue en pie.**
