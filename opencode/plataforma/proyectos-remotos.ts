@@ -52,8 +52,18 @@ export const MAX_LARGO_IR_JSON = 32_768
 export const MAX_LARGO_IR_ESQUEMA = 20
 export const MAX_LARGO_RESUMEN = 2_000
 
-/** 16 bytes al azar en base64url: 22 caracteres (§3). */
-export const PATRON_ID = /^[A-Za-z0-9_-]{22}$/
+/**
+ * 16 bytes al azar en base64url: 22 caracteres (§3).
+ *
+ * Quedan afuera los que empiezan y terminan con dos guiones bajos (`__…__`): la base
+ * de datos de la plataforma reserva esa forma y la plataforma los rechaza. Lo
+ * encontró la revisión de su código el 1/12/2026. El patrón se copia de allá para
+ * que los dos lados digan lo mismo, pero `nuevoIdDeProyecto` no puede generar uno
+ * así: 16 bytes son 128 bits, y el carácter 22 sólo lleva los 2 últimos, así que
+ * siempre es `A`, `Q`, `g` o `w`, nunca `_`. Por eso no hay un «si sale reservado,
+ * generar otro»: sería un chequeo que no puede fallar nunca. Lo cuida un test.
+ */
+export const PATRON_ID = /^(?!__.*__$)[A-Za-z0-9_-]{22}$/
 
 export type Campo = "esquema" | "irJson" | "resumen" | "nombre"
 const CAMPOS: readonly string[] = ["esquema", "irJson", "resumen", "nombre"]
@@ -104,6 +114,10 @@ export interface LoQueHabia {
 
 export type ResultadoGuardar =
   | { estado: "guardado"; version: number }
+  /** El guardado ya había entrado en un intento anterior: se releyó y es lo mismo que se mandó. */
+  | { estado: "ya-guardado"; version: number; nombre: string }
+  /** La plataforma dice que hay justo una versión más y no se pudo releer para saber si es la propia. */
+  | { estado: "sin-comprobar"; porque: string }
   | ({ estado: "conflicto" } & LoQueHabia)
   | { estado: "sin-proyecto" }
   | { estado: "en-papelera" }
@@ -159,6 +173,13 @@ const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF]
 // Caracteres de control (C0, DEL y C1) y los dos separadores de línea de Unicode.
 // Se escriben con escapes a propósito: son invisibles en un editor.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+/**
+ * Marcas de dirección del texto: invisibles, y pueden hacer que un nombre se lea al
+ * revés de como está escrito. El nombre se muestra en la web: no caben.
+ */
+const BIDI = /[\u202a-\u202e\u2066-\u2069]/
+/** Al menos un carácter que se vea: ni separadores (Z) ni de control o de formato (C). */
+const ALGO_VISIBLE = /[^\p{Z}\p{C}]/u
 /** Lo mismo, pero dejando pasar `\n`: es el único salto de línea que acepta el resumen. */
 const CONTROL_SALVO_SALTO = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/
 
@@ -186,13 +207,18 @@ export function nuevoIdDeProyecto(azar: (n: number) => Uint8Array = randomBytes)
  * devuelve el nombre que va a viajar. Hacerlo acá es lo que permite decirle al
  * docente el nombre que de verdad quedó, y no el que escribió con un espacio de más.
  * Todo lo demás NO se arregla: un nombre vacío, de más de 80, con un salto de línea
- * o con un carácter de control devuelve `null`.
+ * o con un carácter de control devuelve `null`. Tampoco caben las marcas de
+ * dirección del texto, ni un nombre hecho sólo de caracteres invisibles (pasaría el
+ * recorte y se vería vacío en la web). Es la MISMA regla que aplica la plataforma
+ * (`validarNombre` en su `bot-proyectos.ts`): si se separan, el bot aceptaría un
+ * nombre que la plataforma rechaza, o al revés.
  */
 export function prepararNombre(crudo: unknown): string | null {
   if (!textoValido(crudo)) return null
   const nombre = crudo.trim()
   if (nombre.length < 1 || nombre.length > MAX_LARGO_NOMBRE) return null
   if (CONTROL.test(nombre)) return null
+  if (BIDI.test(nombre) || !ALGO_VISIBLE.test(nombre)) return null
   return nombre
 }
 
@@ -398,6 +424,17 @@ function revisarCircuitoYResumen(irJson: string, resumen: string): { resumen: st
  *
  * Si otra compu guardó antes, devuelve `conflicto` con lo que había y NO reintenta
  * solo: quien llama se lo muestra al docente y él elige (§5, obligación 4).
+ *
+ * EL REINTENTO (agregado 3 del contrato, obligación 12). Si un guardado entra y su
+ * respuesta se pierde, el intento siguiente sale sobre la misma versión y la
+ * plataforma contesta `conflicto` con exactamente una versión más. Eso es
+ * indistinguible, desde afuera, de que otra compu haya guardado en el medio. Por
+ * eso, en ese caso y sólo en ese, se vuelve a leer: si el circuito y el resumen
+ * que hay en la cuenta son los que se mandaron, es `ya-guardado`. Si son otros, es
+ * un conflicto de verdad. Si no se pudo releer, `sin-comprobar`.
+ * Lo encontraron por separado las dos mitades de la auditoría del 1/12/2026: sin
+ * esto el bot le mostraba al docente un conflicto contra sí mismo y le ofrecía
+ * pisar o duplicar su propio trabajo.
  */
 export async function guardarProyecto(
   deps: DependenciasConSesion,
@@ -409,12 +446,22 @@ export async function guardarProyecto(
   const revisado = revisarCircuitoYResumen(datos.irJson, datos.resumen)
   if ("estado" in revisado) return revisado
   // Campo por campo: lo que viaje de más lo rechaza el servidor.
-  return ponerProyecto(deps, id, {
+  const puesto = await ponerProyecto(deps, id, {
     esquema: ESQUEMA,
     irJson: datos.irJson,
     resumen: revisado.resumen,
     versionAnterior: datos.versionAnterior,
   })
+  if (puesto.estado !== "conflicto" || puesto.version !== datos.versionAnterior + 1) return puesto
+
+  const leido = await leerProyecto(deps, id)
+  if (leido.estado !== "ok") return { estado: "sin-comprobar", porque: leido.estado }
+  const p = leido.proyecto
+  if (p.version === puesto.version && p.irJson === datos.irJson && p.resumen === revisado.resumen) {
+    return { estado: "ya-guardado", version: p.version, nombre: p.nombre }
+  }
+  // No es lo que se mandó: otra compu guardó. Se informa lo que hay AHORA, que es lo que se releyó.
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
 }
 
 /**
@@ -456,6 +503,10 @@ export async function crearProyecto(
   // Al crear no existe «ya no existe»: un `sin-proyecto` acá es una respuesta que no corresponde.
   if (puesto.estado === "sin-proyecto") {
     return { estado: "respuesta-invalida", detalle: "la plataforma dijo que el proyecto no existe al crearlo" }
+  }
+  // `ya-guardado` y `sin-comprobar` no salen de `ponerProyecto`: son del volver a guardar.
+  if (puesto.estado === "ya-guardado" || puesto.estado === "sin-comprobar") {
+    return { estado: "respuesta-invalida", detalle: "resultado que no corresponde a un crear" }
   }
   if (puesto.estado !== "conflicto" || puesto.version !== 1) return puesto
 

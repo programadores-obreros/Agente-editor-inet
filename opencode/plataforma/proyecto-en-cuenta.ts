@@ -25,6 +25,14 @@
 // emulador no es un proyecto de la plataforma real: si la dirección cambia, lo
 // anotado no se usa.
 //
+// LA CUENTA también se anota (`cuenta`), y por la misma razón. Este archivo viaja
+// adentro de la carpeta del proyecto: si un docente le pasa la carpeta a un colega
+// en un pendrive, o en la misma compu se vincula otra cuenta, lo anotado habla de
+// un proyecto que en ESA cuenta no existe. La auditoría del 1/12/2026 encontró que
+// sin este dato el bot le contestaba al colega «no cambió, no hizo falta guardar»
+// sin mandar ningún pedido. No se guarda el email: se guarda una huella del email
+// con la dirección, para que la carpeta no ande llevando el correo de nadie.
+//
 // QUÉ NO HACE: no le habla a la plataforma y no lee el circuito. Sólo este archivo.
 
 import { createHash } from "node:crypto"
@@ -38,6 +46,8 @@ const ESQUEMA = 1
 export interface Guardado {
   /** La dirección de la API contra la que se guardó. */
   base: string
+  /** De qué cuenta es: `huellaDeCuenta(base, email)`. */
+  cuenta: string
   proyectoId: string
   /** La versión que confirmó la plataforma la última vez. Es la base del próximo guardado. */
   version: number
@@ -49,9 +59,12 @@ export interface Guardado {
 
 export interface Pendiente {
   base: string
+  cuenta: string
   proyectoId: string
   nombre: string
   huella: string
+  /** Cuándo se anotó, en milisegundos. Un pendiente viejo no se reintenta a ciegas: ver `gestor-proyectos.ts`. */
+  creado: number
 }
 
 export interface Anotado {
@@ -71,21 +84,38 @@ export function huellaDe(irJson: string): string {
   return createHash("sha256").update(irJson, "utf8").digest("hex")
 }
 
+/**
+ * La huella de una cuenta en una dirección de la plataforma. El email se compara
+ * sin mayúsculas ni espacios de las puntas, que es como lo trata la plataforma.
+ */
+export function huellaDeCuenta(base: string, email: string): string {
+  return createHash("sha256").update(`${base}\n${email.trim().toLowerCase()}`, "utf8").digest("hex")
+}
+
 function esObjeto(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x)
 }
 
 const HUELLA = /^[0-9a-f]{64}$/
 
-function comoPendiente(x: unknown): Pendiente | null {
+/** Lo que tienen en común un guardado y un pendiente. */
+function comoBase(x: unknown): Omit<Pendiente, "creado"> | null {
   if (!esObjeto(x)) return null
   if (typeof x.base !== "string" || !x.base || !esIdDeProyecto(x.proyectoId)) return null
+  if (typeof x.cuenta !== "string" || !HUELLA.test(x.cuenta)) return null
   if (typeof x.nombre !== "string" || !x.nombre || typeof x.huella !== "string" || !HUELLA.test(x.huella)) return null
-  return { base: x.base, proyectoId: x.proyectoId, nombre: x.nombre, huella: x.huella }
+  return { base: x.base, cuenta: x.cuenta, proyectoId: x.proyectoId, nombre: x.nombre, huella: x.huella }
+}
+
+function comoPendiente(x: unknown): Pendiente | null {
+  const p = comoBase(x)
+  if (!p || !esObjeto(x)) return null
+  if (typeof x.creado !== "number" || !Number.isSafeInteger(x.creado) || x.creado < 0) return null
+  return { ...p, creado: x.creado }
 }
 
 function comoGuardado(x: unknown): Guardado | null {
-  const p = comoPendiente(x)
+  const p = comoBase(x)
   if (!p || !esObjeto(x)) return null
   if (typeof x.version !== "number" || !Number.isSafeInteger(x.version) || x.version < 1) return null
   return { ...p, version: x.version }

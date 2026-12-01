@@ -109,11 +109,17 @@ test("los fuentes no llevan caracteres invisibles escritos tal cual", () => {
   // U+2028 y U+2029 escritos tal cual adentro de una expresión regular, en vez de su
   // escape. Para JavaScript son un salto de línea: el archivo no cargaba («Invalid
   // regular expression: missing /») y en el editor no se veía nada raro.
-  for (const archivo of ["opencode/plataforma/proyectos-remotos.ts", "opencode/plataforma/resumen-proyecto.ts"]) {
+  // Volvió a pasar el 1/12/2026 con las marcas de dirección del texto (U+202A y
+  // compañía): la herramienta con la que se escribió el archivo convirtió el escape
+  // en el carácter. Esa vez el archivo cargaba igual, así que sólo lo vio este test,
+  // ampliado ese mismo día para mirar también los invisibles de formato.
+  for (const archivo of ["opencode/plataforma/proyectos-remotos.ts", "opencode/plataforma/resumen-proyecto.ts", "opencode/plataforma/gestor-proyectos.ts", "opencode/plataforma/proyecto-en-cuenta.ts"]) {
     const texto = readFileSync(join(REPO, archivo), "utf8")
     const raros = [...texto].filter((c) => {
       const n = c.codePointAt(0)
-      return (n < 32 && c !== "\n") || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029
+      // Controles, separadores de línea de Unicode, y los invisibles de formato:
+      // ancho cero (200b a 200f), dirección del texto (202a a 202e, 2060 a 2069) y la marca de orden de bytes.
+      return (n < 32 && c !== "\n") || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029 || (n >= 0x200b && n <= 0x200f) || (n >= 0x202a && n <= 0x202e) || (n >= 0x2060 && n <= 0x2069) || n === 0xfeff
     })
     assert.deepEqual(raros.map((c) => c.codePointAt(0).toString(16)), [], archivo)
   }
@@ -187,6 +193,39 @@ test("nombre: una sola línea, sin caracteres de control; no se arregla, se rech
   }
   // Un emoji entero (par completo) y las tildes sí son texto válido.
   assert.equal(prepararNombre("Riego 🌱 del patio"), "Riego 🌱 del patio")
+})
+
+test("nombre: no caben las marcas de dirección del texto ni un nombre hecho sólo de caracteres invisibles", () => {
+  // Es la misma regla que aplica la plataforma. Los caracteres se arman con su número
+  // para que no se pierdan en el archivo.
+  const c = (n) => String.fromCodePoint(n)
+  for (const n of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    assert.equal(prepararNombre(`Semáforo${c(n)}`), null, `U+${n.toString(16)}`)
+  }
+  // Espacio de ancho cero, unión de ancho cero, marca de orden de bytes: pasan el recorte y no se ven.
+  for (const invisible of [c(0x200b), c(0x200d), c(0x2060), `${c(0x200b)}${c(0x200b)}`]) {
+    assert.equal(prepararNombre(invisible), null, [...invisible].map((x) => x.codePointAt(0).toString(16)).join(" "))
+  }
+  // Un emoji compuesto lleva una unión de ancho cero ADENTRO y se ve: entra.
+  const familia = `${c(0x1f468)}${c(0x200d)}${c(0x1f469)}${c(0x200d)}${c(0x1f467)}`
+  assert.equal(prepararNombre(`Proyecto ${familia}`), `Proyecto ${familia}`)
+  assert.equal(prepararNombre(`a${c(0x200b)}b`), `a${c(0x200b)}b`, "con algo visible, un carácter invisible suelto no lo invalida")
+})
+
+test("id: los que la base de datos reserva (__…__) no valen, y el bot no puede generar uno así", () => {
+  const reservado = `__${"A".repeat(18)}__`
+  assert.equal(reservado.length, 22)
+  assert.equal(esIdDeProyecto(reservado), false)
+  assert.equal(esIdDeProyecto(`__${"A".repeat(20)}`), true, "sólo con el principio no es reservado")
+  assert.equal(esIdDeProyecto(`${"A".repeat(20)}__`), true, "sólo con el final tampoco")
+
+  // Por qué no hace falta «si sale reservado, generar otro»: de 16 bytes, el
+  // carácter 22 lleva sólo 2 bits y no puede ser un guion bajo. Se prueba con los
+  // bytes que más guiones bajos dan (todo 0xff) y con muchos al azar.
+  assert.equal(nuevoIdDeProyecto(() => new Uint8Array(16).fill(0xff)), "_____________________w")
+  const finales = new Set()
+  for (let i = 0; i < 2000; i++) finales.add(nuevoIdDeProyecto().at(-1))
+  assert.deepEqual([...finales].sort(), ["A", "Q", "g", "w"])
 })
 
 // ── el resumen ──────────────────────────────────────────────────────────────
@@ -475,6 +514,59 @@ test("guardar: cada falla común llega con su nombre", async () => {
   for (const [respuesta, esperado] of FALLAS_COMUNES) {
     const { fetchFalso } = crearFetchFalso(respuesta)
     assert.deepEqual(await guardarProyecto(deps(fetchFalso), ID, { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }), esperado)
+  }
+})
+
+// El reintento del volver a guardar (agregado 3 del contrato, obligación 12).
+const UNA_MAS = { error: "conflicto", version: 3, actualizado: 1_764_600_000_000, etiquetaCompu: "NOTEBOOK-AULA" }
+const RELEIDA = con(LEIDO, { version: 3 })
+const A_GUARDAR = { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }
+
+test("guardar, reintento: si en la cuenta hay justo una versión más y es EXACTAMENTE lo que se mandó, ya estaba guardado", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: RELEIDA })
+  const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+  assert.deepEqual(r, { estado: "ya-guardado", version: 3, nombre: NOMBRE })
+  assert.deepEqual(pedidos.map((p) => `${p.method} ${p.url}`), [`PUT ${BASE}/proyectos/${ID}`, `GET ${BASE}/proyectos/${ID}`])
+})
+
+test("guardar, reintento: el resumen que se compara es el que viajó, ya normalizado", async () => {
+  const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { resumen: "uno\ndos" }) })
+  const r = await guardarProyecto(deps(fetchFalso), ID, { ...A_GUARDAR, resumen: "uno\r\ndos" })
+  assert.equal(r.estado, "ya-guardado")
+})
+
+test("guardar, reintento: si lo que hay difiere en UNA cosa, es un conflicto de verdad y se informa lo que hay ahora", async () => {
+  const distintos = {
+    "un espacio de más en el circuito": { irJson: `${IR_JSON} ` },
+    "otro resumen": { resumen: `${RESUMEN}.` },
+    "ya hay otra versión más": { version: 4 },
+  }
+  for (const [caso, cambio] of Object.entries(distintos)) {
+    const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { ...cambio, etiquetaCompu: "PC-DE-CASA" }) })
+    const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA" }, caso)
+  }
+})
+
+test("guardar, reintento: si no se pudo volver a leer, no es ni «guardado» ni «conflicto»", async () => {
+  for (const [respuesta, porque] of [
+    [{ status: 500, cuerpo: {} }, "error"],
+    [{ lanza: new Error("se cortó") }, "sin-conexion"],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, "en-papelera"],
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, "sin-proyecto"],
+  ]) {
+    const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, respuesta)
+    assert.deepEqual(await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR), { estado: "sin-comprobar", porque })
+  }
+})
+
+test("guardar: un conflicto que NO es la versión siguiente no se relee", async () => {
+  for (const version of [1, 2, 4, 9]) {
+    const { fetchFalso, pedidos } = crearFetchFalso({ status: 409, cuerpo: con(UNA_MAS, { version }) })
+    const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+    assert.equal(r.estado, "conflicto", `versión ${version}`)
+    assert.equal(r.version, version)
+    assert.equal(pedidos.length, 1)
   }
 })
 
