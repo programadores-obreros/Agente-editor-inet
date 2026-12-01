@@ -52,8 +52,18 @@ export const MAX_LARGO_IR_JSON = 32_768
 export const MAX_LARGO_IR_ESQUEMA = 20
 export const MAX_LARGO_RESUMEN = 2_000
 
-/** 16 bytes al azar en base64url: 22 caracteres (§3). */
-export const PATRON_ID = /^[A-Za-z0-9_-]{22}$/
+/**
+ * 16 bytes al azar en base64url: 22 caracteres (§3).
+ *
+ * Quedan afuera los que empiezan y terminan con dos guiones bajos (`__…__`): la base
+ * de datos de la plataforma reserva esa forma y la plataforma los rechaza. Lo
+ * encontró la revisión de su código el 1/12/2026. El patrón se copia de allá para
+ * que los dos lados digan lo mismo, pero `nuevoIdDeProyecto` no puede generar uno
+ * así: 16 bytes son 128 bits, y el carácter 22 sólo lleva los 2 últimos, así que
+ * siempre es `A`, `Q`, `g` o `w`, nunca `_`. Por eso no hay un «si sale reservado,
+ * generar otro»: sería un chequeo que no puede fallar nunca. Lo cuida un test.
+ */
+export const PATRON_ID = /^(?!__.*__$)[A-Za-z0-9_-]{22}$/
 
 export type Campo = "esquema" | "irJson" | "resumen" | "nombre"
 const CAMPOS: readonly string[] = ["esquema", "irJson", "resumen", "nombre"]
@@ -163,6 +173,13 @@ const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF]
 // Caracteres de control (C0, DEL y C1) y los dos separadores de línea de Unicode.
 // Se escriben con escapes a propósito: son invisibles en un editor.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+/**
+ * Marcas de dirección del texto: invisibles, y pueden hacer que un nombre se lea al
+ * revés de como está escrito. El nombre se muestra en la web: no caben.
+ */
+const BIDI = /[\u202a-\u202e\u2066-\u2069]/
+/** Al menos un carácter que se vea: ni separadores (Z) ni de control o de formato (C). */
+const ALGO_VISIBLE = /[^\p{Z}\p{C}]/u
 /** Lo mismo, pero dejando pasar `\n`: es el único salto de línea que acepta el resumen. */
 const CONTROL_SALVO_SALTO = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/
 
@@ -190,13 +207,18 @@ export function nuevoIdDeProyecto(azar: (n: number) => Uint8Array = randomBytes)
  * devuelve el nombre que va a viajar. Hacerlo acá es lo que permite decirle al
  * docente el nombre que de verdad quedó, y no el que escribió con un espacio de más.
  * Todo lo demás NO se arregla: un nombre vacío, de más de 80, con un salto de línea
- * o con un carácter de control devuelve `null`.
+ * o con un carácter de control devuelve `null`. Tampoco caben las marcas de
+ * dirección del texto, ni un nombre hecho sólo de caracteres invisibles (pasaría el
+ * recorte y se vería vacío en la web). Es la MISMA regla que aplica la plataforma
+ * (`validarNombre` en su `bot-proyectos.ts`): si se separan, el bot aceptaría un
+ * nombre que la plataforma rechaza, o al revés.
  */
 export function prepararNombre(crudo: unknown): string | null {
   if (!textoValido(crudo)) return null
   const nombre = crudo.trim()
   if (nombre.length < 1 || nombre.length > MAX_LARGO_NOMBRE) return null
   if (CONTROL.test(nombre)) return null
+  if (BIDI.test(nombre) || !ALGO_VISIBLE.test(nombre)) return null
   return nombre
 }
 
