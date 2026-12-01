@@ -173,8 +173,61 @@ no para decir que estaba resuelto.
   versión arranca de cero). Pero hay instaladores firmados que Defender marcó igual con un
   veredicto `!ml`. Donde este documento dice más arriba que firmar es «lo único que lo
   resuelve», léase «lo que más ayuda»: no se midió.
-- **Reportar el falso positivo a Microsoft** (`https://www.microsoft.com/wdsi/filesubmission`,
-  como desarrollador de software), con el archivo marcado y su sha256. No se hizo el día
-  de la publicación.
+- **El veredicto de Microsoft sobre el falso positivo.** Se reportó el 1 de diciembre de
+  2026 (ver «Cómo se le reporta a Microsoft», abajo) y está «In progress». No hay respuesta.
+- **La respuesta de Certum.** Ese mismo día se les escribió a `infolinia@certum.pl` para
+  preguntar, antes de pagar, si emiten el certificado a una persona que vive en Argentina,
+  qué documentos aceptan, el precio final y cómo se renueva. No hay respuesta, y no se
+  compra hasta tenerla.
 - No se sabe si otros antivirus marcan alguno de los dos archivos: sólo se miró Defender,
   en una notebook.
+
+## Cómo se le reporta a Microsoft
+
+Se hizo el 1 de diciembre de 2026, un día después de la publicación, con el instalador
+publicado de la 0.5.0 (`8119aa51…`). Es gratis y lleva diez minutos. Lo de abajo es lo que
+se vio en el formulario ese día; Microsoft lo puede cambiar.
+
+**Lo que este reporte puede arreglar:** que Defender deje de marcar **ese archivo**. No
+hay lista blanca del proyecto: la versión siguiente es otro archivo y arranca de cero.
+
+1. **El archivo se prepara en una compu sin Defender.** En una Windows, el antivirus borra
+   el `.exe` antes de que se llegue a subir. Se baja el publicado, se comprueba contra el
+   `SHA256SUMS.txt` de la release y se mete en un zip con la contraseña `infected`, que es
+   la que pide el propio formulario:
+
+   ```bash
+   curl -sSL -O https://github.com/programadores-obreros/Agente-editor-inet/releases/latest/download/Instalar-Tecnia-Bot.exe
+   curl -sSL -O https://github.com/programadores-obreros/Agente-editor-inet/releases/latest/download/SHA256SUMS.txt
+   sha256sum -c SHA256SUMS.txt
+   zip -P infected tecnia-bot-para-microsoft.zip Instalar-Tecnia-Bot.exe
+   ```
+
+   El zip sí se puede copiar a una Windows y subir desde ahí: Defender no lo tocó (se miró
+   al copiarlo y a los pocos minutos, nada más).
+2. Entrar a `https://www.microsoft.com/wdsi/filesubmission` con una cuenta de Microsoft.
+   **Una cuenta personal alcanza** (se hizo con una de Hotmail).
+3. Elegir «Software developer».
+4. Producto: «Microsoft Defender Antivirus (Windows 10)» o «(Windows 11)», el de la compu
+   donde saltó. Vienen separados.
+5. «Company Name»: el nombre del proyecto. Número de caso de soporte: «No».
+6. «Select the file»: **el zip**, no un `.exe` suelto que haya quedado en el Escritorio.
+   Si se manda un archivo al que el antivirus no marcó, contestan que está limpio y no se
+   arregló nada.
+7. «What do you believe this file is?»: «Incorrectly detected as malware/malicious».
+8. «Detection name»: el nombre exacto que dio el antivirus (ese día,
+   `Trojan:Win32/Bearfoos.A!ml`). Sale de `Get-MpThreatDetection`, ver la regla 3.
+9. «Definition version»: la de la compu, con
+   `(Get-MpComputerStatus).AntivirusSignatureVersion`. Es la del momento del reporte, no
+   la del día de la detección; no hay forma de recuperar aquélla.
+10. «Additional information», en inglés: qué es el programa, el sha256 del `.exe` de
+    adentro del zip, la contraseña, el enlace al código y a la descarga pública, y qué
+    pasó (cuándo lo marcó, que no está firmado). Entran 1900 caracteres.
+11. **«Continue» envía.** No hay pantalla de revisión: hay que revisar antes de apretarlo.
+
+Queda un «Submission ID» y el estado se sigue en
+`https://www.microsoft.com/wdsi/submissionhistory`, con la misma cuenta. Microsoft guarda
+el detalle 30 días: anotar el número y lo que se mandó.
+
+**Lo que NO se sabe todavía:** cuánto tardan, qué contestan, y si después de un veredicto
+favorable la detección desaparece también en las compus donde ya había saltado.
