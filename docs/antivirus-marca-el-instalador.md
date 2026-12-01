@@ -141,8 +141,38 @@ no para decir que estaba resuelto.
 
 ## Lo que falta
 
-- **Firmar el `.exe`.** Es la solución de fondo; el trámite con SignPath Foundation está
-  abierto.
+- **Firmar el `.exe`.** Sigue siendo lo que más ayuda, pero **hoy no hay ninguna firma en
+  trámite**. Este documento decía «el trámite con SignPath Foundation está abierto», y era
+  falso desde hacía tres meses:
+
+  | Fecha | Qué pasó |
+  |---|---|
+  | 12 de agosto de 2026 | Se pide la firma gratuita a SignPath Foundation (issue #4). |
+  | 1 de septiembre de 2026 | SignPath contesta por correo: **rechazada**. |
+  | 30 de noviembre de 2026 | Recién ese día se busca el correo y se lee la respuesta. |
+
+  El motivo, según el correo: el programa gratuito es para proyectos que ya tienen confianza
+  y visibilidad pública (estrellas, forks y contribuidores en GitHub, notas o videos de
+  terceros, respaldo de una institución, actividad sostenida). Aclaran que no es un juicio
+  sobre el programa y que se puede volver a pedir cuando el proyecto sea más conocido. En el
+  formulario se había declarado «proyecto independiente, sin organización formal».
+
+  Lo que se averiguó ese día sobre las alternativas (precios y condiciones leídos en las
+  páginas de cada proveedor el 30 de noviembre de 2026; cambian):
+
+  - **Azure Artifact Signing** (la firma de Microsoft): no se puede contratar desde
+    Argentina, ni como persona ni como organización.
+  - **Certum Open Source Code Signing, en la nube**: 49 euros, válido un año. Se emite a una
+    persona, no al proyecto: Windows mostraría «Open Source Developer, Nombre Apellido».
+    Sin confirmar: que acepten documentación argentina, y cuánto cuesta renovarlo.
+  - **Volver a pedirle a SignPath** con respaldo institucional por escrito.
+
+  Y un límite que hay que tener presente antes de pagar: **firmar no garantiza que el
+  antivirus deje de marcarlo.** La firma destraba el Control Inteligente de Aplicaciones de
+  Windows 11 y hace que la reputación pase de una versión a la siguiente (sin firma, cada
+  versión arranca de cero). Pero hay instaladores firmados que Defender marcó igual con un
+  veredicto `!ml`. Donde este documento dice más arriba que firmar es «lo único que lo
+  resuelve», léase «lo que más ayuda»: no se midió.
 - **Reportar el falso positivo a Microsoft** (`https://www.microsoft.com/wdsi/filesubmission`,
   como desarrollador de software), con el archivo marcado y su sha256. No se hizo el día
   de la publicación.
