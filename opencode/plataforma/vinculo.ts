@@ -33,9 +33,18 @@
 // no abre el navegador y no guarda el token en disco. Acá están las piezas que
 // se pueden probar sin red ni disco; lo demás las usa.
 //
-// LO QUE ESTE ARCHIVO TODAVÍA NO PROBÓ: el recorrido entero contra la
-// plataforma, que del otro lado todavía no existe. Los tests ejercitan estas
-// piezas sueltas contra un `fetch` falso.
+// QUÉ SE PROBÓ Y QUÉ NO. Los tests ejercitan estas piezas sueltas contra un
+// `fetch` falso. El recorrido entero de vincular se probó contra la plataforma
+// publicada, en una notebook con Windows 10, el 29 y 30 de noviembre de 2026
+// (`CHANGELOG.md`, sección `[0.5.0]`). En esa prueba NO se cerró la sesión.
+// (Hasta el 1/12/2026 este comentario decía que la plataforma «todavía no
+// existe»: quedó viejo cuando se publicó.)
+//
+// CUÁNTO DURA EL VÍNCULO lo decide la plataforma, no este archivo: cuando deja
+// de reconocer el token contesta 401 y acá eso es `sesion-invalida`. Está
+// acordado que cada vínculo venza a los 180 días de creado, aunque la compu se
+// use todos los días (contrato del gestor de proyectos, §8); al 1/12/2026 ese
+// cambio estaba escrito del lado de la plataforma y sin publicar.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { esObjeto, fallaComun, pedir, pedirSinSesion } from "./api.ts"

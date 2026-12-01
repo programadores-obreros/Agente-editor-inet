@@ -36,10 +36,12 @@
 // alcance que la web (DNI y CUIL incluidos), y el conflicto de dos compus volvía
 // como un 403 que no se distinguía de cualquier otro rechazo de las reglas.
 //
-// LO QUE ESTE ARCHIVO TODAVÍA NO PROBÓ: nada de acá corrió contra la API real ni
-// contra el emulador; del otro lado todavía no está implementada. Los tests
-// ejercitan este código contra un `fetch` falso que responde lo que dice el
-// contrato.
+// QUÉ SE PROBÓ Y QUÉ NO. Los tests ejercitan este código contra un `fetch`
+// falso que responde lo que dice el contrato. La API del otro lado existe y está
+// publicada, pero guardar y traer la memoria contra la plataforma real NO se
+// probaron en la notebook de la prueba del 29 y 30 de noviembre de 2026
+// (`CHANGELOG.md`, sección `[0.5.0]`). (Hasta el 1/12/2026 este comentario decía
+// que la API «todavía no está implementada»: quedó viejo cuando se publicó.)
 
 import { esObjeto, fallaComun, pedir } from "./api.ts"
 import type { DependenciasConSesion, Falla } from "./api.ts"

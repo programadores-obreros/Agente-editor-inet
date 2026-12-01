@@ -1,0 +1,166 @@
+// Proyecto en cuenta — lo que esta compu recuerda sobre el proyecto que guardó en la cuenta.
+//
+// PARA QUÉ ESTÁ. El proyecto de trabajo de una carpeta es un solo archivo
+// (`.tecnia-vista-fisica/activo.json`) que no sabe nada de la cuenta. Para volver a
+// guardarlo sin crear otro proyecto hace falta acordarse de tres cosas: en qué
+// proyecto de la cuenta se guardó, sobre qué versión, y cómo era el circuito en ese
+// momento (contrato del gestor de proyectos, §5, obligación 8). Eso es este archivo,
+// que vive al lado del proyecto: `.tecnia-vista-fisica/.proyecto-en-cuenta.json`.
+//
+// DOS COSAS DISTINTAS SE ANOTAN ACÁ:
+//
+// - `guardado`: el proyecto de la cuenta del que salió (o al que fue) el circuito de
+//   esta carpeta. Se escribe DESPUÉS de que la plataforma confirmó.
+//
+// - `pendiente`: un crear que se mandó y todavía no se sabe cómo terminó. Se
+//   escribe ANTES de mandar. Si la respuesta se pierde, el próximo intento usa el
+//   MISMO id y la plataforma no crea un segundo proyecto: ése es todo el sentido de
+//   que el id lo genere el bot (§3 y §5, obligación 2).
+//
+// LA HUELLA es el sha256 del texto del circuito tal como viajó. Sirve para una sola
+// pregunta: «¿el circuito de esta carpeta es el mismo que guardé?». No se usa para
+// nada de seguridad.
+//
+// LA DIRECCIÓN (`base`) se anota con cada dato. Un proyecto guardado contra el
+// emulador no es un proyecto de la plataforma real: si la dirección cambia, lo
+// anotado no se usa.
+//
+// QUÉ NO HACE: no le habla a la plataforma y no lee el circuito. Sólo este archivo.
+
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { esIdDeProyecto } from "./proyectos-remotos.ts"
+
+const ARCHIVO = ".proyecto-en-cuenta.json"
+const ESQUEMA = 1
+
+export interface Guardado {
+  /** La dirección de la API contra la que se guardó. */
+  base: string
+  proyectoId: string
+  /** La versión que confirmó la plataforma la última vez. Es la base del próximo guardado. */
+  version: number
+  /** El nombre que tenía en la plataforma la última vez que este lado lo supo. */
+  nombre: string
+  /** La huella del circuito tal como quedó guardado. */
+  huella: string
+}
+
+export interface Pendiente {
+  base: string
+  proyectoId: string
+  nombre: string
+  huella: string
+}
+
+export interface Anotado {
+  guardado?: Guardado
+  pendiente?: Pendiente
+}
+
+export type ResultadoLeerAnotado = ({ estado: "ok" } & Anotado) | { estado: "ilegible"; ruta: string }
+export type ResultadoAnotar = { estado: "anotado" } | { estado: "no-pude-anotar"; ruta: string }
+
+export function rutaDeLoAnotado(dirDatos: string): string {
+  return join(dirDatos, ARCHIVO)
+}
+
+/** La huella de un circuito: sha256 del texto, en hexadecimal. */
+export function huellaDe(irJson: string): string {
+  return createHash("sha256").update(irJson, "utf8").digest("hex")
+}
+
+function esObjeto(x: unknown): x is Record<string, unknown> {
+  return typeof x === "object" && x !== null && !Array.isArray(x)
+}
+
+const HUELLA = /^[0-9a-f]{64}$/
+
+function comoPendiente(x: unknown): Pendiente | null {
+  if (!esObjeto(x)) return null
+  if (typeof x.base !== "string" || !x.base || !esIdDeProyecto(x.proyectoId)) return null
+  if (typeof x.nombre !== "string" || !x.nombre || typeof x.huella !== "string" || !HUELLA.test(x.huella)) return null
+  return { base: x.base, proyectoId: x.proyectoId, nombre: x.nombre, huella: x.huella }
+}
+
+function comoGuardado(x: unknown): Guardado | null {
+  const p = comoPendiente(x)
+  if (!p || !esObjeto(x)) return null
+  if (typeof x.version !== "number" || !Number.isSafeInteger(x.version) || x.version < 1) return null
+  return { ...p, version: x.version }
+}
+
+/**
+ * Lee lo anotado en esta carpeta.
+ *
+ * Que no haya archivo es «nada anotado», y es lo normal: la mayoría de los
+ * proyectos nunca se guardan en una cuenta. Un archivo que está pero no se entiende
+ * es `ilegible` y NO se trata como «nada anotado»: eso llevaría a crear un proyecto
+ * nuevo en la cuenta por cada guardado, sin avisar.
+ */
+export function leerAnotado(dirDatos: string): ResultadoLeerAnotado {
+  const ruta = rutaDeLoAnotado(dirDatos)
+  if (!existsSync(ruta)) return { estado: "ok" }
+  try {
+    const doc: unknown = JSON.parse(readFileSync(ruta, "utf8"))
+    if (!esObjeto(doc) || doc.esquema !== ESQUEMA) return { estado: "ilegible", ruta }
+    const anotado: Anotado = {}
+    if (doc.guardado !== undefined) {
+      const g = comoGuardado(doc.guardado)
+      if (!g) return { estado: "ilegible", ruta }
+      anotado.guardado = g
+    }
+    if (doc.pendiente !== undefined) {
+      const p = comoPendiente(doc.pendiente)
+      if (!p) return { estado: "ilegible", ruta }
+      anotado.pendiente = p
+    }
+    return { estado: "ok", ...anotado }
+  } catch {
+    return { estado: "ilegible", ruta }
+  }
+}
+
+/**
+ * Deja anotado exactamente lo que se le pasa, reemplazando lo que había.
+ *
+ * Con nada para anotar, borra el archivo. La escritura es atómica (temporal al
+ * lado y `rename`): un corte a la mitad deja el archivo viejo, no uno partido.
+ */
+export function anotar(dirDatos: string, anotado: Anotado): ResultadoAnotar {
+  const ruta = rutaDeLoAnotado(dirDatos)
+  const guardado = anotado.guardado === undefined ? undefined : comoGuardado(anotado.guardado)
+  const pendiente = anotado.pendiente === undefined ? undefined : comoPendiente(anotado.pendiente)
+  // Algo que no tiene la forma no se escribe: después no se podría leer.
+  if (guardado === null || pendiente === null) return { estado: "no-pude-anotar", ruta }
+
+  if (!guardado && !pendiente) {
+    try {
+      unlinkSync(ruta)
+    } catch {
+      // Puede que no existiera, o que no se pudiera borrar: lo decide la relectura.
+    }
+    return existsSync(ruta) ? { estado: "no-pude-anotar", ruta } : { estado: "anotado" }
+  }
+
+  const temp = `${ruta}.${process.pid}.tmp`
+  const doc: Record<string, unknown> = { esquema: ESQUEMA }
+  if (guardado) doc.guardado = guardado
+  if (pendiente) doc.pendiente = pendiente
+  try {
+    mkdirSync(dirDatos, { recursive: true })
+    writeFileSync(temp, `${JSON.stringify(doc, null, 2)}\n`, "utf8")
+    renameSync(temp, ruta)
+  } catch {
+    try {
+      unlinkSync(temp)
+    } catch {
+      // El temporal no llegó a crearse o ya no está.
+    }
+    return { estado: "no-pude-anotar", ruta }
+  }
+  // No se relee, a propósito: con `node:fs` síncrono una falla ya tiró y cayó en el
+  // `catch`. Es la misma decisión, con su historia, que `guardarSesionLocal`.
+  return { estado: "anotado" }
+}
