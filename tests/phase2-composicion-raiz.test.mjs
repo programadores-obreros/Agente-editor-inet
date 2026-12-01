@@ -40,7 +40,14 @@ test("(a) ninguna clave exportada es 'crearAlmacen' ni 'Almacen' (límite honest
 // (b) — el SERVICIO devuelto no expone guardar/cargar/existe ni el Almacen/motor crudo
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("(b) el servicio devuelto tiene EXACTAMENTE snapshot/aplicar/aplicarTransaccion/proponer/suscribir/cerrar — nada de guardar/cargar/existe/almacen/motor crudo", () => {
+// 2026-12-01: se suma `reemplazar` a la superficie, A PROPÓSITO (decisión D-26, abrir un
+// proyecto traído de la cuenta del docente). No es una segunda autoridad de escritura:
+// delega en `MotorDeProyecto.reemplazar`, que valida, exige `baseRevision` y persiste
+// primero, igual que un lote. Lo que este test sigue cuidando es lo de siempre: que no
+// aparezca NADA más, y en particular nada que escriba salteando al motor. Si alguien
+// agrega otro método, este test tiene que volver a ponerse rojo y esa persona tiene que
+// escribir acá por qué.
+test("(b) el servicio devuelto tiene EXACTAMENTE snapshot/aplicar/aplicarTransaccion/proponer/reemplazar/suscribir/cerrar — nada de guardar/cargar/existe/almacen/motor crudo", () => {
   const dir = nuevoDir("guardia-b")
   const servicio = obtenerServicioDeProyecto({ directorio: dir, idProyecto: nuevoIdProyecto() })
 
@@ -56,7 +63,7 @@ test("(b) el servicio devuelto tiene EXACTAMENTE snapshot/aplicar/aplicarTransac
   }
   const todasLasClaves = new Set([...clavesPropias, ...clavesPrototipo])
 
-  assert.deepEqual([...clavesPropias].sort(), ["aplicar", "aplicarTransaccion", "cerrar", "proponer", "snapshot", "suscribir"])
+  assert.deepEqual([...clavesPropias].sort(), ["aplicar", "aplicarTransaccion", "cerrar", "proponer", "reemplazar", "snapshot", "suscribir"])
 
   for (const prohibida of ["guardar", "cargar", "existe", "almacen", "Almacen", "crearAlmacen", "motor", "fs", "directorio"]) {
     assert.equal(todasLasClaves.has(prohibida), false, `el servicio no debe exponer "${prohibida}" (propio ni de prototipo)`)

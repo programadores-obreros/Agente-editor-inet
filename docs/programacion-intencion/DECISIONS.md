@@ -1659,3 +1659,51 @@ puesto, el lienzo sale blanco.
 **Consecuencia aceptada:** el relleno de los bloques de estructura contra el fondo oscuro da 1,64; lo
 que los recorta es su borde. La lista de un casillero sigue saliendo blanca en oscuro (es chica y se
 lee); no se tocó.
+
+## El motor sabe reemplazar el proyecto entero — abre «Almacen es un puerto interno» sin romperlo (2026-12-01)
+
+**Toca:** la regla de que todo cambio del proyecto pasa por un lote de operaciones, y las capas
+`nucleo/` y `servidor/`, que el Slice 2 de la Fase 2 dejó como protegidas.
+
+**Qué pasó:** el dueño pidió un gestor de proyectos: el docente guarda su proyecto en su cuenta de
+Tecnia Lab y lo abre desde otra compu. Abrir es cambiar el proyecto entero, y el motor sólo sabía
+cambiarlo con operaciones.
+
+**Lo que se estudió** (un agente en solo lectura, sobre el código; el informe está fuera del repo):
+
+| Camino | Por qué no |
+|---|---|
+| A. Escribir `activo.json` por fuera del motor | Rompe «única autoridad de mutación». Con la ventana abierta, el motor sigue con el proyecto viejo en memoria: el próximo commit pisa lo recién abierto sin avisar, o da `CONFLICTO_REVISION_EN_ALMACEN`. |
+| B. Vaciar y rearmar con operaciones | Los ids locales sólo suben, así que lo abierto nunca es igual a lo guardado. Una pieza que el catálogo de esta compu no conoce rechaza el lote entero. |
+| C. Una entrada nueva del motor | El elegido. |
+
+**Decisión (dueño, 2026-12-01, «si, dale, vamos con el C»):** `MotorDeProyecto.reemplazar(importado,
+baseRevision)`, expuesta tal cual por `ServicioDeProyecto` y por su envoltorio con vista.
+
+**Qué garantiza, igual que un lote:** valida con `validarFormaProyecto` (el loader) y con
+`validarProyecto`; exige `baseRevision` vigente; persiste primero y recién después cambia la
+memoria; la revisión siempre sube en 1, así que la ventana abierta recibe el aviso de siempre.
+
+**Dos cosas que NO se copian del proyecto importado, a propósito:**
+
+- `revision`: queda la local + 1. La revisión es el reloj de esta carpeta, no un dato del
+  proyecto; el compare-and-swap del almacén depende de eso. Consecuencia: el texto en disco no es
+  idéntico al recibido.
+- `id`: queda el de esta carpeta. Es el nombre del archivo donde vive el proyecto, y
+  `almacen.cargar` rechaza un documento cuyo id no es el pedido.
+
+Todo lo demás se conserva, incluido `catalogoHash` (createdWith, inmutable por D-03). El aviso de
+`CATALOGO_CAMBIO_DETECTADO` se recalcula en la raíz de composición al reemplazar; la regla del
+aviso se movió de `almacen.cargar` a `identidad-catalogo.ts` para que las dos puertas digan lo mismo.
+
+**Lo que se sacó al verificar por mutación:** la primera versión copiaba del final de un lote el
+`validarIdsYContador`, la barrera «persistible ⇒ recargable» y un `clonar`. Sacar cualquiera de los
+tres no ponía rojo ningún test, y no por falta de tests: en esta función no pueden fallar (el loader
+ya corre la validación de ids, y el candidato es su salida con dos campos válidos cambiados). No se
+dejaron. El porqué está escrito en `motor.ts`.
+
+**Lo que esta decisión NO cubre:** quién llama a `reemplazar`, la copia de seguridad del proyecto
+que se pierde y el aviso antes de perderlo. Son del tool que lo use, todavía sin escribir.
+
+**Guardia que cambió a propósito:** `tests/phase2-composicion-raiz.test.mjs`, test (b), suma
+`reemplazar` a la superficie exacta del servicio y explica por qué.

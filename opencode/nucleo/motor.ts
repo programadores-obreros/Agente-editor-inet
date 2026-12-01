@@ -207,6 +207,14 @@ export interface MotorDeProyecto {
   aplicarTransaccion(operaciones: readonly SobreOperacion[]): ResultadoTransaccion
   /** Buffer en memoria, acotado, NUNCA persistido (OD-21) — sólo transacciones aceptadas. */
   obtenerBufferUndo(): readonly ResultadoTransaccion[]
+  /**
+   * Reemplaza el proyecto ENTERO por otro (un proyecto traído de la cuenta del
+   * docente). Es la única entrada del motor que no es un lote de operaciones; ver el
+   * comentario largo en la implementación. `importado` es un valor cualquiera (lo que
+   * salió de un `JSON.parse`): acá se valida. Devuelve el mismo `ResultadoTransaccion`
+   * que un lote, con `resultadosOperaciones` vacío.
+   */
+  reemplazar(importado: unknown, baseRevision: unknown): ResultadoTransaccion
 }
 
 export function crearMotorDeProyecto(deps: DependenciasMotor): MotorDeProyecto {
@@ -708,8 +716,98 @@ export function crearMotorDeProyecto(deps: DependenciasMotor): MotorDeProyecto {
     return resultado
   }
 
+  // ══════════════════════════════════════════════════════════════════════════════════
+  // reemplazar — abrir un proyecto traído de otro lado (2026-12-01, decisión D-26)
+  //
+  // POR QUÉ EXISTE. El docente guarda su proyecto en su cuenta y lo abre desde otra
+  // compu. Eso es cambiar el proyecto entero, y hasta acá el motor sólo sabía
+  // cambiarlo con operaciones. Se estudiaron tres caminos
+  // (`~/tecnia-bot-docs/gestor-proyectos/diseno-abrir-proyecto-2026-12-01.md`):
+  //   A. escribir el archivo por fuera del motor: rompe «única autoridad de
+  //      mutación». Con la ventana del circuito abierta, el motor sigue con el
+  //      proyecto viejo en memoria y el próximo commit pisa lo recién abierto sin
+  //      avisar, o da `CONFLICTO_REVISION_EN_ALMACEN`.
+  //   B. vaciar y rearmar con operaciones: los ids locales sólo suben, así que lo
+  //      abierto nunca es igual a lo guardado; y una pieza que el catálogo de esta
+  //      compu no conoce rechaza el lote entero.
+  //   C. esta entrada. La eligió el dueño.
+  //
+  // QUÉ GARANTIZA, igual que un lote:
+  //   - valida con `validarFormaProyecto`, la MISMA función del loader, y con
+  //     `validarProyecto` (Gate 4);
+  //   - exige `baseRevision` vigente: quien pide reemplazar tiene que haber visto el
+  //     proyecto que va a perder;
+  //   - persiste PRIMERO y recién después cambia la memoria. Si el guardado falla, el
+  //     canónico no se tocó;
+  //   - la revisión SIEMPRE sube en 1, así que la raíz de composición notifica a la
+  //     ventana abierta, y una `baseRevision` vieja del agente o del navegador se
+  //     rechaza aunque el proyecto importado trajera, por azar, la misma revisión.
+  //
+  // DOS DECISIONES QUE CONVIENE NO «ARREGLAR»:
+  //   - `revision` NO es la del proyecto importado: es la local + 1. La revisión es
+  //     el reloj de ESTA carpeta (el compare-and-swap del almacén depende de eso), no
+  //     un dato del proyecto. Por eso el texto que queda en disco no es idéntico al
+  //     que vino, y quien compare «¿cambió desde que lo traje?» tiene que anotar la
+  //     huella de lo que quedó en disco, no de lo que recibió.
+  //   - `id` tampoco es el importado: es el de esta carpeta. El id es el nombre del
+  //     archivo donde vive el proyecto (`almacen.ts`, `rutaFinal`), y `almacen.cargar`
+  //     rechaza un documento cuyo id no es el que se pidió. El proyecto guardado en la
+  //     cuenta tiene su propia identidad allá; acá ocupa el lugar del que se abre.
+  // Todo lo demás (`catalogoHash`, `catalogoVersion`, `metadata.creadoEn`,
+  // `siguienteIdLocal`, los ids `cmp-N`/`conn-N`/`beh-N`) se conserva tal cual vino:
+  // `catalogoHash` es createdWith e inmutable (D-03), y el desfase contra el catálogo
+  // activo lo avisa la raíz de composición, no se corrige acá.
+  //
+  // QUÉ NO HACE: no deja copia del proyecto que se pierde, no habla con ninguna
+  // plataforma y no decide si corresponde reemplazar. Eso es de quien llama.
+  // ══════════════════════════════════════════════════════════════════════════════════
+  function reemplazar(importado: unknown, baseRevisionRecibida: unknown): ResultadoTransaccion {
+    const rechazo = (baseRevision: number, motivos: readonly Motivo[]): ResultadoTransaccion =>
+      congelarProfundo({ ok: false, baseRevision, revisionActual: canonico.revision, motivos, resultadosOperaciones: [] })
+
+    if (!esEnteroNoNegativo(baseRevisionRecibida)) return rechazo(canonico.revision, [motivoBaseRevisionInvalida(baseRevisionRecibida)])
+    const baseRevision = baseRevisionRecibida
+    if (baseRevision !== canonico.revision) return rechazo(baseRevision, [motivoRevisionObsoleta(baseRevision)])
+
+    // `validarFormaProyecto` materializa su entrada como primer paso y nunca lanza: un
+    // getter, un Proxy, un ciclo o una clave desconocida salen como motivo.
+    const forma = validarFormaProyecto(importado)
+    if (!forma.ok) return rechazo(baseRevision, forma.motivos)
+
+    if (!Number.isSafeInteger(canonico.revision + 1)) return rechazo(baseRevision, [motivoRevisionExcedeEnteroSeguro()])
+    // `forma.proyecto` ya es una copia propia, plana y saneada de lo que entró: no
+    // comparte nada con el objeto del llamador.
+    const candidato: Proyecto = { ...forma.proyecto, id: canonico.id, revision: canonico.revision + 1 }
+
+    // TRES CHEQUEOS QUE UN LOTE HACE Y ACÁ NO ESTÁN, A PROPÓSITO. La primera versión
+    // de esta función copiaba el final de `ejecutarLote`: `validarIdsYContador`, la
+    // barrera «persistible ⇒ recargable» (un segundo `validarFormaProyecto`) y un
+    // `clonar` de lo importado. Al verificarla por mutación, sacar cualquiera de los
+    // tres no ponía rojo ningún test, y no por falta de tests: acá no pueden fallar.
+    //   - `validarFormaProyecto` YA corre `validarIdsYContador` (`cargador.ts`);
+    //   - el candidato ES la salida del loader con `id` y `revision` cambiados por
+    //     los del canónico, que ya son válidos: recargable por construcción;
+    //   - y esa salida ya es una copia.
+    // En un lote sí hacen falta, porque ahí el borrador sale de aplicar operaciones.
+    // Un chequeo que no puede fallar da falsa tranquilidad: no se dejaron.
+    const motivosValidacion = validarProyecto(candidato, deps.catalogo)
+    if (motivosValidacion.some((m) => m.clasificacion === "rechazo")) return rechazo(baseRevision, motivosValidacion)
+
+    const proyectoFinal = congelarProfundo(candidato)
+    const resultadoGuardar = deps.almacen.guardar(proyectoFinal)
+    if (!resultadoGuardar.ok) return rechazo(baseRevision, [...motivosValidacion, resultadoGuardar.motivo])
+
+    canonico = proyectoFinal // swap — recién acá cambia la memoria
+    const resultado: ResultadoTransaccion = congelarProfundo({ ok: true, baseRevision, revisionActual: canonico.revision, motivos: motivosValidacion, resultadosOperaciones: [] })
+    // El buffer de undo describe cambios sobre UN proyecto. Lo anterior hablaba del
+    // proyecto que ya no está: no se mezcla con lo que venga.
+    bufferUndo.length = 0
+    return resultado
+  }
+
   return {
     getProyecto: () => canonico,
+    reemplazar,
     proponer: (operaciones) => ejecutarLote(operaciones, false),
     aplicar: (operacion) => ejecutarLote([operacion], true),
     aplicarTransaccion: (operaciones) => ejecutarLote(operaciones, true),
