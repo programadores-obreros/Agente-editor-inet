@@ -57,7 +57,7 @@ interface Mostrado {
   enCompu: MemoriaDocente
 }
 
-function decirFalla(falla: Falla): string {
+export function decirFalla(falla: Falla): string {
   switch (falla.estado) {
     case "sin-conexion":
       return `no pude comunicarme con la plataforma (${falla.detalle})`
@@ -95,7 +95,7 @@ function normalizarModo(crudo: string): string {
   return m ? m[1]! : limpio
 }
 
-function modoDelPerfil(carpeta: string): string {
+export function modoDelPerfil(carpeta: string): string {
   const ruta = join(carpeta, "tecnia-perfil.md")
   if (!existsSync(ruta)) return ""
   try {
