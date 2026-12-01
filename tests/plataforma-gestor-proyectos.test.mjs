@@ -25,8 +25,8 @@ import { fileURLToPath } from "node:url"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..")
 
-const { crearGestor } = await import(join(REPO, "opencode/plataforma/gestor-proyectos.ts"))
-const { leerAnotado, anotar, huellaDe, rutaDeLoAnotado } = await import(join(REPO, "opencode/plataforma/proyecto-en-cuenta.ts"))
+const { crearGestor, VIDA_DEL_PENDIENTE_MS } = await import(join(REPO, "opencode/plataforma/gestor-proyectos.ts"))
+const { leerAnotado, anotar, huellaDe, huellaDeCuenta, rutaDeLoAnotado } = await import(join(REPO, "opencode/plataforma/proyecto-en-cuenta.ts"))
 const { guardarSesionLocal } = await import(join(REPO, "opencode/plataforma/sesion-local.ts"))
 
 const API = "http://127.0.0.1:18001/demo/region/botApi"
@@ -37,6 +37,10 @@ const IR = '{ "schemaVersion":"1.0.0", "id":"activo", "placa":"esp32-devkit-v1",
 const IR_CAMBIADO = '{ "schemaVersion":"1.0.0", "id":"activo", "placa":"esp32-devkit-v1", "revision":4 }'
 const RESUMEN = "Placa: ESP32 DevKit.\nPiezas (1): LED."
 const FECHA = 1_764_590_000_000
+const AHORA = 1_764_600_000_000
+const EMAIL = "docente@example.com"
+const CUENTA = huellaDeCuenta(API, EMAIL)
+const OTRA_CUENTA = huellaDeCuenta(API, "colega@example.com")
 const decirFecha = (ms) => `<fecha ${ms}>`
 
 function crearFetchFalso(...respuestas) {
@@ -62,15 +66,18 @@ function armar(t, { respuestas = [], circuito = { estado: "ok", irJson: IR, resu
   const dirDatos = join(raiz, "proyecto", ".tecnia-vista-fisica")
   mkdirSync(carpeta, { recursive: true })
   mkdirSync(dirDatos, { recursive: true })
-  if (sesion) assert.equal(guardarSesionLocal({ token: TOKEN, cuenta: { nombre: "Docente De Prueba", email: "docente@example.com" }, base: API }, carpeta).estado, "guardada")
+  if (sesion) assert.equal(guardarSesionLocal({ token: TOKEN, cuenta: { nombre: "Docente De Prueba", email: EMAIL }, base: API }, carpeta).estado, "guardada")
   if (modo) writeFileSync(join(carpeta, "tecnia-perfil.md"), `# Perfil\n- Modo: ${modo}\n`)
   const { fetchFalso, pedidos } = crearFetchFalso(...respuestas)
-  const estado = { circuito }
-  const gestor = crearGestor({ fetch: fetchFalso, api, carpeta, dirDatos, leerCircuito: () => estado.circuito, decirFecha })
+  const estado = { circuito, ahora: AHORA }
+  const gestor = crearGestor({ fetch: fetchFalso, api, carpeta, dirDatos, leerCircuito: () => estado.circuito, decirFecha, ahora: () => estado.ahora })
   return { gestor, pedidos, dirDatos, carpeta, estado }
 }
 
-const guardadoEn = (dirDatos, extra = {}) => ({ base: API, proyectoId: ID, version: 2, nombre: "Semáforo", huella: huellaDe(IR), ...extra })
+const guardadoEn = (dirDatos, extra = {}) => ({ base: API, cuenta: CUENTA, proyectoId: ID, version: 2, nombre: "Semáforo", huella: huellaDe(IR), ...extra })
+const pendienteDe = (extra = {}) => ({ base: API, cuenta: CUENTA, proyectoId: ID, nombre: "Semáforo", huella: huellaDe(IR), creado: AHORA, ...extra })
+/** Lo que devuelve la plataforma al leer el proyecto ID. */
+const leido = (extra = {}) => ({ status: 200, cuerpo: { esquema: 1, id: ID, nombre: "Semáforo", irJson: IR, resumen: RESUMEN, version: 2, actualizado: FECHA, etiquetaCompu: "NOTEBOOK", ...extra } })
 
 // ── lo anotado en la carpeta ────────────────────────────────────────────────
 
@@ -82,7 +89,7 @@ test("anotado: sin archivo no hay nada anotado, y eso no es un error", (t) => {
 test("anotado: lo que se anota se lee igual, y anotar nada borra el archivo", (t) => {
   const { dirDatos } = armar(t)
   const guardado = guardadoEn(dirDatos)
-  const pendiente = { base: API, proyectoId: OTRO_ID, nombre: "Alarma", huella: huellaDe(IR_CAMBIADO) }
+  const pendiente = pendienteDe({ proyectoId: OTRO_ID, nombre: "Alarma", huella: huellaDe(IR_CAMBIADO) })
   assert.deepEqual(anotar(dirDatos, { guardado, pendiente }), { estado: "anotado" })
   assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado, pendiente })
   assert.deepEqual(anotar(dirDatos, { guardado }), { estado: "anotado" })
@@ -106,6 +113,9 @@ test("anotado: un archivo que no se entiende es ilegible, nunca «nada anotado»
     "sin dirección": JSON.stringify({ esquema: 1, guardado: { ...bueno.guardado, base: "" } }),
     "sin nombre": JSON.stringify({ esquema: 1, guardado: { ...bueno.guardado, nombre: "" } }),
     "pendiente roto": JSON.stringify({ esquema: 1, pendiente: { base: API } }),
+    "pendiente sin fecha": JSON.stringify({ esquema: 1, pendiente: { ...pendienteDe(), creado: undefined } }),
+    "sin cuenta": JSON.stringify({ esquema: 1, guardado: { ...bueno.guardado, cuenta: undefined } }),
+    "cuenta que no es una huella": JSON.stringify({ esquema: 1, guardado: { ...bueno.guardado, cuenta: "docente@example.com" } }),
   }
   for (const [caso, texto] of Object.entries(rotos)) {
     writeFileSync(rutaDeLoAnotado(dirDatos), texto)
@@ -193,7 +203,7 @@ test("guardar por primera vez: crea el proyecto con el circuito tal cual y deja 
   assert.ok(id, pedidos[0].ruta)
   assert.equal(pedidos[0].token, `Bearer ${TOKEN}`)
   assert.deepEqual(pedidos[0].json, { esquema: 1, irJson: IR, resumen: RESUMEN, versionAnterior: 0, nombre: "Semáforo de la esquina" })
-  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: { base: API, proyectoId: id, version: 1, nombre: "Semáforo de la esquina", huella: huellaDe(IR) } })
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: { base: API, cuenta: CUENTA, proyectoId: id, version: 1, nombre: "Semáforo de la esquina", huella: huellaDe(IR) } })
 })
 
 test("guardar por primera vez: el id queda anotado ANTES de mandar, y un reintento usa el mismo", async (t) => {
@@ -206,7 +216,7 @@ test("guardar por primera vez: el id queda anotado ANTES de mandar, y un reinten
   assert.match(primero, /No se va a duplicar\.$/)
   const anotado = leerAnotado(dirDatos)
   const id = anotado.pendiente?.proyectoId
-  assert.deepEqual(anotado, { estado: "ok", pendiente: { base: API, proyectoId: id, nombre: "Semáforo", huella: huellaDe(IR) } })
+  assert.deepEqual(anotado, { estado: "ok", pendiente: { base: API, cuenta: CUENTA, proyectoId: id, nombre: "Semáforo", huella: huellaDe(IR), creado: AHORA } })
   assert.equal(pedidos[0].ruta, `PUT /proyectos/${id}`)
 
   // El reintento: la plataforma dice que ya está, y al releer es este mismo circuito.
@@ -224,24 +234,12 @@ test("guardar por primera vez: el id queda anotado ANTES de mandar, y un reinten
     dirDatos,
     leerCircuito: () => ({ estado: "ok", irJson: IR, resumen: RESUMEN, vacio: false }),
     decirFecha,
+    ahora: () => AHORA + 60_000,
   })
   const segundo = await g2.guardar({ nombre: "Semáforo" })
   assert.match(segundo, /^Guardé el proyecto «Semáforo» en la cuenta\. Un intento anterior ya lo había guardado/)
   assert.deepEqual(pedidos.map((p) => p.ruta), [`PUT /proyectos/${id}`, `GET /proyectos/${id}`], "el reintento va sobre el MISMO id")
-  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: { base: API, proyectoId: id, version: 1, nombre: "Semáforo", huella: huellaDe(IR) } })
-})
-
-test("guardar por primera vez: lo pendiente de OTRO circuito o de otro nombre no se reusa", async (t) => {
-  for (const pendiente of [
-    { base: API, proyectoId: OTRO_ID, nombre: "Semáforo", huella: huellaDe(IR_CAMBIADO) },
-    { base: API, proyectoId: OTRO_ID, nombre: "Otro nombre", huella: huellaDe(IR) },
-    { base: "https://otra.example/botApi", proyectoId: OTRO_ID, nombre: "Semáforo", huella: huellaDe(IR) },
-  ]) {
-    const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { version: 1 } }] })
-    assert.equal(anotar(dirDatos, { pendiente }).estado, "anotado")
-    await gestor.guardar({ nombre: "Semáforo" })
-    assert.notEqual(pedidos[0].ruta, `PUT /proyectos/${OTRO_ID}`, JSON.stringify(pendiente))
-  }
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: { base: API, cuenta: CUENTA, proyectoId: id, version: 1, nombre: "Semáforo", huella: huellaDe(IR) } })
 })
 
 test("guardar por primera vez: si no se puede anotar en la carpeta, no se manda nada", async (t) => {
@@ -262,7 +260,6 @@ test("guardar por primera vez: cuando se sabe que NO quedó, lo pendiente se qui
     [{ status: 422, cuerpo: { error: "tope", de: "proyectos", max: 30 } }, /ya tiene los 30 proyectos que entran/],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "irJson" } }, /no entra el circuito/],
     [{ status: 409, cuerpo: { error: "conflicto", version: 4, actualizado: FECHA, etiquetaCompu: "X" } }, /ya existía con otro contenido/],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, /ya existía con otro contenido/],
   ]
   for (const [respuesta, patron] of casos) {
     const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [respuesta] })
@@ -295,12 +292,12 @@ test("guardar por primera vez: cuando NO se sabe cómo terminó, lo pendiente qu
 test("guardar por primera vez: si en la cuenta quedó con otro nombre, se dice ése y se anota ése", async (t) => {
   // Un crear perdido, y en el medio lo renombraron desde la web.
   const { dirDatos, carpeta } = armar(t)
-  assert.equal(anotar(dirDatos, { pendiente: { base: API, proyectoId: ID, nombre: "Semáforo", huella: huellaDe(IR) } }).estado, "anotado")
+  assert.equal(anotar(dirDatos, { pendiente: pendienteDe() }).estado, "anotado")
   const { fetchFalso, pedidos } = crearFetchFalso(
     { status: 409, cuerpo: { error: "conflicto", version: 1, actualizado: FECHA, etiquetaCompu: "NOTEBOOK" } },
     { status: 200, cuerpo: { esquema: 1, id: ID, nombre: "Semáforo (corregido)", irJson: IR, resumen: RESUMEN, version: 1, actualizado: FECHA, etiquetaCompu: "NOTEBOOK" } },
   )
-  const gestor = crearGestor({ fetch: fetchFalso, api: API, carpeta, dirDatos, leerCircuito: () => ({ estado: "ok", irJson: IR, resumen: RESUMEN, vacio: false }), decirFecha })
+  const gestor = crearGestor({ fetch: fetchFalso, api: API, carpeta, dirDatos, leerCircuito: () => ({ estado: "ok", irJson: IR, resumen: RESUMEN, vacio: false }), decirFecha, ahora: () => AHORA })
   const texto = await gestor.guardar({ nombre: "Semáforo" })
   assert.match(texto, /Guardé el proyecto «Semáforo \(corregido\)»/)
   assert.match(texto, /le cambiaron el nombre desde la web/)
@@ -309,22 +306,6 @@ test("guardar por primera vez: si en la cuenta quedó con otro nombre, se dice �
 })
 
 // ── volver a guardar ────────────────────────────────────────────────────────
-
-test("volver a guardar: si el circuito no cambió, no manda nada y lo dice", async (t) => {
-  const { gestor, pedidos, dirDatos } = armar(t)
-  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
-  assert.equal(await gestor.guardar(), "El proyecto «Semáforo» no cambió desde la última vez que lo guardé en la cuenta. No hizo falta guardar nada.")
-  assert.equal(pedidos.length, 0)
-})
-
-test("volver a guardar: manda sobre la versión anotada, sin nombre, y anota la versión y la huella nuevas", async (t) => {
-  const { gestor, pedidos, dirDatos } = armar(t, { circuito: { estado: "ok", irJson: IR_CAMBIADO, resumen: RESUMEN, vacio: false }, respuestas: [{ status: 200, cuerpo: { version: 3 } }] })
-  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
-  // El nombre que venga se ignora: el proyecto ya tiene uno.
-  assert.equal(await gestor.guardar({ nombre: "Otro" }), "Guardé los cambios de «Semáforo» en la cuenta; la plataforma lo confirmó.")
-  assert.deepEqual(pedidos, [{ ruta: `PUT /proyectos/${ID}`, token: `Bearer ${TOKEN}`, json: { esquema: 1, irJson: IR_CAMBIADO, resumen: RESUMEN, versionAnterior: 2 } }])
-  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 3, huella: huellaDe(IR_CAMBIADO) }) })
-})
 
 test("volver a guardar: lo anotado contra otra dirección no cuenta: es un proyecto nuevo", async (t) => {
   const { gestor, pedidos, dirDatos } = armar(t)
@@ -399,21 +380,6 @@ test("«pisar» vale una sola vez: si mientras tanto guardaron de nuevo, vuelve 
   assert.equal(pedidos[2].json.versionAnterior, 9)
 })
 
-test("volver a guardar: «ya no existe» y «está en la papelera» no tocan nada y ofrecen guardarlo como nuevo", async (t) => {
-  for (const [respuesta, patron] of [
-    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, /ya no existe en la cuenta/],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, /está en la papelera de la cuenta/],
-  ]) {
-    const { gestor, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [respuesta] })
-    anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
-    const texto = await gestor.guardar()
-    assert.match(texto, /^No guardé nada/)
-    assert.match(texto, patron)
-    assert.match(texto, /comoNuevo en true/)
-    assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
-  }
-})
-
 test("volver a guardar: una falla no se dice como guardado y no cambia lo anotado", async (t) => {
   for (const respuesta of [{ status: 500, cuerpo: { error: "interno" } }, { status: 200, cuerpo: { version: 2 } }, { lanza: new Error("se cortó") }]) {
     const { gestor, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [respuesta] })
@@ -422,6 +388,41 @@ test("volver a guardar: una falla no se dice como guardado y no cambia lo anotad
     assert.match(texto, /^No pude guardar los cambios de «Semáforo».*No doy nada por guardado\.$/)
     assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
   }
+})
+
+test("volver a guardar: manda sobre la versión anotada, sin nombre, y anota la versión y la huella nuevas", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: { estado: "ok", irJson: IR_CAMBIADO, resumen: RESUMEN, vacio: false }, respuestas: [{ status: 200, cuerpo: { version: 3 } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  assert.equal(await gestor.guardar(), "Guardé los cambios de «Semáforo» en la cuenta; la plataforma lo confirmó.")
+  assert.deepEqual(pedidos, [{ ruta: `PUT /proyectos/${ID}`, token: `Bearer ${TOKEN}`, json: { esquema: 1, irJson: IR_CAMBIADO, resumen: RESUMEN, versionAnterior: 2 } }])
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 3, huella: huellaDe(IR_CAMBIADO) }) })
+})
+
+test("volver a guardar: «ya no existe» olvida el proyecto; «está en la papelera» lo conserva; los dos dicen cómo seguir", async (t) => {
+  const borrado = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }] })
+  anotar(borrado.dirDatos, { guardado: guardadoEn() })
+  const a = await borrado.gestor.guardar()
+  assert.match(a, /^No guardé nada: «Semáforo» ya no existe en la cuenta/)
+  assert.match(a, /repetí 'guardar' con un nombre/)
+  assert.deepEqual(leerAnotado(borrado.dirDatos), { estado: "ok" }, "obligación 14: se olvidan el id y la versión")
+
+  const enPapelera = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  anotar(enPapelera.dirDatos, { guardado: guardadoEn() })
+  const b = await enPapelera.gestor.guardar()
+  assert.match(b, /^No guardé nada: «Semáforo» está en la papelera de la cuenta/)
+  assert.match(b, /comoNuevo en true/)
+  assert.deepEqual(leerAnotado(enPapelera.dirDatos).guardado, guardadoEn())
+})
+
+test("papelera: nunca dice «borré» y dice hasta cuándo se recupera", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { enPapelera: true, purgarEn: FECHA + 30 } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.papelera()
+  assert.deepEqual(pedidos.map((p) => p.ruta), [`DELETE /proyectos/${ID}`])
+  assert.match(texto, /^El proyecto quedó en la papelera de la cuenta\. NO está borrado/)
+  assert.match(texto, new RegExp(`hasta el <fecha ${FECHA + 30}>`))
+  assert.match(texto, /El circuito de esta carpeta sigue acá, sin cambios/)
+  assert.ok(!/\b(lo borré|borrado definitivamente|eliminé)\b/i.test(texto))
 })
 
 test("guardar como nuevo: crea otro proyecto con el nombre nuevo y la carpeta pasa a estar atada a ése", async (t) => {
@@ -527,18 +528,6 @@ test("renombrar: un nombre que no cumple no sale, y cada respuesta de la platafo
 
 // ── papelera ────────────────────────────────────────────────────────────────
 
-test("papelera: nunca dice «borré»; dice hasta cuándo se recupera y desata la carpeta sin tocar el circuito", async (t) => {
-  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { enPapelera: true, purgarEn: FECHA + 30 } }] })
-  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
-  const texto = await gestor.papelera()
-  assert.deepEqual(pedidos.map((p) => p.ruta), [`DELETE /proyectos/${ID}`])
-  assert.match(texto, /^El proyecto quedó en la papelera de la cuenta\. NO está borrado/)
-  assert.match(texto, new RegExp(`hasta el <fecha ${FECHA + 30}>`))
-  assert.match(texto, /El circuito de esta carpeta sigue acá, sin cambios/)
-  assert.ok(!/\b(lo borré|borrado definitivamente|eliminé)\b/i.test(texto))
-  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok" }, "la carpeta ya no está atada a ese proyecto")
-})
-
 test("papelera: con el id de OTRO proyecto, la carpeta sigue atada al suyo", async (t) => {
   const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { enPapelera: true, purgarEn: FECHA + 30 } }] })
   anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
@@ -560,4 +549,320 @@ test("papelera: llena, inexistente o con falla, no se da por hecho y la carpeta 
     assert.match(await gestor.papelera(), patron)
     assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
   }
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+// LOS ESCENARIOS DE LA AUDITORÍA DEL 1/12/2026
+//
+// Cada test de acá abajo reproduce un agujero que la primera versión de este código
+// tenía con todos sus tests en verde. Llevan el número del informe
+// (`auditoria-5-de-la-sincronizacion-2026-12-01.md`). Tienen dos actores a
+// propósito: la carpeta de esta compu, y algo que pasó en otro lado.
+// ══════════════════════════════════════════════════════════════════════════════
+
+test("auditoría 1: «guardar como nuevo» cortado y reintentado SIN la marca no pisa el proyecto original", async (t) => {
+  const corte = { lanza: Object.assign(new Error("se cortó"), { name: "TypeError" }) }
+  // El crear no llegó a entrar: al averiguarlo, la plataforma dice que ese proyecto no existe.
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [corte, { status: 404, cuerpo: { error: "sin-proyecto" } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+
+  const primero = await gestor.guardar({ comoNuevo: true, nombre: "Semáforo v2" })
+  assert.match(primero, /^NO SÉ si el proyecto quedó guardado/)
+  assert.match(primero, /con el mismo nombre \(«Semáforo v2»\) y con comoNuevo en true/, "el texto tiene que decirle al agente que repita CON la marca")
+  const idNuevo = pedidos[0].ruta.slice("PUT /proyectos/".length)
+  assert.notEqual(idNuevo, ID)
+
+  // El agente repite con el nombre pero se olvida la marca.
+  const segundo = await gestor.guardar({ nombre: "Semáforo v2" })
+  assert.match(segundo, /^No guardé nada\. Esta carpeta ya tiene un proyecto guardado en la cuenta, «Semáforo», y llegó otro nombre/)
+  assert.match(segundo, /comoNuevo en true/)
+  assert.match(segundo, /'renombrar'/)
+  // Lo que importa: al proyecto original no le llegó ningún pedido de escritura.
+  assert.deepEqual(pedidos.map((p) => p.ruta), [`PUT /proyectos/${idNuevo}`, `GET /proyectos/${idNuevo}`])
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos) })
+})
+
+test("auditoría 1: si ese «guardar como nuevo» sí había entrado, el reintento sin la marca sigue en el proyecto NUEVO, no en el original", async (t) => {
+  const corte = { lanza: Object.assign(new Error("se cortó"), { name: "TypeError" }) }
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [corte] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  await gestor.guardar({ comoNuevo: true, nombre: "Semáforo v2" })
+  const idNuevo = leerAnotado(dirDatos).pendiente.proyectoId
+
+  // Segunda compu de prueba sobre la misma carpeta, con la plataforma que ahora sí contesta.
+  const { fetchFalso, pedidos: despues } = crearFetchFalso(leido({ id: idNuevo, nombre: "Semáforo v2", version: 1, irJson: IR_CAMBIADO }))
+  const g2 = crearGestor({ fetch: fetchFalso, api: API, carpeta: join(dirDatos, "..", "..", "config"), dirDatos, leerCircuito: () => CAMBIADO, decirFecha, ahora: () => AHORA + 1000 })
+  // El reintento sin la marca: averigua que el nuevo quedó, lo adopta, y como el circuito es el mismo confirma.
+  const { fetchFalso: f3, pedidos: p3 } = crearFetchFalso(leido({ id: idNuevo, nombre: "Semáforo v2", version: 1, irJson: IR_CAMBIADO }), leido({ id: idNuevo, nombre: "Semáforo v2", version: 1, irJson: IR_CAMBIADO }))
+  const g3 = crearGestor({ fetch: f3, api: API, carpeta: join(dirDatos, "..", "..", "config"), dirDatos, leerCircuito: () => CAMBIADO, decirFecha, ahora: () => AHORA + 1000 })
+  assert.ok(g2 && despues)
+  const texto = await g3.guardar({ nombre: "Semáforo v2" })
+  assert.match(texto, /^«Semáforo v2» ya está guardado en la cuenta/)
+  assert.deepEqual(p3.map((p) => p.ruta), [`GET /proyectos/${idNuevo}`, `GET /proyectos/${idNuevo}`])
+  assert.deepEqual([...pedidos, ...p3].filter((p) => p.ruta.endsWith(ID)), [], "el proyecto original no recibió ningún pedido")
+  assert.equal(leerAnotado(dirDatos).guardado.proyectoId, idNuevo)
+})
+
+test("auditoría 1: con el mismo nombre que ya tiene, guardar los cambios anda igual", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 200, cuerpo: { version: 3 } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  assert.match(await gestor.guardar({ nombre: " Semáforo " }), /^Guardé los cambios de «Semáforo»/)
+  assert.equal(pedidos[0].ruta, `PUT /proyectos/${ID}`)
+  assert.equal(pedidos[0].json.nombre, undefined)
+})
+
+test("auditoría 2 y 6: una carpeta anotada con OTRA cuenta no cuenta como guardada, y se avisa", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { version: 1 } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos, { cuenta: OTRA_CUENTA }) })
+
+  // Sin tocar el circuito: antes contestaba «no cambió, no hizo falta guardar».
+  const sinNombre = await gestor.guardar()
+  assert.match(sinNombre, /^Ojo: esta carpeta tiene anotado un proyecto guardado con OTRA cuenta/)
+  assert.match(sinNombre, /hace falta un nombre/)
+  assert.ok(!/no cambió|ya está guardado/.test(sinNombre), sinNombre)
+  assert.equal(pedidos.length, 0)
+
+  const conNombre = await gestor.guardar({ nombre: "Semáforo" })
+  assert.match(conNombre, /Guardé el proyecto «Semáforo» en la cuenta/)
+  assert.notEqual(pedidos[0].ruta, `PUT /proyectos/${ID}`, "no escribe sobre el id del proyecto de la otra cuenta")
+  assert.equal(pedidos[0].json.versionAnterior, 0)
+  assert.equal(leerAnotado(dirDatos).guardado.cuenta, CUENTA)
+})
+
+test("auditoría 2: renombrar y papelera sin id tampoco usan lo anotado con otra cuenta", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t)
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos, { cuenta: OTRA_CUENTA }) })
+  assert.match(await gestor.renombrar("Otro"), /no está guardado en la cuenta/)
+  assert.match(await gestor.papelera(), /no está guardado en la cuenta/)
+  assert.equal(pedidos.length, 0)
+})
+
+test("la huella de la cuenta no depende de mayúsculas ni de espacios, y no es el email", () => {
+  assert.equal(huellaDeCuenta(API, " Docente@Example.com "), CUENTA)
+  assert.notEqual(huellaDeCuenta(API, "colega@example.com"), CUENTA)
+  assert.notEqual(huellaDeCuenta("https://otra.example/botApi", EMAIL), CUENTA)
+  assert.match(CUENTA, /^[0-9a-f]{64}$/)
+})
+
+test("auditoría 3 y 7: sin cambios, antes de decir «ya está» le pregunta a la plataforma", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [leido()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  assert.equal(await gestor.guardar(), "«Semáforo» ya está guardado en la cuenta y es igual al circuito de esta carpeta; lo confirmé recién con la plataforma. No hizo falta guardar nada.")
+  assert.deepEqual(pedidos.map((p) => p.ruta), [`GET /proyectos/${ID}`], "pregunta, y no escribe nada")
+})
+
+test("auditoría 3: sin cambios y el proyecto en la papelera o borrado, lo dice en vez de «ya está»", async (t) => {
+  const enPapelera = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  anotar(enPapelera.dirDatos, { guardado: guardadoEn() })
+  const a = await enPapelera.gestor.guardar()
+  assert.match(a, /^«Semáforo» está en la papelera de la cuenta/)
+  assert.ok(!/ya está guardado/.test(a))
+  assert.deepEqual(leerAnotado(enPapelera.dirDatos).guardado, guardadoEn(), "sigue atada: si lo restauran es el mismo proyecto")
+
+  const borrado = armar(t, { respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }] })
+  anotar(borrado.dirDatos, { guardado: guardadoEn() })
+  const b = await borrado.gestor.guardar()
+  assert.match(b, /^«Semáforo» ya NO existe en la cuenta/)
+  assert.match(b, /El circuito sigue acá/)
+  assert.deepEqual(leerAnotado(borrado.dirDatos), { estado: "ok" }, "se olvida el id: no se vuelve a usar el de un proyecto borrado")
+})
+
+test("auditoría 7: sin cambios y con una versión más nueva en la cuenta, avisa de cuándo y de qué compu", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [leido({ version: 5, irJson: IR_CAMBIADO, actualizado: FECHA + 9, etiquetaCompu: "PC-DE-CASA" })] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.guardar()
+  assert.match(texto, /^En la cuenta hay una versión de «Semáforo» MÁS NUEVA que la de esta carpeta/)
+  assert.match(texto, new RegExp(`se guardó el <fecha ${FECHA + 9}> desde la compu «PC-DE-CASA»`))
+  assert.match(texto, /todavía no se puede hacer desde Tecnia Bot/)
+  assert.equal(pedidos.length, 1)
+  assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos), "no se adelanta la versión anotada: el circuito de acá sigue siendo el viejo")
+})
+
+test("sin cambios: si no pudo preguntar, dice que no mandó nada Y que no pudo confirmar", async (t) => {
+  for (const respuesta of [{ status: 500, cuerpo: {} }, { lanza: new Error("x") }, { status: 200, cuerpo: { esquema: 1, id: OTRO_ID } }]) {
+    const { gestor, dirDatos } = armar(t, { respuestas: [respuesta] })
+    anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+    const texto = await gestor.guardar()
+    assert.match(texto, /no mandé nada\. Pero NO pude confirmar cómo está en la cuenta/)
+    assert.ok(!/ya está guardado/.test(texto))
+  }
+})
+
+test("sin cambios: si la cuenta tiene la misma versión con OTRO circuito, o una versión más vieja, no dice «ya está»", async (t) => {
+  for (const extra of [{ irJson: IR_CAMBIADO }, { version: 1 }]) {
+    const { gestor, dirDatos } = armar(t, { respuestas: [leido(extra)] })
+    anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+    const texto = await gestor.guardar()
+    assert.match(texto, /no coincide con lo que hay en la cuenta\. No guardé nada/)
+  }
+})
+
+test("auditoría 11: el nombre cambiado desde la web se toma al confirmar y al listar", async (t) => {
+  const alConfirmar = armar(t, { respuestas: [leido({ nombre: "Semáforo peatonal" })] })
+  anotar(alConfirmar.dirDatos, { guardado: guardadoEn() })
+  assert.match(await alConfirmar.gestor.guardar(), /^«Semáforo peatonal» ya está guardado/)
+  assert.equal(leerAnotado(alConfirmar.dirDatos).guardado.nombre, "Semáforo peatonal")
+
+  const alListar = armar(t, { respuestas: [{ status: 200, cuerpo: { proyectos: [{ ...ITEM, nombre: "Semáforo peatonal" }], tope: 30 } }] })
+  anotar(alListar.dirDatos, { guardado: guardadoEn() })
+  await alListar.gestor.listar()
+  assert.deepEqual(leerAnotado(alListar.dirDatos).guardado, guardadoEn(undefined, { nombre: "Semáforo peatonal" }))
+})
+
+test("auditoría 4: un guardado que entró y cuya respuesta se perdió NO se muestra como conflicto al reintentar", async (t) => {
+  const corte = { lanza: Object.assign(new Error("tardó"), { name: "TimeoutError" }) }
+  const yaEntro = { status: 409, cuerpo: { error: "conflicto", version: 3, actualizado: FECHA + 1, etiquetaCompu: "NOTEBOOK" } }
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [corte, yaEntro, leido({ version: 3, irJson: IR_CAMBIADO })] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+
+  assert.match(await gestor.guardar(), /^No pude guardar los cambios de «Semáforo».*No doy nada por guardado\.$/)
+  assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
+
+  const segundo = await gestor.guardar()
+  assert.equal(segundo, "Guardé los cambios de «Semáforo» en la cuenta; un intento anterior ya los había guardado: los volví a leer de la cuenta y son estos mismos.")
+  assert.ok(!/pisar|comoNuevo|NO guardé/.test(segundo))
+  assert.deepEqual(pedidos.map((p) => p.ruta), [`PUT /proyectos/${ID}`, `PUT /proyectos/${ID}`, `GET /proyectos/${ID}`])
+  assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos, { version: 3, huella: huellaDe(IR_CAMBIADO) }))
+})
+
+test("auditoría 4: si la versión siguiente es de OTRA compu, sigue siendo un conflicto y se muestra", async (t) => {
+  const otra = { status: 409, cuerpo: { error: "conflicto", version: 3, actualizado: FECHA + 1, etiquetaCompu: "PC-DE-CASA" } }
+  const { gestor, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [otra, leido({ version: 3, irJson: `${IR_CAMBIADO} `, actualizado: FECHA + 1, etiquetaCompu: "PC-DE-CASA" })] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.guardar()
+  assert.match(texto, /^NO guardé nada: en la cuenta hay una versión de «Semáforo» más nueva/)
+  assert.match(texto, /la compu «PC-DE-CASA»/)
+})
+
+test("auditoría 4: si no se pudo releer, no dice ni «guardé» ni «conflicto»", async (t) => {
+  const quizas = { status: 409, cuerpo: { error: "conflicto", version: 3, actualizado: FECHA, etiquetaCompu: "NOTEBOOK" } }
+  const { gestor, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [quizas, { status: 500, cuerpo: {} }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.guardar()
+  assert.match(texto, /^NO SÉ si los cambios de «Semáforo» quedaron guardados/)
+  assert.ok(!/pisar/.test(texto))
+  assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
+})
+
+test("obligación 11: un conflicto con una versión MENOR o igual que la anotada no es «hay una más nueva» y no deja pisar", async (t) => {
+  for (const version of [1, 2]) {
+    const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 409, cuerpo: { error: "conflicto", version, actualizado: FECHA, etiquetaCompu: "X" } }] })
+    anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+    const texto = await gestor.guardar()
+    assert.match(texto, /^No guardé nada: lo que esta carpeta tiene anotado sobre «Semáforo» no coincide/, `versión ${version}`)
+    assert.ok(!/más nueva|pisar en true/.test(texto), texto)
+    assert.match(await gestor.guardar({ pisar: true }), /^No pisé nada/)
+    assert.equal(pedidos.length, 1)
+  }
+})
+
+test("auditoría 5: el reintento de un crear que ya está en la papelera no ofrece duplicarlo y conserva el apunte", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  anotar(dirDatos, { pendiente: pendienteDe() })
+  const texto = await gestor.guardar({ nombre: "Semáforo" })
+  assert.match(texto, /^Un intento anterior ya había creado «Semáforo» en la cuenta, y ahora está en la papelera/)
+  assert.ok(!/proyecto distinto|otro contenido/.test(texto))
+  assert.equal(pedidos[0].ruta, `PUT /proyectos/${ID}`)
+  assert.deepEqual(leerAnotado(dirDatos).pendiente, pendienteDe(), "si se tira, el próximo intento crea otro y al restaurar quedan dos")
+})
+
+test("auditoría 9: mandar a la papelera NO desata la carpeta; restaurar desde la web y guardar va al mismo proyecto", async (t) => {
+  const { gestor, pedidos, dirDatos, estado } = armar(t, { respuestas: [{ status: 200, cuerpo: { enPapelera: true, purgarEn: FECHA + 30 } }, { status: 200, cuerpo: { version: 3 } }] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.papelera()
+  assert.match(texto, /^El proyecto quedó en la papelera de la cuenta\. NO está borrado/)
+  assert.match(texto, /esta carpeta sigue siendo ese mismo proyecto/)
+  assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos))
+
+  // El docente lo restaura desde la web, cambia algo y guarda: tiene que ir al MISMO id.
+  estado.circuito = CAMBIADO
+  assert.match(await gestor.guardar(), /^Guardé los cambios de «Semáforo»/)
+  assert.equal(pedidos[1].ruta, `PUT /proyectos/${ID}`)
+  assert.equal(pedidos[1].json.versionAnterior, 2)
+})
+
+test("auditoría 10: un crear a medias con OTRO circuito no se tira: se averigua si quedó, y si quedó se adopta", async (t) => {
+  // El crear de IR entró pero la respuesta se perdió; después el docente cambió el circuito.
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [leido({ version: 1 }), { status: 200, cuerpo: { version: 2 } }] })
+  anotar(dirDatos, { pendiente: pendienteDe() })
+  const texto = await gestor.guardar({ nombre: "Semáforo" })
+  assert.match(texto, /^Guardé los cambios de «Semáforo»/)
+  assert.deepEqual(pedidos.map((p) => p.ruta), [`GET /proyectos/${ID}`, `PUT /proyectos/${ID}`], "lee el pendiente y guarda encima de ése: no crea otro")
+  assert.equal(pedidos[1].json.versionAnterior, 1)
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 2, huella: huellaDe(IR_CAMBIADO) }) })
+})
+
+test("auditoría 10: si el crear a medias no quedó en la cuenta, el apunte se tira y se crea uno nuevo", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { status: 200, cuerpo: { version: 1 } }] })
+  anotar(dirDatos, { pendiente: pendienteDe() })
+  assert.match(await gestor.guardar({ nombre: "Semáforo" }), /^Guardé el proyecto «Semáforo»/)
+  assert.equal(pedidos[0].ruta, `GET /proyectos/${ID}`)
+  assert.notEqual(pedidos[1].ruta, `PUT /proyectos/${ID}`, "el id del pendiente no se vuelve a mandar")
+  assert.equal(leerAnotado(dirDatos).pendiente, undefined)
+})
+
+test("auditoría 10: si no se pudo saber cómo terminó el crear a medias, no se guarda nada y el apunte queda", async (t) => {
+  for (const respuesta of [{ status: 500, cuerpo: {} }, { status: 410, cuerpo: { error: "en-papelera" } }, leido({ irJson: '{"schemaVersion":"1.0.0","otro":true}' })]) {
+    const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [respuesta] })
+    anotar(dirDatos, { pendiente: pendienteDe() })
+    const texto = await gestor.guardar({ nombre: "Semáforo" })
+    assert.match(texto, /No guardé nada/)
+    assert.equal(pedidos.length, 1)
+    assert.equal(pedidos[0].ruta, `GET /proyectos/${ID}`)
+    assert.deepEqual(leerAnotado(dirDatos).pendiente, pendienteDe())
+  }
+})
+
+test("obligación 13: un crear pendiente VIEJO no se reintenta sobre su id, aunque sea el mismo circuito y el mismo nombre", async (t) => {
+  // Justo en el límite todavía vale; un milisegundo después, no.
+  const enElLimite = armar(t, { respuestas: [{ status: 200, cuerpo: { version: 1 } }] })
+  anotar(enElLimite.dirDatos, { pendiente: pendienteDe({ creado: AHORA - VIDA_DEL_PENDIENTE_MS }) })
+  await enElLimite.gestor.guardar({ nombre: "Semáforo" })
+  assert.deepEqual(enElLimite.pedidos.map((p) => p.ruta), [`PUT /proyectos/${ID}`])
+
+  // Viejo: el docente pudo haberlo borrado definitivamente desde la web. Sólo se lee.
+  const viejo = armar(t, { respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { status: 200, cuerpo: { version: 1 } }] })
+  anotar(viejo.dirDatos, { pendiente: pendienteDe({ creado: AHORA - VIDA_DEL_PENDIENTE_MS - 1 }) })
+  assert.match(await viejo.gestor.guardar({ nombre: "Semáforo" }), /^Guardé el proyecto «Semáforo»/)
+  assert.equal(viejo.pedidos[0].ruta, `GET /proyectos/${ID}`)
+  assert.notEqual(viejo.pedidos[1].ruta, `PUT /proyectos/${ID}`, "un proyecto borrado no reaparece con su id")
+
+  // Un apunte con fecha en el futuro (reloj cambiado) tampoco se reintenta a ciegas.
+  const futuro = armar(t, { respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { status: 200, cuerpo: { version: 1 } }] })
+  anotar(futuro.dirDatos, { pendiente: pendienteDe({ creado: AHORA + 1 }) })
+  await futuro.gestor.guardar({ nombre: "Semáforo" })
+  assert.equal(futuro.pedidos[0].ruta, `GET /proyectos/${ID}`)
+})
+
+test("auditoría 8: la lista dice si en la cuenta hay una versión más nueva, y si el de la carpeta no figura", async (t) => {
+  const masNueva = armar(t, { respuestas: [{ status: 200, cuerpo: { proyectos: [{ ...ITEM, version: 5 }], tope: 30 } }] })
+  anotar(masNueva.dirDatos, { guardado: guardadoEn() })
+  const a = await masNueva.gestor.listar()
+  assert.match(a, /1\. Semáforo — es el de esta carpeta, pero EN LA CUENTA HAY UNA VERSIÓN MÁS NUEVA/)
+  assert.ok(!a.includes("es el que está abierto"))
+
+  const noFigura = armar(t, { respuestas: [{ status: 200, cuerpo: { proyectos: [{ ...ITEM, id: OTRO_ID, nombre: "Alarma" }], tope: 30 } }] })
+  anotar(noFigura.dirDatos, { guardado: guardadoEn() })
+  const b = await noFigura.gestor.listar()
+  assert.match(b, /El proyecto de esta carpeta \(«Semáforo»\) NO figura en la lista: está en la papelera de la cuenta, o lo borraron del todo/)
+
+  const vacia = armar(t, { respuestas: [{ status: 200, cuerpo: { proyectos: [], tope: 30 } }] })
+  anotar(vacia.dirDatos, { guardado: guardadoEn() })
+  assert.match(await vacia.gestor.listar(), /está vacío.*NO figura en la lista/s)
+
+  const masVieja = armar(t, { respuestas: [{ status: 200, cuerpo: { proyectos: [{ ...ITEM, version: 1 }], tope: 30 } }] })
+  anotar(masVieja.dirDatos, { guardado: guardadoEn() })
+  assert.match(await masVieja.gestor.listar(), /lo anotado acá no coincide con la cuenta/)
+})
+
+test("auditoría 10: un crear a medias del mismo circuito pero con OTRO nombre tampoco se reintenta sobre su id", async (t) => {
+  // HISTORIA. Este caso se escapó a la primera tanda de tests de los arreglos: la
+  // mutación «no comparar el nombre» sobrevivía, porque todos los casos de «otro
+  // pendiente» cambiaban también el circuito.
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { status: 200, cuerpo: { version: 1 } }] })
+  anotar(dirDatos, { pendiente: pendienteDe() })
+  assert.match(await gestor.guardar({ nombre: "Otro nombre" }), /^Guardé el proyecto «Otro nombre»/)
+  assert.equal(pedidos[0].ruta, `GET /proyectos/${ID}`)
+  assert.notEqual(pedidos[1].ruta, `PUT /proyectos/${ID}`)
+  assert.equal(pedidos[1].json.nombre, "Otro nombre")
 })

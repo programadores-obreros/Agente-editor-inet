@@ -104,6 +104,10 @@ export interface LoQueHabia {
 
 export type ResultadoGuardar =
   | { estado: "guardado"; version: number }
+  /** El guardado ya había entrado en un intento anterior: se releyó y es lo mismo que se mandó. */
+  | { estado: "ya-guardado"; version: number; nombre: string }
+  /** La plataforma dice que hay justo una versión más y no se pudo releer para saber si es la propia. */
+  | { estado: "sin-comprobar"; porque: string }
   | ({ estado: "conflicto" } & LoQueHabia)
   | { estado: "sin-proyecto" }
   | { estado: "en-papelera" }
@@ -398,6 +402,17 @@ function revisarCircuitoYResumen(irJson: string, resumen: string): { resumen: st
  *
  * Si otra compu guardó antes, devuelve `conflicto` con lo que había y NO reintenta
  * solo: quien llama se lo muestra al docente y él elige (§5, obligación 4).
+ *
+ * EL REINTENTO (agregado 3 del contrato, obligación 12). Si un guardado entra y su
+ * respuesta se pierde, el intento siguiente sale sobre la misma versión y la
+ * plataforma contesta `conflicto` con exactamente una versión más. Eso es
+ * indistinguible, desde afuera, de que otra compu haya guardado en el medio. Por
+ * eso, en ese caso y sólo en ese, se vuelve a leer: si el circuito y el resumen
+ * que hay en la cuenta son los que se mandaron, es `ya-guardado`. Si son otros, es
+ * un conflicto de verdad. Si no se pudo releer, `sin-comprobar`.
+ * Lo encontraron por separado las dos mitades de la auditoría del 1/12/2026: sin
+ * esto el bot le mostraba al docente un conflicto contra sí mismo y le ofrecía
+ * pisar o duplicar su propio trabajo.
  */
 export async function guardarProyecto(
   deps: DependenciasConSesion,
@@ -409,12 +424,22 @@ export async function guardarProyecto(
   const revisado = revisarCircuitoYResumen(datos.irJson, datos.resumen)
   if ("estado" in revisado) return revisado
   // Campo por campo: lo que viaje de más lo rechaza el servidor.
-  return ponerProyecto(deps, id, {
+  const puesto = await ponerProyecto(deps, id, {
     esquema: ESQUEMA,
     irJson: datos.irJson,
     resumen: revisado.resumen,
     versionAnterior: datos.versionAnterior,
   })
+  if (puesto.estado !== "conflicto" || puesto.version !== datos.versionAnterior + 1) return puesto
+
+  const leido = await leerProyecto(deps, id)
+  if (leido.estado !== "ok") return { estado: "sin-comprobar", porque: leido.estado }
+  const p = leido.proyecto
+  if (p.version === puesto.version && p.irJson === datos.irJson && p.resumen === revisado.resumen) {
+    return { estado: "ya-guardado", version: p.version, nombre: p.nombre }
+  }
+  // No es lo que se mandó: otra compu guardó. Se informa lo que hay AHORA, que es lo que se releyó.
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
 }
 
 /**
@@ -456,6 +481,10 @@ export async function crearProyecto(
   // Al crear no existe «ya no existe»: un `sin-proyecto` acá es una respuesta que no corresponde.
   if (puesto.estado === "sin-proyecto") {
     return { estado: "respuesta-invalida", detalle: "la plataforma dijo que el proyecto no existe al crearlo" }
+  }
+  // `ya-guardado` y `sin-comprobar` no salen de `ponerProyecto`: son del volver a guardar.
+  if (puesto.estado === "ya-guardado" || puesto.estado === "sin-comprobar") {
+    return { estado: "respuesta-invalida", detalle: "resultado que no corresponde a un crear" }
   }
   if (puesto.estado !== "conflicto" || puesto.version !== 1) return puesto
 

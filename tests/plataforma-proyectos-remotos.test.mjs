@@ -478,6 +478,59 @@ test("guardar: cada falla común llega con su nombre", async () => {
   }
 })
 
+// El reintento del volver a guardar (agregado 3 del contrato, obligación 12).
+const UNA_MAS = { error: "conflicto", version: 3, actualizado: 1_764_600_000_000, etiquetaCompu: "NOTEBOOK-AULA" }
+const RELEIDA = con(LEIDO, { version: 3 })
+const A_GUARDAR = { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }
+
+test("guardar, reintento: si en la cuenta hay justo una versión más y es EXACTAMENTE lo que se mandó, ya estaba guardado", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: RELEIDA })
+  const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+  assert.deepEqual(r, { estado: "ya-guardado", version: 3, nombre: NOMBRE })
+  assert.deepEqual(pedidos.map((p) => `${p.method} ${p.url}`), [`PUT ${BASE}/proyectos/${ID}`, `GET ${BASE}/proyectos/${ID}`])
+})
+
+test("guardar, reintento: el resumen que se compara es el que viajó, ya normalizado", async () => {
+  const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { resumen: "uno\ndos" }) })
+  const r = await guardarProyecto(deps(fetchFalso), ID, { ...A_GUARDAR, resumen: "uno\r\ndos" })
+  assert.equal(r.estado, "ya-guardado")
+})
+
+test("guardar, reintento: si lo que hay difiere en UNA cosa, es un conflicto de verdad y se informa lo que hay ahora", async () => {
+  const distintos = {
+    "un espacio de más en el circuito": { irJson: `${IR_JSON} ` },
+    "otro resumen": { resumen: `${RESUMEN}.` },
+    "ya hay otra versión más": { version: 4 },
+  }
+  for (const [caso, cambio] of Object.entries(distintos)) {
+    const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { ...cambio, etiquetaCompu: "PC-DE-CASA" }) })
+    const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA" }, caso)
+  }
+})
+
+test("guardar, reintento: si no se pudo volver a leer, no es ni «guardado» ni «conflicto»", async () => {
+  for (const [respuesta, porque] of [
+    [{ status: 500, cuerpo: {} }, "error"],
+    [{ lanza: new Error("se cortó") }, "sin-conexion"],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, "en-papelera"],
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, "sin-proyecto"],
+  ]) {
+    const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, respuesta)
+    assert.deepEqual(await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR), { estado: "sin-comprobar", porque })
+  }
+})
+
+test("guardar: un conflicto que NO es la versión siguiente no se relee", async () => {
+  for (const version of [1, 2, 4, 9]) {
+    const { fetchFalso, pedidos } = crearFetchFalso({ status: 409, cuerpo: con(UNA_MAS, { version }) })
+    const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
+    assert.equal(r.estado, "conflicto", `versión ${version}`)
+    assert.equal(r.version, version)
+    assert.equal(pedidos.length, 1)
+  }
+})
+
 // ── crear ───────────────────────────────────────────────────────────────────
 
 const NUEVO = { nombre: NOMBRE, irJson: IR_JSON, resumen: RESUMEN }
