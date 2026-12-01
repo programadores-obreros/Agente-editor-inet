@@ -45,6 +45,7 @@ import { crearProyecto } from "./cargador.ts"
 import { validarProyecto, derivarReadiness } from "./validar.ts"
 import { canonicalizar } from "./canonico.ts"
 import { CATALOGO_ACTIVO } from "./catalogo-activo.ts"
+import { avisoDeCambioDeCatalogo } from "./identidad-catalogo.ts"
 
 /**
  * DTO plano del proyecto — lo que la vista (writer siguiente) y cualquier otro
@@ -88,6 +89,13 @@ export interface ServicioDeProyecto {
   aplicarTransaccion(sobres: readonly SobreOperacion[]): ResultadoTransaccion
   /** Dry-run: nunca persiste, nunca sube revisión, nunca notifica `suscribir`. */
   proponer(sobres: readonly SobreOperacion[]): ResultadoTransaccion
+  /**
+   * Reemplaza el proyecto ENTERO por otro (un proyecto traído de la cuenta del
+   * docente). Delegado íntegro en `MotorDeProyecto.reemplazar`: misma validación,
+   * misma exigencia de `baseRevision`, persiste primero. Si entra, notifica a
+   * `suscribir` como cualquier commit: la ventana abierta se entera sola.
+   */
+  reemplazar(importado: unknown, baseRevision: unknown): ResultadoTransaccion
   /** `listener` se llama con `{revision}` sólo cuando una operación commitea
    * (`ok:true`) Y la revisión efectivamente cambió — nunca en un rechazo ni en un
    * dry-run (un lote vacío es `ok:true` pero no sube revisión: tampoco notifica).
@@ -228,9 +236,11 @@ function construirServicio(clave: string, directorio: string, idProyecto: string
   // motor.ts/almacen.ts ya documentan sobre "Almacen es un puerto interno").
   const almacen = crearAlmacen({ directorio, catalogo: CATALOGO_REAL })
   const { proyecto: proyectoInicial, diagnosticoDeCarga } = construirProyectoInicial(almacen, idProyecto, crearSiNoExiste)
-  // Sólo el aviso de catálogo sigue vigente durante toda la vida del servicio: el
-  // createdWith del proyecto es inmutable y el catálogo activo no cambia en el runtime.
-  const avisosDeCatalogo: readonly Motivo[] = diagnosticoDeCarga.filter((m) => m.codigo === "CATALOGO_CAMBIO_DETECTADO")
+  // El aviso de catálogo vale mientras el proyecto sea el mismo: el createdWith de un
+  // proyecto es inmutable y el catálogo activo no cambia en el runtime. Lo único que
+  // lo cambia es `reemplazar`, que trae OTRO proyecto con su propio createdWith: ahí
+  // se recalcula (más abajo). Antes de que existiera `reemplazar` esto era un `const`.
+  let avisosDeCatalogo: readonly Motivo[] = diagnosticoDeCarga.filter((m) => m.codigo === "CATALOGO_CAMBIO_DETECTADO")
   const motor = crearMotorDeProyecto({ proyectoInicial, catalogo: CATALOGO_REAL, almacen })
 
   const listeners = new Set<(evento: { readonly revision: number }) => void>()
@@ -302,6 +312,18 @@ function construirServicio(clave: string, directorio: string, idProyecto: string
       asegurarAbierto()
       // Dry-run: el motor nunca persiste ni sube revisión acá — nada que notificar.
       return motor.proponer(sobres)
+    },
+    reemplazar(importado, baseRevision) {
+      asegurarAbierto()
+      const revisionAntes = motor.getProyecto().revision
+      const resultado = motor.reemplazar(importado, baseRevision)
+      // Si entró, es otro proyecto, con su propio catálogo de creación: el aviso se
+      // recalcula ANTES de notificar, para que quien pida el snapshot al recibir el
+      // evento ya vea el que corresponde. Se recalcula siempre, sin mirar si entró:
+      // si se rechazó, el proyecto es el mismo y el cálculo da lo mismo.
+      const aviso = avisoDeCambioDeCatalogo(motor.getProyecto(), CATALOGO_REAL)
+      avisosDeCatalogo = aviso ? [aviso] : []
+      return notificarSiCorresponde(resultado, revisionAntes)
     },
     suscribir(listener) {
       asegurarAbierto()

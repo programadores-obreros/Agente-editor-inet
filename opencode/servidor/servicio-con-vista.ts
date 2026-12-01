@@ -216,6 +216,7 @@ export function obtenerServicioDeProyectoConVista(opciones: OpcionesServicioConV
     aplicar: (sobre) => base.aplicar(sobre),
     aplicarTransaccion: (sobres) => base.aplicarTransaccion(sobres),
     proponer: (sobres) => base.proponer(sobres),
+    reemplazar: (importado, baseRevision) => base.reemplazar(importado, baseRevision),
     suscribir: (listener) => base.suscribir(listener),
     cerrar() {
       base.cerrar()
