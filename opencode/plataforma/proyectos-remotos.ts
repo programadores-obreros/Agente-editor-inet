@@ -1,0 +1,515 @@
+// Proyectos remotos — los proyectos del docente guardados en la plataforma Tecnia Lab.
+//
+// QUÉ ES Y QUÉ NO ES. Este módulo sabe listar, leer, guardar, renombrar y mandar a
+// la papelera un proyecto a través de la API del bot (`api.ts`). No sabe de dónde
+// sale el circuito, no toca el disco, no decide cuándo guardar ni le habla al
+// docente: todo eso vive en quien lo llama. Por eso se prueba entero con un
+// `fetch` falso.
+//
+// NO ES la memoria de progreso (`memoria-remota.ts`), que es un resumen de qué
+// proyectos hizo el docente. Esto es el proyecto en sí: el circuito, para volver a
+// abrirlo desde otra compu.
+//
+// EL CONTRATO. Es el «Gestor de proyectos del docente — contrato consolidado,
+// versión 1» más su agregado 1, cerrado en papel con el repo de la plataforma el
+// 1/12/2026. La autoridad vive allá; esto es el espejo del lado del bot. Los
+// números de sección que aparecen en los comentarios (§3, §3.1, §5…) son los de
+// ese contrato.
+//
+// CUATRO REGLAS QUE NO SE NEGOCIAN EN ESTE ARCHIVO:
+//
+// 1. «NO PUDE GUARDAR» NO ES «GUARDADO». Cada cosa que puede pasar tiene un
+//    resultado con nombre. Sólo hay `guardado` cuando el servidor devolvió la
+//    versión nueva y es exactamente la anterior + 1, o cuando, en el reintento
+//    del crear, se volvió a leer el proyecto y es carácter por carácter lo que se
+//    mandó (§5, obligación 2).
+//
+// 2. EL CIRCUITO VIAJA COMO TEXTO Y NO SE TOCA. `irJson` entra y sale de acá como
+//    el string que es. Este archivo lo parsea sólo para comprobar su forma antes
+//    de mandarlo; nunca lo vuelve a escribir, no lo reordena y no lo «arregla».
+//
+// 3. NADA SE CORRIGE EN SILENCIO. Si un nombre o un resumen no cumple, se dice.
+//    Lo único que se normaliza es lo que el contrato manda normalizar, y quien
+//    llama recibe el valor que de verdad se mandó.
+//
+// 4. LO QUE NO SE ENTIENDE NO SE DA POR BUENO. Una respuesta con otra forma, otro
+//    `esquema` o el id de otro proyecto no se interpreta ni se completa con
+//    valores por defecto.
+//
+// LO QUE ESTE ARCHIVO TODAVÍA NO PROBÓ: nada de acá corrió contra la API real ni
+// contra el emulador de la plataforma; del otro lado estas rutas todavía no
+// existen. Los tests ejercitan este código contra un `fetch` falso que responde
+// lo que dice el contrato. La imagen del circuito (`PUT …/imagen`) no está: el bot
+// hoy no puede generarla (§5, obligación 7).
+
+import { randomBytes } from "node:crypto"
+import { esObjeto, fallaComun, pedir } from "./api.ts"
+import type { DependenciasConSesion, Falla } from "./api.ts"
+
+export const ESQUEMA = 1
+export const MAX_LARGO_NOMBRE = 80
+export const MAX_LARGO_IR_JSON = 32_768
+export const MAX_LARGO_IR_ESQUEMA = 20
+export const MAX_LARGO_RESUMEN = 2_000
+
+/** 16 bytes al azar en base64url: 22 caracteres (§3). */
+export const PATRON_ID = /^[A-Za-z0-9_-]{22}$/
+
+export type Campo = "esquema" | "irJson" | "resumen" | "nombre"
+const CAMPOS: readonly string[] = ["esquema", "irJson", "resumen", "nombre"]
+
+export interface ProyectoEnLista {
+  id: string
+  nombre: string
+  version: number
+  /** Cuándo se guardó el circuito por última vez, en milisegundos. */
+  actualizado: number
+  /** Desde qué compu se guardó. La pone el servidor. */
+  etiquetaCompu: string
+  /** El `schemaVersion` del circuito, para avisar ANTES de abrir si este bot es más viejo. */
+  irEsquema: string
+  tieneImagen: boolean
+}
+
+export interface ProyectoLeido {
+  id: string
+  nombre: string
+  /** El circuito, tal cual lo devolvió la plataforma. No se toca. */
+  irJson: string
+  resumen: string
+  version: number
+  actualizado: number
+  etiquetaCompu: string
+}
+
+/** Un pedido que este módulo no manda porque está mal armado. Es un error de quien llama. */
+export type PedidoMalArmado = { estado: "pedido-mal-armado"; detalle: string }
+
+export type ResultadoListar = { estado: "ok"; proyectos: ProyectoEnLista[]; tope: number } | Falla
+
+export type ResultadoLeer =
+  | { estado: "ok"; proyecto: ProyectoLeido }
+  | { estado: "sin-proyecto" }
+  | { estado: "en-papelera" }
+  | { estado: "esquema-desconocido"; esquema: string }
+  | PedidoMalArmado
+  | Falla
+
+/** Lo que había en la plataforma cuando no se pudo escribir encima. */
+export interface LoQueHabia {
+  version: number
+  actualizado: number
+  etiquetaCompu: string
+}
+
+export type ResultadoGuardar =
+  | { estado: "guardado"; version: number }
+  | ({ estado: "conflicto" } & LoQueHabia)
+  | { estado: "sin-proyecto" }
+  | { estado: "en-papelera" }
+  | { estado: "no-cabe"; campo: Campo }
+  | { estado: "tope-de-proyectos"; max: number }
+  | PedidoMalArmado
+  | Falla
+
+export type ResultadoCrear =
+  | { estado: "guardado"; version: 1; nombre: string; resumen: string; comprobado: "respuesta" | "relectura" }
+  /** Ya había un proyecto con ese id y NO es lo que se mandó. */
+  | ({ estado: "conflicto" } & LoQueHabia)
+  /** Ya había un proyecto con ese id y no se pudo volver a leer para comparar. No se sabe si es el mismo. */
+  | { estado: "sin-comprobar"; porque: string }
+  | { estado: "en-papelera" }
+  | { estado: "no-cabe"; campo: Campo }
+  | { estado: "tope-de-proyectos"; max: number }
+  | PedidoMalArmado
+  | Falla
+
+export type ResultadoRenombrar =
+  | { estado: "renombrado"; nombre: string }
+  | { estado: "sin-proyecto" }
+  | { estado: "en-papelera" }
+  | { estado: "no-cabe"; campo: "nombre" }
+  | PedidoMalArmado
+  | Falla
+
+export type ResultadoPapelera =
+  /** `purgarEn`: cuándo se borra del todo, en milisegundos. Hasta entonces se recupera desde la web. */
+  | { estado: "en-papelera"; purgarEn: number }
+  | { estado: "sin-proyecto" }
+  | { estado: "papelera-llena"; max: number }
+  | PedidoMalArmado
+  | Falla
+
+// ── chequeos de forma ───────────────────────────────────────────────────────
+
+function esEntero(x: unknown, minimo: number): x is number {
+  return typeof x === "number" && Number.isSafeInteger(x) && x >= minimo
+}
+
+/** ¿Es texto que se puede guardar? Un sustituto suelto no es UTF-8 válido y el servidor lo rechaza (§3.4). */
+function textoValido(x: unknown): x is string {
+  return typeof x === "string" && !SUSTITUTO_SUELTO.test(x)
+}
+
+// Una mitad de par sustituto sin su otra mitad. Se busca a mano en vez de usar
+// `String.prototype.isWellFormed` para no depender de qué tan nuevo es el motor.
+const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+
+// Caracteres de control (C0, DEL y C1) y los dos separadores de línea de Unicode.
+// Se escriben con escapes a propósito: son invisibles en un editor.
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+/** Lo mismo, pero dejando pasar `\n`: es el único salto de línea que acepta el resumen. */
+const CONTROL_SALVO_SALTO = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/
+
+export function esIdDeProyecto(x: unknown): x is string {
+  return typeof x === "string" && PATRON_ID.test(x)
+}
+
+/**
+ * Un id nuevo para un proyecto: 16 bytes al azar en base64url (§3).
+ *
+ * Lo genera el bot, no el servidor, para que el crear se pueda reintentar: si la
+ * respuesta se pierde, el segundo intento va sobre el MISMO id y el servidor no
+ * crea otro proyecto. `azar` se inyecta sólo en los tests.
+ */
+export function nuevoIdDeProyecto(azar: (n: number) => Uint8Array = randomBytes): string {
+  const id = Buffer.from(azar(16)).toString("base64url")
+  if (!esIdDeProyecto(id)) throw new Error("no pude generar un id de proyecto con la forma del contrato")
+  return id
+}
+
+/**
+ * Prepara el nombre de un proyecto como lo espera la plataforma (§3.3).
+ *
+ * Le quita los espacios de las puntas, que es lo que también hace el servidor, y
+ * devuelve el nombre que va a viajar. Hacerlo acá es lo que permite decirle al
+ * docente el nombre que de verdad quedó, y no el que escribió con un espacio de más.
+ * Todo lo demás NO se arregla: un nombre vacío, de más de 80, con un salto de línea
+ * o con un carácter de control devuelve `null`.
+ */
+export function prepararNombre(crudo: unknown): string | null {
+  if (!textoValido(crudo)) return null
+  const nombre = crudo.trim()
+  if (nombre.length < 1 || nombre.length > MAX_LARGO_NOMBRE) return null
+  if (CONTROL.test(nombre)) return null
+  return nombre
+}
+
+/**
+ * Prepara el resumen como lo espera la plataforma (agregado 1, punto 2).
+ *
+ * Lo único que normaliza es `\r\n` → `\n`: el bot corre en Windows y un resumen
+ * armado con el salto de línea de Windows lo rechazaría el servidor entero. Un `\r`
+ * suelto, una tabulación o cualquier otro carácter de control NO se arregla:
+ * devuelve `null`. También un resumen vacío, de sólo espacios o de más de 2.000.
+ */
+export function prepararResumen(crudo: unknown): string | null {
+  if (!textoValido(crudo)) return null
+  const resumen = crudo.replaceAll("\r\n", "\n")
+  if (resumen.length < 1 || resumen.length > MAX_LARGO_RESUMEN) return null
+  if (resumen.trim().length === 0) return null
+  if (CONTROL_SALVO_SALTO.test(resumen)) return null
+  return resumen
+}
+
+/**
+ * Revisa el circuito contra lo que valida el servidor (§3), ANTES de mandarlo.
+ *
+ * Devuelve `"no-cabe"` si pasa un tope, `"invalido"` si no es lo que el servidor
+ * acepta, o `null` si está bien. Lo parsea para mirarlo y descarta el resultado:
+ * lo que viaja es el texto que entró.
+ */
+export function revisarIrJson(irJson: unknown): "no-cabe" | "invalido" | null {
+  if (!textoValido(irJson)) return "invalido"
+  if (irJson.length > MAX_LARGO_IR_JSON) return "no-cabe"
+  let doc: unknown
+  try {
+    doc = JSON.parse(irJson)
+  } catch {
+    return "invalido"
+  }
+  if (!esObjeto(doc) || typeof doc.schemaVersion !== "string") return "invalido"
+  if (doc.schemaVersion.length > MAX_LARGO_IR_ESQUEMA) return "no-cabe"
+  return null
+}
+
+function malArmado(detalle: string): PedidoMalArmado {
+  return { estado: "pedido-mal-armado", detalle }
+}
+
+function loQueHabia(json: Record<string, unknown>): LoQueHabia | null {
+  if (!esEntero(json.version, 1) || !esEntero(json.actualizado, 1) || typeof json.etiquetaCompu !== "string") return null
+  return { version: json.version, actualizado: json.actualizado, etiquetaCompu: json.etiquetaCompu }
+}
+
+// ── listar ──────────────────────────────────────────────────────────────────
+
+function deItemDeLista(x: unknown): ProyectoEnLista | null {
+  if (!esObjeto(x)) return null
+  if (!esIdDeProyecto(x.id)) return null
+  if (typeof x.nombre !== "string" || x.nombre.length < 1) return null
+  if (!esEntero(x.version, 1) || !esEntero(x.actualizado, 1)) return null
+  if (typeof x.etiquetaCompu !== "string" || typeof x.irEsquema !== "string" || typeof x.tieneImagen !== "boolean") return null
+  return {
+    id: x.id,
+    nombre: x.nombre,
+    version: x.version,
+    actualizado: x.actualizado,
+    etiquetaCompu: x.etiquetaCompu,
+    irEsquema: x.irEsquema,
+    tieneImagen: x.tieneImagen,
+  }
+}
+
+/**
+ * Lista los proyectos activos del docente, el más nuevo primero. Sin el circuito.
+ *
+ * Es estricta: si UN solo renglón no tiene la forma del contrato, la lista entera
+ * es `respuesta-invalida`. Mostrar los que sí se entendieron dejaría al docente
+ * creyendo que el que falta no existe.
+ */
+export async function listarProyectos(deps: DependenciasConSesion): Promise<ResultadoListar> {
+  const res = await pedir(deps, "GET", "/proyectos")
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  if (r.status !== 200) return fallaComun(r)
+  if (!esObjeto(r.json) || !Array.isArray(r.json.proyectos) || !esEntero(r.json.tope, 1)) {
+    return { estado: "respuesta-invalida", detalle: "la lista de proyectos no tiene la forma esperada" }
+  }
+  const proyectos: ProyectoEnLista[] = []
+  const vistos = new Set<string>()
+  for (const crudo of r.json.proyectos) {
+    const item = deItemDeLista(crudo)
+    if (!item) return { estado: "respuesta-invalida", detalle: "un proyecto de la lista no tiene la forma esperada" }
+    if (vistos.has(item.id)) return { estado: "respuesta-invalida", detalle: "la lista trae dos veces el mismo proyecto" }
+    vistos.add(item.id)
+    proyectos.push(item)
+  }
+  return { estado: "ok", proyectos, tope: r.json.tope }
+}
+
+// ── leer ────────────────────────────────────────────────────────────────────
+
+/**
+ * Lee un proyecto entero, con su circuito.
+ *
+ * Que no exista es `sin-proyecto` SÓLO si la plataforma lo dice con su código. Un
+ * 404 pelado —una URL mal armada, un proxy— es un error: tomarlo por «no existe»
+ * invitaría a crear encima de lo que sí hay.
+ *
+ * Comprueba que el id que vuelve sea el que se pidió: abrir el circuito de otro
+ * proyecto creyendo que es éste lo pisaría en el próximo guardado.
+ */
+export async function leerProyecto(deps: DependenciasConSesion, id: string): Promise<ResultadoLeer> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  const res = await pedir(deps, "GET", `/proyectos/${id}`)
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status !== 200) return fallaComun(r)
+
+  const json = r.json
+  if (!esObjeto(json)) return { estado: "respuesta-invalida", detalle: "la respuesta no es un objeto" }
+  if (json.esquema !== ESQUEMA) {
+    if (typeof json.esquema === "number") return { estado: "esquema-desconocido", esquema: String(json.esquema) }
+    return { estado: "respuesta-invalida", detalle: "falta el esquema" }
+  }
+  if (json.id !== id) return { estado: "respuesta-invalida", detalle: "la plataforma devolvió otro proyecto" }
+  if (typeof json.nombre !== "string" || json.nombre.length < 1) return { estado: "respuesta-invalida", detalle: "falta el nombre" }
+  if (typeof json.irJson !== "string") return { estado: "respuesta-invalida", detalle: "falta el circuito" }
+  if (typeof json.resumen !== "string") return { estado: "respuesta-invalida", detalle: "falta el resumen" }
+  if (!esEntero(json.version, 1)) return { estado: "respuesta-invalida", detalle: "falta la versión" }
+  if (!esEntero(json.actualizado, 1)) return { estado: "respuesta-invalida", detalle: "falta la fecha" }
+  if (typeof json.etiquetaCompu !== "string") return { estado: "respuesta-invalida", detalle: "falta la compu" }
+  return {
+    estado: "ok",
+    proyecto: {
+      id,
+      nombre: json.nombre,
+      irJson: json.irJson,
+      resumen: json.resumen,
+      version: json.version,
+      actualizado: json.actualizado,
+      etiquetaCompu: json.etiquetaCompu,
+    },
+  }
+}
+
+// ── guardar ─────────────────────────────────────────────────────────────────
+
+interface CuerpoGuardar {
+  esquema: number
+  irJson: string
+  resumen: string
+  versionAnterior: number
+  nombre?: string
+}
+
+/** El `PUT` y la lectura de su respuesta. Lo comparten el crear y el volver a guardar. */
+async function ponerProyecto(deps: DependenciasConSesion, id: string, cuerpo: CuerpoGuardar): Promise<ResultadoGuardar> {
+  const res = await pedir(deps, "PUT", `/proyectos/${id}`, cuerpo)
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  const json = esObjeto(r.json) ? r.json : {}
+
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status === 409 && r.codigo === "conflicto") {
+    const habia = loQueHabia(json)
+    // Un conflicto que no dice contra qué no sirve para mostrárselo al docente.
+    if (!habia) return { estado: "respuesta-invalida", detalle: "la plataforma avisó un conflicto sin decir qué había" }
+    return { estado: "conflicto", ...habia }
+  }
+  if (r.status === 422 && r.codigo === "no-cabe" && typeof json.campo === "string" && CAMPOS.includes(json.campo)) {
+    return { estado: "no-cabe", campo: json.campo as Campo }
+  }
+  if (r.status === 422 && r.codigo === "tope" && json.de === "proyectos" && esEntero(json.max, 1)) {
+    return { estado: "tope-de-proyectos", max: json.max }
+  }
+  if (r.status !== 200) return fallaComun(r)
+
+  // Un 200 solo no alcanza. La versión que vuelve es la base de la próxima
+  // escritura; si no es la anterior + 1, decir «guardado» sería afirmar algo que
+  // no se comprobó.
+  if (json.version !== cuerpo.versionAnterior + 1) {
+    return { estado: "respuesta-invalida", detalle: "la plataforma no confirmó la versión nueva" }
+  }
+  return { estado: "guardado", version: cuerpo.versionAnterior + 1 }
+}
+
+/** Lo que se revisa igual al crear y al volver a guardar. Devuelve el resumen que va a viajar. */
+function revisarCircuitoYResumen(irJson: string, resumen: string): { resumen: string } | { estado: "no-cabe"; campo: Campo } | PedidoMalArmado {
+  const circuito = revisarIrJson(irJson)
+  if (circuito === "invalido") return malArmado("el circuito no es un JSON con la forma que acepta la plataforma")
+  if (circuito === "no-cabe") return { estado: "no-cabe", campo: "irJson" }
+  const listo = prepararResumen(resumen)
+  if (listo === null) return { estado: "no-cabe", campo: "resumen" }
+  return { resumen: listo }
+}
+
+/**
+ * Vuelve a guardar el circuito de un proyecto que ya existe, sobre la versión que se leyó.
+ *
+ * `versionAnterior` es la versión de la última lectura o del último guardado, y
+ * tiene que ser 1 o más: para crear está `crearProyecto`. No lleva nombre: el
+ * nombre se cambia con `renombrarProyecto` (§3).
+ *
+ * Si otra compu guardó antes, devuelve `conflicto` con lo que había y NO reintenta
+ * solo: quien llama se lo muestra al docente y él elige (§5, obligación 4).
+ */
+export async function guardarProyecto(
+  deps: DependenciasConSesion,
+  id: string,
+  datos: { irJson: string; resumen: string; versionAnterior: number },
+): Promise<ResultadoGuardar> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  if (!esEntero(datos.versionAnterior, 1)) return malArmado("para volver a guardar hace falta la versión que se leyó (1 o más)")
+  const revisado = revisarCircuitoYResumen(datos.irJson, datos.resumen)
+  if ("estado" in revisado) return revisado
+  // Campo por campo: lo que viaje de más lo rechaza el servidor.
+  return ponerProyecto(deps, id, {
+    esquema: ESQUEMA,
+    irJson: datos.irJson,
+    resumen: revisado.resumen,
+    versionAnterior: datos.versionAnterior,
+  })
+}
+
+/**
+ * Crea un proyecto nuevo en la cuenta, con el id que generó el bot.
+ *
+ * EL REINTENTO (§5, obligación 2). Si la respuesta de un crear se pierde, quien
+ * llama vuelve a llamar con el MISMO id. Ese segundo pedido encuentra el proyecto
+ * ya creado y el servidor contesta `conflicto`. Eso solo no dice si lo que quedó
+ * guardado es lo que se mandó. Por eso, ante un conflicto en la versión 1, acá se
+ * vuelve a leer el proyecto y se compara: sólo si el circuito, el resumen y el
+ * nombre son exactamente los que se mandaron se informa `guardado`, con
+ * `comprobado: "relectura"`. Si son otros, es `conflicto`. Si no se pudo volver a
+ * leer, es `sin-comprobar`: ni «guardado» ni «no guardado».
+ *
+ * Un conflicto en una versión mayor que 1 no puede ser este crear (el crear deja
+ * la versión en 1): es otro proyecto con el mismo id que ya se volvió a guardar.
+ */
+export async function crearProyecto(
+  deps: DependenciasConSesion,
+  id: string,
+  datos: { nombre: string; irJson: string; resumen: string },
+): Promise<ResultadoCrear> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  const nombre = prepararNombre(datos.nombre)
+  if (nombre === null) return { estado: "no-cabe", campo: "nombre" }
+  const revisado = revisarCircuitoYResumen(datos.irJson, datos.resumen)
+  if ("estado" in revisado) return revisado
+  const resumen = revisado.resumen
+
+  const puesto = await ponerProyecto(deps, id, { esquema: ESQUEMA, irJson: datos.irJson, resumen, versionAnterior: 0, nombre })
+  if (puesto.estado === "guardado") return { estado: "guardado", version: 1, nombre, resumen, comprobado: "respuesta" }
+  // Al crear no existe «ya no existe»: un `sin-proyecto` acá es una respuesta que no corresponde.
+  if (puesto.estado === "sin-proyecto") {
+    return { estado: "respuesta-invalida", detalle: "la plataforma dijo que el proyecto no existe al crearlo" }
+  }
+  if (puesto.estado !== "conflicto" || puesto.version !== 1) return puesto
+
+  const leido = await leerProyecto(deps, id)
+  if (leido.estado !== "ok") {
+    return { estado: "sin-comprobar", porque: leido.estado }
+  }
+  const p = leido.proyecto
+  if (p.version === 1 && p.irJson === datos.irJson && p.resumen === resumen && p.nombre === nombre) {
+    return { estado: "guardado", version: 1, nombre, resumen, comprobado: "relectura" }
+  }
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
+}
+
+// ── renombrar ───────────────────────────────────────────────────────────────
+
+/**
+ * Cambia el nombre de un proyecto. No cambia su versión ni la fecha del circuito (§3.5).
+ *
+ * Sólo hay `renombrado` si la plataforma devolvió el mismo nombre que se mandó: si
+ * devolviera otro, el bot diría un nombre y la web mostraría otro.
+ */
+export async function renombrarProyecto(deps: DependenciasConSesion, id: string, nombreCrudo: string): Promise<ResultadoRenombrar> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  const nombre = prepararNombre(nombreCrudo)
+  if (nombre === null) return { estado: "no-cabe", campo: "nombre" }
+
+  const res = await pedir(deps, "PUT", `/proyectos/${id}/nombre`, { nombre })
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  const json = esObjeto(r.json) ? r.json : {}
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status === 422 && r.codigo === "no-cabe" && json.campo === "nombre") return { estado: "no-cabe", campo: "nombre" }
+  if (r.status !== 200) return fallaComun(r)
+  if (json.nombre !== nombre) return { estado: "respuesta-invalida", detalle: "la plataforma no confirmó el nombre nuevo" }
+  return { estado: "renombrado", nombre }
+}
+
+// ── papelera ────────────────────────────────────────────────────────────────
+
+/**
+ * Manda un proyecto a la papelera. NO lo borra: queda 30 días y se recupera desde
+ * la web (§5, obligación 6). Quien llama nunca dice «lo borré».
+ *
+ * Es idempotente: sobre un proyecto que ya está en la papelera devuelve lo mismo,
+ * con la fecha que ya tenía (§3). Con la papelera llena no pasa nada: el proyecto
+ * sigue activo y el docente tiene que vaciarla desde la web (D-19).
+ */
+export async function mandarAPapelera(deps: DependenciasConSesion, id: string): Promise<ResultadoPapelera> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  const res = await pedir(deps, "DELETE", `/proyectos/${id}`)
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  const json = esObjeto(r.json) ? r.json : {}
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 422 && r.codigo === "tope" && json.de === "papelera" && esEntero(json.max, 1)) {
+    return { estado: "papelera-llena", max: json.max }
+  }
+  if (r.status !== 200) return fallaComun(r)
+  if (json.enPapelera !== true || !esEntero(json.purgarEn, 1)) {
+    return { estado: "respuesta-invalida", detalle: "la plataforma no confirmó que quedó en la papelera" }
+  }
+  return { estado: "en-papelera", purgarEn: json.purgarEn }
+}
