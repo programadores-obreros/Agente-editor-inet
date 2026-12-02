@@ -424,6 +424,8 @@ const CORPUS = await corpusValido(REPO)
  * 48ae491 (ANTES de H-02) por `evidencia/H02/scripts/corpus-sha.mjs` sobre una copia de ese commit.
  * No salieron del código corregido: si este test está verde, lo corregido emite los mismos bytes.
  */
+/** Hash del catálogo 2.4.0, el vigente cuando se tomaron los sha256 (ver `tests/fixtures/catalogo-fijado.mjs`, `anterior`). */
+const HASH_DEL_CATALOGO_EN_48AE491 = "df364a3186afb53b64fe657b94c162ed7a346a989b175e24d86e84d9b59057c4"
 const INI_ESP32 = "b4ea2df4fc2401ec488b0254ff714176119e561447817a99631de64da7321fde"
 const INI_UNO = "12a5e95e8526339e76320fabd999ec857f58202d9de48ae47e696a172c9d3c03"
 const BYTES_EN_48AE491 = {
@@ -450,7 +452,15 @@ test("D1 bytes: cada proyecto válido del corpus genera EXACTAMENTE lo que gener
   assert.ok(CORPUS.casos.length >= 16)
   for (const { nombre, proyecto, opciones } of CORPUS.casos) {
     const g = genera(proyecto, CORPUS.K, opciones)
-    assert.deepEqual([sha256(g.archivos["src/main.cpp"]), sha256(g.archivos["platformio.ini"])], BYTES_EN_48AE491[nombre], `${nombre}: la salida cambió`)
+    // El programa lleva el hash del catálogo en su cabecera. Los sha256 de la tabla se tomaron
+    // con el catálogo 2.4.0; el corte CK-HCSR04 lo llevó a 2.5.0 (una pieza nueva), así que ese
+    // ÚNICO dato de la cabecera cambia en todos los programas sin que cambie una línea de código.
+    // Se repone el hash de entonces antes de comparar: la tabla sigue siendo la de 48ae491 y
+    // el test sigue probando que todo lo demás es byte a byte igual. Si el catálogo vuelve a
+    // cambiar, `HASH_DEL_CATALOGO_EN_48AE491` no se toca.
+    assert.equal(g.archivos["src/main.cpp"].split(CORPUS.K.catalogo.hash).length, 2, `${nombre}: el hash del catálogo tenía que estar una sola vez (en la cabecera)`)
+    const mainDeEntonces = g.archivos["src/main.cpp"].replace(CORPUS.K.catalogo.hash, HASH_DEL_CATALOGO_EN_48AE491)
+    assert.deepEqual([sha256(mainDeEntonces), sha256(g.archivos["platformio.ini"])], BYTES_EN_48AE491[nombre], `${nombre}: la salida cambió`)
   }
 })
 

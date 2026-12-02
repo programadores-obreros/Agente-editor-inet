@@ -76,6 +76,15 @@ export interface TerminalDatos {
    */
   readonly pullUpExterno?: boolean
   /**
+   * CK-HCSR04: el terminal ENTREGA en alto la tensión del terminal de alimentación de la MISMA
+   * pieza que se nombra acá (su `id`). Es un hecho de la pieza: un módulo que se alimenta con
+   * 5 V y saca su señal con esa misma tensión. Cuánto es en volts depende de la placa (a qué
+   * riel resuelve esa alimentación), así que no se escribe un número: lo resuelve
+   * `tensionEntregada`. Lo consume el requisito `adaptacion-nivel` de `evaluarRequisito`.
+   * Ausente = el terminal no impone una tensión propia a la placa.
+   */
+  readonly nivelDeSalida?: string
+  /**
    * Sentido eléctrico real del terminal — NO se infiere del `rol` (un rol es un
    * nombre de dominio, no una propiedad eléctrica): un ánodo de LED necesariamente
    * empuja corriente ("salida"), pero un terminal "senal" puede ser cualquiera de
@@ -122,6 +131,12 @@ function derivarAsignable(terminal: TerminalDatos): boolean {
 export interface LecturaDeCapacidad {
   /** Terminal asignable por el que llega la capacidad. */
   readonly terminal: string
+  /**
+   * CK-HCSR04: terminal asignable de SALIDA por el que el microcontrolador inicia la medición,
+   * cuando el protocolo usa uno distinto del terminal por el que llega la respuesta (familia
+   * `pulso-eco`). Ausente = el protocolo inicia y lee por el mismo `terminal`.
+   */
+  readonly terminalDeDisparo?: string
   readonly mecanismo: (typeof MECANISMOS_DE_LECTURA)[number]
   readonly protocolo: keyof typeof PROTOCOLOS_DE_LECTURA
   /** Intervalo mínimo entre lecturas (magnitud `tiempo`). */
@@ -147,9 +162,11 @@ export interface Capacidad {
  * "no verificado por el motor" en la admisión (nunca se finge que se valida).
  */
 export interface Requisito {
-  readonly tipo: "resistencia-serie" | "capacidad-pin" | "resistencia-pull" | "componente-auxiliar"
+  readonly tipo: "resistencia-serie" | "adaptacion-nivel" | "capacidad-pin" | "resistencia-pull" | "componente-auxiliar"
   readonly enTerminal?: string
-  readonly spec: Readonly<Record<string, unknown>> & { readonly tipoComponente?: string; readonly valor?: Cantidad }
+  /** `serie`/`aMasa` (CK-HCSR04, requisito `adaptacion-nivel`): los dos valores del divisor, la
+   * pieza entre el terminal y el pin y la pieza entre el pin y masa. */
+  readonly spec: Readonly<Record<string, unknown>> & { readonly tipoComponente?: string; readonly valor?: Cantidad; readonly serie?: Cantidad; readonly aMasa?: Cantidad }
 }
 
 /**
@@ -253,7 +270,7 @@ export interface DatosCatalogo {
 // dato de presentación no puede colarse por accidente.
 //
 // ENTRA: ids de tipo, clase, terminales (rol, eléctrica, dirección, requisitos de pin,
-// destinoFijo) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
+// destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
 // requisitos con su `Cantidad`, acciones declaradas, compatibilidades, placas (pines
 // con capacidades/restricciones/pool, terminales de potencia, destinos de riel, i2c,
 // tensión lógica, tope ADC, schemaVersion), conversiones de unidad y definiciones de
@@ -279,6 +296,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePwm: terminal.requierePwm,
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
+    nivelDeSalida: terminal.nivelDeSalida,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
   })
@@ -390,7 +408,7 @@ export function construirCatalogo(datos: DatosCatalogo, hasher: (texto: string) 
 /** Tipos de requisito con evaluador REAL en `evaluarRequisito` (abajo). La admisión de
  * componentes (`conocimiento/admision.ts`) no da por verificado un requisito cuyo tipo
  * no esté acá: nunca se finge una validación que el motor no hace. */
-export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie"])
+export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie", "adaptacion-nivel"])
 
 /** Qué tipo de pieza pide un requisito «resistencia-serie». Una sola definición: la usan
  * `evaluarRequisito` (¿hay alguna?) y `validar-tecnico.ts` (¿es propia de este componente?),
@@ -399,7 +417,70 @@ export function tipoDePiezaEnSerie(req: Requisito): string {
   return typeof req.spec.tipoComponente === "string" ? req.spec.tipoComponente : "resistencia"
 }
 
-export function evaluarRequisito(catalogoComponente: ComponenteCatalogo, conectadosPorTerminal: Readonly<Record<string, readonly string[]>>): readonly Motivo[] {
+/**
+ * CK-HCSR04: lo que `evaluarRequisito` necesita saber del proyecto además de los tipos
+ * conectados. Lo arma el llamador (`validar-tecnico.ts`); esta regla sigue sin caminar la IR.
+ */
+export interface ContextoDeRequisito {
+  /** Placa del proyecto, si ya está elegida y el catálogo la conoce. */
+  readonly placa?: Pick<Placa, "id" | "terminalesDePotencia" | "destinosDeRiel">
+  /**
+   * Para cada terminal del componente, los TIPOS de catálogo de las piezas encadenadas EN SERIE
+   * a partir de él: la que está conectada al terminal, después la conectada a la otra pata de
+   * ésa, y así. La cadena se corta en la primera pieza que no es un puente de dos patas o que no
+   * sigue de forma única.
+   */
+  readonly cadenaPorTerminal?: Readonly<Record<string, readonly string[]>>
+}
+
+type RielDePlaca = keyof Placa["destinosDeRiel"]
+
+/** Tensión nominal (volts) del terminal de potencia al que resuelve `riel` en esta placa, o
+ * `undefined` si la placa no la declara (nunca se inventa un número). */
+function tensionDeRiel(placa: Pick<Placa, "terminalesDePotencia" | "destinosDeRiel">, riel: RielDePlaca): number | undefined {
+  const idPotencia = placa.destinosDeRiel?.[riel]
+  return (placa.terminalesDePotencia ?? []).find((t) => t.id === idPotencia)?.tension?.valor
+}
+
+function esRielDePlaca(destino: DestinoFijo | undefined): destino is RielDePlaca {
+  return destino === "GND" || destino === "V3" || destino === "V5" || destino === "VLOGICA"
+}
+
+/**
+ * CK-HCSR04: tensión (volts) que `terminal` entrega en alto en ESTA placa, siguiendo su
+ * `nivelDeSalida` → el terminal de alimentación de la pieza → su `destinoFijo` → el terminal
+ * de potencia de la placa. `undefined` si el terminal no declara `nivelDeSalida` o si algún
+ * eslabón no se puede resolver. Puro, por dato: no nombra piezas ni placas.
+ */
+export function tensionEntregada(componente: Pick<ComponenteCatalogo, "terminales">, terminalId: string, placa: Pick<Placa, "terminalesDePotencia" | "destinosDeRiel">): number | undefined {
+  const terminal = componente.terminales.find((t) => t.id === terminalId)
+  if (terminal?.nivelDeSalida === undefined) return undefined
+  const alimentacion = componente.terminales.find((t) => t.id === terminal.nivelDeSalida)
+  if (!alimentacion || !esRielDePlaca(alimentacion.destinoFijo)) return undefined
+  return tensionDeRiel(placa, alimentacion.destinoFijo)
+}
+
+/**
+ * CK-HCSR04: ¿hace falta adaptar el nivel de `terminalId` en esta placa? Sí cuando lo que la
+ * pieza entrega supera la tensión con la que trabaja la lógica de la placa (`VLOGICA`). Si la
+ * pieza declara `nivelDeSalida` pero alguna de las dos tensiones no se puede resolver, también
+ * es sí: sin el dato no se puede afirmar que el cableado directo sea seguro (un OK falso sería
+ * peor). Un terminal sin `nivelDeSalida` no impone nada: no.
+ */
+export function requiereAdaptacionDeNivel(componente: Pick<ComponenteCatalogo, "terminales">, terminalId: string, placa: Pick<Placa, "terminalesDePotencia" | "destinosDeRiel">): { readonly requiere: boolean; readonly entregada?: number; readonly logica?: number } {
+  const terminal = componente.terminales.find((t) => t.id === terminalId)
+  if (terminal?.nivelDeSalida === undefined) return { requiere: false }
+  const entregada = tensionEntregada(componente, terminalId, placa)
+  const logica = tensionDeRiel(placa, "VLOGICA")
+  if (entregada === undefined || logica === undefined) return { requiere: true, entregada, logica }
+  return { requiere: entregada > logica, entregada, logica }
+}
+
+export function evaluarRequisito(
+  catalogoComponente: ComponenteCatalogo,
+  conectadosPorTerminal: Readonly<Record<string, readonly string[]>>,
+  contexto: ContextoDeRequisito = {},
+): readonly Motivo[] {
   const motivos: Motivo[] = []
   for (const req of catalogoComponente.requisitos) {
     switch (req.tipo) {
@@ -413,6 +494,41 @@ export function evaluarRequisito(catalogoComponente: ComponenteCatalogo, conecta
             severidad: "blocking",
             clasificacion: "representable",
             datos: { componente: catalogoComponente.id, requisito: req.tipo, terminal: req.enTerminal, esperado: tipoEsperado },
+          })
+        }
+        break
+      }
+      // CK-HCSR04: el terminal entrega más tensión de la que tolera la lógica de la placa, así
+      // que no puede ir directo a un pin: va por un divisor de DOS piezas en serie (la primera
+      // entre el terminal y el pin, la segunda entre el pin y masa). Depende de la PLACA, no de
+      // la pieza: en una placa cuya lógica trabaja a esa misma tensión el requisito no aplica.
+      // Sin placa elegida no hay pin posible ni tensión que comparar: no se emite nada todavía.
+      case "adaptacion-nivel": {
+        if (req.enTerminal === undefined || contexto.placa === undefined) break
+        const nivel = requiereAdaptacionDeNivel(catalogoComponente, req.enTerminal, contexto.placa)
+        if (!nivel.requiere) break
+        if (typeof req.spec.tipoComponente !== "string") break // sin tipo declarado no hay qué buscar (la admisión lo marca)
+        const tipoEsperado = req.spec.tipoComponente
+        const cadena = contexto.cadenaPorTerminal?.[req.enTerminal] ?? []
+        if (cadena[0] !== tipoEsperado || cadena[1] !== tipoEsperado) {
+          motivos.push({
+            codigo: "REQUISITO_INSATISFECHO",
+            categoria: "componente",
+            severidad: "blocking",
+            clasificacion: "representable",
+            datos: {
+              componente: catalogoComponente.id,
+              requisito: req.tipo,
+              terminal: req.enTerminal,
+              esperado: tipoEsperado,
+              cantidad: 2,
+              encontradas: cadena[0] === tipoEsperado ? 1 : 0,
+              placa: contexto.placa.id,
+              tensionEntregada: nivel.entregada,
+              tensionLogica: nivel.logica,
+              serie: req.spec.serie,
+              aMasa: req.spec.aMasa,
+            },
           })
         }
         break

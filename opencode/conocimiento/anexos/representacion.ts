@@ -138,6 +138,10 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias` en `procedencia.ts`) que
   // dibuja el módulo DFRobot Gravity de 3 pines. `pinInfo` leído en Chromium real: DATA, VCC, GND.
   dht11: "pb-dht11",
+  // CK-HCSR04: `wokwi-hc-sr04`, ya definido en el mismo bundle (sin asset nuevo). `pinInfo` leído
+  // de la clase en el bundle vendorizado (sha256 4f860e90…a06d) el 2026-12-02: VCC, TRIG, ECHO,
+  // GND (= docs/wokwi-pinout-dump.md:81). Dibuja el módulo clásico de cuatro patas.
+  hcsr04: "wokwi-hc-sr04",
 }
 
 /**
@@ -182,6 +186,8 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   dht22: { vcc: "VCC", senal: "SDA", gnd: "GND" },
   // CK-CG2: los tres terminales del modelo van a los tres pines del conector Gravity.
   dht11: { vcc: "VCC", senal: "DATA", gnd: "GND" },
+  // CK-HCSR04: las cuatro patas del modelo van a las cuatro de la pieza, con el mismo nombre.
+  hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

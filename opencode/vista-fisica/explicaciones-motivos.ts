@@ -39,6 +39,11 @@ function campo(datos: Datos, clave: string): string {
   return valor === undefined || valor === null ? clave : String(valor)
 }
 
+/** Número con coma decimal, como se escribe acá (3,3 y no 3.3). */
+function numeroEsAR(valor: number): string {
+  return String(valor).replace(".", ",")
+}
+
 /** Como `campo`, pero además resuelve el nombre visible vía `nombres` — para
  * `{componente}`/`{ocupadoPor}`, que siempre refieren a UN componente (de instancia
  * o de tipo de catálogo, según el código — ver el comentario de cabecera). */
@@ -98,7 +103,13 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
     `El ${nombreDe(datos, "componente", nombres)} necesita la resistencia interna (pull-up) del pin, y ${campo(datos, "pin")} no la tiene: es sólo de entrada. Elegí otro pin.`,
   PIN_OCUPADO: (datos, nombres) =>
     `${campo(datos, "pin")} ya lo está usando otro componente (${nombreDe(datos, "ocupadoPor", nombres)}). Cada pin puede tener una sola conexión de señal.`,
+  // CK-HCSR04: la rama `adaptacion-nivel` es un texto PROPUESTO para revisión de producto; el
+  // código estructurado es la verdad. Se arma sólo si el motivo trae las dos tensiones como
+  // números: sin ellas vale el texto general (nunca se inventa un valor).
   REQUISITO_INSATISFECHO: (datos, nombres) => {
+    if (datos.requisito === "adaptacion-nivel" && typeof datos.tensionEntregada === "number" && typeof datos.tensionLogica === "number") {
+      return `El ${nombreDe(datos, "componente", nombres)} entrega ${numeroEsAR(datos.tensionEntregada)} V por ${campo(datos, "terminal")} y esta placa trabaja con ${numeroEsAR(datos.tensionLogica)} V: conectado directo la puede dañar. Poné un divisor de tensión: dos resistencias en serie entre esa pata y GND, con el pin de la placa en el medio.`
+    }
     // NUC-03 (2026-11-23): hay una resistencia conectada pero no sirve para ESTA pieza.
     // Los dos textos de `causa` son NUEVOS y quedan pendientes de aprobación del owner;
     // el de abajo es el aprobado y no cambia.

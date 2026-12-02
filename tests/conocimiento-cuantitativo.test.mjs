@@ -266,10 +266,14 @@ test("G (estático): la fachada cuantitativa no nombra ningún componente, placa
 })
 
 test("G: un tipo nuevo con una magnitud registrada que ningún componente usa se descubre sólo con datos", () => {
-  const conDistancia = conocimientoCon([sensorSintetico("sensor-distancia-fixture", [{ id: "distancia", magnitud: "distancia", unidad: "cm", rango: { min: { valor: 2, unidad: "cm", magnitud: "distancia" }, max: { valor: 400, unidad: "cm", magnitud: "distancia" } } }])])
-  const q = valorDe(conDistancia.capacidadCuantitativa("sensor-distancia-fixture", "distancia"))
-  assert.equal(q.magnitud, "distancia")
-  assert.deepEqual(q.unidades.map((u) => [u.id, u.simbolo]), [["cm", UNIDADES.cm.simbolo]])
+  // Hasta CK-HCSR04 este test usaba `distancia`, que entonces no la medía ninguna pieza. Con el
+  // ultrasónico en el catálogo dejó de ser "una magnitud que ningún componente usa" y ya tiene
+  // rótulo: se pasa a `tension`, registrada, sin capacidad que la mida y sin rótulo en el anexo.
+  assert.equal(catalogo.componentes.some((c) => c.capacidades.some((x) => x.magnitud === "tension")), false, "precondición: ninguna pieza mide tensión")
+  const conTension = conocimientoCon([sensorSintetico("sensor-tension-fixture", [{ id: "tension", magnitud: "tension", unidad: "volt", rango: { min: { valor: 0, unidad: "volt", magnitud: "tension" }, max: { valor: 5, unidad: "volt", magnitud: "tension" } } }])])
+  const q = valorDe(conTension.capacidadCuantitativa("sensor-tension-fixture", "tension"))
+  assert.equal(q.magnitud, "tension")
+  assert.deepEqual(q.unidades.map((u) => [u.id, u.simbolo]), [["volt", UNIDADES.volt.simbolo]])
   assert.equal(q.disponibilidadSemantica.disponible, true)
   assert.equal(q.etiqueta, null, "sin rótulo en el anexo: null, nunca un texto inventado")
 })

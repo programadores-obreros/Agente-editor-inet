@@ -176,6 +176,26 @@ function chequearRequisito(componente: ComponenteCatalogo, requisito: Requisito,
     problemas.push(`electrico: el valor del requisito "${requisito.tipo}" no es una Cantidad válida`)
     ok = false
   }
+  // CK-HCSR04: un divisor a medio declarar no se da por bueno. El requisito tiene que apuntar a un
+  // terminal que DECLARE lo que entrega, decir con qué pieza se arma y traer sus dos valores.
+  if (requisito.tipo === "adaptacion-nivel") {
+    const terminal = componente.terminales.find((t) => t.id === requisito.enTerminal)
+    if (terminal?.nivelDeSalida === undefined) {
+      problemas.push(`electrico: el requisito "adaptacion-nivel" apunta a un terminal que no declara nivelDeSalida`)
+      ok = false
+    }
+    if (typeof requisito.spec.tipoComponente !== "string") {
+      problemas.push(`electrico: el requisito "adaptacion-nivel" no dice con qué pieza se arma (tipoComponente)`)
+      ok = false
+    }
+    for (const campo of ["serie", "aMasa"] as const) {
+      const cantidad = requisito.spec[campo]
+      if (cantidad === undefined || !esCantidadValida(cantidad) || cantidad.unidad !== "ohm" || cantidad.valor <= 0) {
+        problemas.push(`electrico: el requisito "adaptacion-nivel" no trae un valor en ohm válido en "${campo}"`)
+        ok = false
+      }
+    }
+  }
   return ok
 }
 
@@ -207,6 +227,15 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
     // `asignable` sólo derivado (D-04): tiene que coincidir con la regla única.
     if (t.asignable !== (t.electrica !== "riel-fijo")) fallaSemantica(`terminal "${t.id}" con asignable no derivado`)
     if (t.asignable && t.direccion === undefined) fallaSemantica(`terminal asignable "${t.id}" sin dirección`)
+    // CK-HCSR04: `nivelDeSalida` nombra la alimentación de la MISMA pieza, y esa alimentación
+    // tiene que ir a un riel (de ahí sale la tensión). Si no, el dato no significa nada.
+    if (t.nivelDeSalida !== undefined) {
+      const alimentacion = componente.terminales.find((o) => o.id === t.nivelDeSalida)
+      if (!t.asignable) fallaSemantica(`terminal "${t.id}": nivelDeSalida en un terminal que no va a un pin`)
+      if (!alimentacion || alimentacion.rol !== "alimentacion" || alimentacion.destinoFijo === undefined) {
+        fallaSemantica(`terminal "${t.id}": nivelDeSalida no nombra un terminal de alimentación con destino fijo ("${t.nivelDeSalida}")`)
+      }
+    }
   }
   for (const c of componente.capacidades) {
     if (c.magnitud !== undefined && !unidadesDeMagnitud(c.magnitud).includes(c.unidad as string)) fallaSemantica(`capacidad "${c.id}" con unidad incoherente`)
@@ -218,6 +247,14 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       if (!terminal || !terminal.asignable) fallaSemantica(`capacidad "${c.id}": la lectura apunta a un terminal inexistente o no asignable "${lectura.terminal}"`)
       if (!(MECANISMOS_DE_LECTURA as readonly string[]).includes(lectura.mecanismo)) fallaSemantica(`capacidad "${c.id}": mecanismo de lectura desconocido "${lectura.mecanismo}"`)
       if (!Object.hasOwn(PROTOCOLOS_DE_LECTURA, lectura.protocolo)) fallaSemantica(`capacidad "${c.id}": protocolo de lectura desconocido "${lectura.protocolo}"`)
+      // CK-HCSR04: el terminal de disparo lo maneja el microcontrolador: tiene que existir, ir a
+      // un pin, ser de salida y no ser el mismo por el que llega la respuesta.
+      if (lectura.terminalDeDisparo !== undefined) {
+        const disparo = componente.terminales.find((t) => t.id === lectura.terminalDeDisparo)
+        if (!disparo || !disparo.asignable || disparo.direccion !== "salida" || disparo.id === lectura.terminal) {
+          fallaSemantica(`capacidad "${c.id}": el terminal de disparo "${lectura.terminalDeDisparo}" no existe, no es una salida asignable o es el mismo de la lectura`)
+        }
+      }
       for (const [campo, cantidad] of [["periodoMinimo", lectura.periodoMinimo], ["esperaTrasEncendido", lectura.esperaTrasEncendido]] as const) {
         if (cantidad !== undefined && (!esCantidadValida(cantidad) || cantidad.magnitud !== "tiempo" || cantidad.valor < 0)) fallaSemantica(`capacidad "${c.id}": ${campo} no es un tiempo válido`)
       }
@@ -247,6 +284,14 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
     }
   }
   for (const r of componente.requisitos) if (!chequearRequisito(componente, r, problemas)) electrico = false
+  // CK-HCSR04: declarar que un terminal entrega una tensión propia y no exigir nada con ese dato
+  // sería un hecho sin consecuencia: el motor dejaría cablearlo directo. Se exige el requisito.
+  for (const t of componente.terminales) {
+    if (t.nivelDeSalida !== undefined && !componente.requisitos.some((r) => r.tipo === "adaptacion-nivel" && r.enTerminal === t.id)) {
+      problemas.push(`electrico: el terminal "${t.id}" declara nivelDeSalida y ningún requisito "adaptacion-nivel" lo protege`)
+      electrico = false
+    }
+  }
   const revisionComponente = revisionDeComponente(componente.id, revisiones)
   if (revisionComponente !== "valida") {
     problemas.push(problemaDeRevision(revisionComponente))
