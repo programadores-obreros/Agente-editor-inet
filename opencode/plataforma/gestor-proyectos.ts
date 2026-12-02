@@ -75,8 +75,13 @@
 // proyecto de trabajo: se lo da quien lo usa (`leerCircuito`, `respaldar`,
 // `reemplazarCircuito`). Así `plataforma/` no depende del motor ni de la vista.
 //
-// LO QUE ESTE ARCHIVO TODAVÍA NO PROBÓ: nada de acá corrió contra la plataforma ni
-// su emulador, ni dentro de OpenCode: ningún tool lo usa todavía.
+// QUÉ SE PROBÓ Y QUÉ NO. El 2/12/2026 `tests/plataforma-gestor-integracion.test.mjs`
+// corrió entero contra el emulador de la plataforma (sgi-cenet, commit local
+// f579241, etapa 2 sin publicar): nueve pruebas, incluida la de dos compus que se
+// pasan un proyecto con `abrir`. NO se probó contra la plataforma publicada (esas
+// rutas todavía no están), ni dentro de OpenCode: ningún tool usa esto todavía, y
+// `respaldar` y `reemplazarCircuito` de verdad (los que pasan por el motor) no
+// están escritos: en las pruebas son de mentira.
 
 import type { DependenciasConSesion, FetchLike } from "./api.ts"
 import { anotar, huellaDe, huellaDeCuenta, leerAnotado } from "./proyecto-en-cuenta.ts"
