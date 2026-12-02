@@ -984,6 +984,7 @@ test("abrir con cambios sin guardar: la primera llamada no abre nada, aunque ven
     assert.match(texto, dice)
     assert.match(texto, /confirmar en true/)
     assert.match(texto, /NO en la cuenta/)
+    assert.match(texto, /Abrir «Alarma» \(guardado el <fecha 1764590000000> desde la compu «NOTEBOOK»\)/)
     assert.deepEqual(estado.reemplazos, [])
     assert.deepEqual(estado.respaldos, [])
     assert.deepEqual(leerAnotado(dirDatos), antes)
@@ -1008,7 +1009,8 @@ test("abrir: confirmar no vale si cambió el circuito de la carpeta, la versión
   const segundas = {
     "cambió el circuito": [leidoParaAbrir(), OTRO_ID],
     "cambió la versión de la cuenta": [leidoParaAbrir({ version: 6 }), OTRO_ID],
-    "es otro proyecto": [leido({ irJson: IR_DE_LA_CUENTA }), ID],
+    // Misma versión que lo avisado, a propósito: si no, lo ataja la versión y esto no prueba nada.
+    "es otro proyecto": [leido({ irJson: IR_DE_LA_CUENTA, version: 5 }), ID],
   }
   for (const caso of Object.keys(cambios)) {
     const [segunda, id] = segundas[caso]
@@ -1020,6 +1022,25 @@ test("abrir: confirmar no vale si cambió el circuito de la carpeta, la versión
     // Y lo que se avisó recién pasa a ser lo que vale: ahora sí.
     assert.match(await c.gestor.abrir({ id, confirmar: true }), /^Abrí «/, caso)
   }
+})
+
+test("abrir con cambios sin guardar: repetir la llamada SIN confirmar no abre nunca", async (t) => {
+  const { gestor, estado } = armar(t, { respuestas: [leidoParaAbrir(), leidoParaAbrir(), leidoParaAbrir()] })
+  for (let i = 0; i < 3; i++) assert.match(await gestor.abrir({ id: OTRO_ID }), /^NO abrí nada/)
+  assert.deepEqual(estado.reemplazos, [])
+})
+
+test("abrir: «ya es lo que está abierto» sólo se dice del MISMO proyecto y la MISMA versión, aunque el circuito sea idéntico", async (t) => {
+  // Otro proyecto con el mismo texto y el mismo número de versión (pasa con «guardar como nuevo»).
+  const otro = armar(t, { respuestas: [leido({ id: OTRO_ID, nombre: "Copia" })] })
+  anotar(otro.dirDatos, { guardado: guardadoEn(null) })
+  assert.match(await otro.gestor.abrir({ id: OTRO_ID }), /^Abrí «Copia»/)
+  assert.equal(leerAnotado(otro.dirDatos).guardado.proyectoId, OTRO_ID)
+  // El mismo proyecto con el mismo texto y una versión más: hay que anotar la versión nueva.
+  const masUna = armar(t, { respuestas: [leido({ version: 3 })] })
+  anotar(masUna.dirDatos, { guardado: guardadoEn(null) })
+  assert.match(await masUna.gestor.abrir(), /^Abrí «Semáforo»/)
+  assert.equal(leerAnotado(masUna.dirDatos).guardado.version, 3)
 })
 
 test("abrir: confirmar vale una sola vez", async (t) => {
