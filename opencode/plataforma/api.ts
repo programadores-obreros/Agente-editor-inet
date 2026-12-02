@@ -104,8 +104,45 @@ export function pedirSinSesion(deps: DependenciasApi, metodo: string, ruta: stri
   return enviar(deps, metodo, ruta, {}, cuerpo)
 }
 
-/** Pedido con el token de la sesión. Sin token no sale nada. */
-export async function pedir(deps: DependenciasConSesion, metodo: string, ruta: string, cuerpo?: unknown): Promise<Respuesta> {
+// ══════════════════════════════════════════════════════════════════════════════
+// UN PEDIDO CON SESIÓN POR VEZ (agregado 4 del contrato del gestor, obligación 19)
+//
+// POR QUÉ. La plataforma cuenta los pedidos de cada token para su límite de
+// frecuencia, y varios pedidos a la vez con el MISMO token compiten por ese
+// contador. Lo midió la sesión de la plataforma en su emulador el 2/12/2026: un
+// pedido solo tarda unos 60 ms; cinco a la vez, unos 3 segundos la tanda, y una vez
+// uno contestó 500. La causa no quedó demostrada; el remedio del lado del bot sí es
+// seguro: no mandar dos juntos.
+//
+// POR QUÉ ACÁ y no en cada herramienta. El agente puede llamar dos herramientas a la
+// vez («guardá el proyecto» y «subí mi memoria»), y las dos usan el mismo token.
+// Este es el único lugar por donde sale un pedido con sesión
+// (`tests/plataforma-api.test.mjs` comprueba que el token no se arma en otro lado).
+//
+// CÓMO. Cada pedido espera a que termine el anterior, en el orden en que se
+// pidieron. El token se lee cuando llega el turno, no al encolar: si en el medio se
+// cerró la sesión, el pedido que esperaba sale sin token y no con uno viejo.
+//
+// QUÉ NO HACE: no cuenta la espera en la fila dentro del tope de cada pedido
+// (`esperaMs` arranca cuando le toca), y no destraba un `fetch` que ignore su señal
+// de corte. El de verdad la respeta; uno inyectado en un test tiene que contestar.
+// ══════════════════════════════════════════════════════════════════════════════
+let fila: Promise<unknown> = Promise.resolve()
+
+/** Pedido con el token de la sesión. Sin token no sale nada. Va de a uno: ver arriba. */
+export function pedir(deps: DependenciasConSesion, metodo: string, ruta: string, cuerpo?: unknown): Promise<Respuesta> {
+  // `pedirYa` NO TIRA NUNCA: todo lo que puede fallar adentro (leer el token, el
+  // `fetch`, armar el cuerpo) está atrapado y sale como `falla`. La fila depende de
+  // eso: un turno que tirara dejaría trabados para siempre a los de atrás. No se
+  // puso un `catch` acá porque no habría forma de probarlo, y un resguardo que no
+  // se puede hacer fallar da falsa tranquilidad. Si alguna vez `pedirYa` puede
+  // tirar, va con su `catch` y con el test que lo ponga rojo.
+  const turno = fila.then(() => pedirYa(deps, metodo, ruta, cuerpo))
+  fila = turno
+  return turno
+}
+
+async function pedirYa(deps: DependenciasConSesion, metodo: string, ruta: string, cuerpo?: unknown): Promise<Respuesta> {
   let token: string
   try {
     token = await deps.token()
