@@ -210,6 +210,13 @@ test("nombre: no caben las marcas de dirección del texto ni un nombre hecho só
   const familia = `${c(0x1f468)}${c(0x200d)}${c(0x1f469)}${c(0x200d)}${c(0x1f467)}`
   assert.equal(prepararNombre(`Proyecto ${familia}`), `Proyecto ${familia}`)
   assert.equal(prepararNombre(`a${c(0x200b)}b`), `a${c(0x200b)}b`, "con algo visible, un carácter invisible suelto no lo invalida")
+  // Uso privado: no tiene dibujo acordado, no cuenta como visible.
+  assert.equal(prepararNombre(c(0xe000)), null, "uso privado solo")
+  // Sin asignar en el Unicode de este Node (U+0378 lleva décadas reservado): ENTRA.
+  // Qué está asignado depende de la versión del motor; si el bot lo rechazara, un
+  // carácter nuevo entraría o no según la compu. Es la misma regla de la plataforma.
+  assert.equal(/\p{Cn}/u.test(c(0x378)), true, "la prueba necesita un punto de código que este Node tenga por no asignado")
+  assert.equal(prepararNombre(c(0x378)), c(0x378), "sin asignar: entra")
 })
 
 test("id: los que la base de datos reserva (__…__) no valen, y el bot no puede generar uno así", () => {

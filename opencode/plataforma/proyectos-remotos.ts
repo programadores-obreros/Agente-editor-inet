@@ -178,8 +178,17 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
  * revés de como está escrito. El nombre se muestra en la web: no caben.
  */
 const BIDI = /[\u202a-\u202e\u2066-\u2069]/
-/** Al menos un carácter que se vea: ni separadores (Z) ni de control o de formato (C). */
-const ALGO_VISIBLE = /[^\p{Z}\p{C}]/u
+/**
+ * Al menos un carácter que se vea: ni separadores (Z), ni de control (Cc), de formato
+ * (Cf), mitades de par sustituto (Cs) o de uso privado (Co).
+ *
+ * NO se usa `\p{C}` entera: incluye lo que Unicode todavía no asignó (Cn), y esa
+ * lista depende de la versión de Unicode del motor. Un carácter nuevo que este Node
+ * no conoce se rechazaría acá y entraría en una plataforma más nueva, o al revés. Lo
+ * encontró la auditoría 6 (2/12/2026) en el lado de la plataforma, que tenía la
+ * misma expresión; las dos se cambiaron por esta.
+ */
+const ALGO_VISIBLE = /[^\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{Co}]/u
 /** Lo mismo, pero dejando pasar `\n`: es el único salto de línea que acepta el resumen. */
 const CONTROL_SALVO_SALTO = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/
 
