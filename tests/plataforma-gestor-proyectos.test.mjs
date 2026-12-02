@@ -69,8 +69,30 @@ function armar(t, { respuestas = [], circuito = { estado: "ok", irJson: IR, resu
   if (sesion) assert.equal(guardarSesionLocal({ token: TOKEN, cuenta: { nombre: "Docente De Prueba", email: EMAIL }, base: API }, carpeta).estado, "guardada")
   if (modo) writeFileSync(join(carpeta, "tecnia-perfil.md"), `# Perfil\n- Modo: ${modo}\n`)
   const { fetchFalso, pedidos } = crearFetchFalso(...respuestas)
-  const estado = { circuito, ahora: AHORA }
-  const gestor = crearGestor({ fetch: fetchFalso, api, carpeta, dirDatos, leerCircuito: () => estado.circuito, decirFecha, ahora: () => estado.ahora })
+  // `respaldos` y `reemplazos` anotan qué se pidió y QUÉ HABÍA ANOTADO en la carpeta en
+  // ese instante: el orden entre borrar lo anotado y reemplazar es lo que se prueba.
+  const estado = { circuito, ahora: AHORA, respaldos: [], reemplazos: [], respaldar: null, reemplazar: null }
+  const gestor = crearGestor({
+    fetch: fetchFalso,
+    api,
+    carpeta,
+    dirDatos,
+    leerCircuito: () => estado.circuito,
+    respaldar: (irJson) => {
+      estado.respaldos.push(irJson)
+      return estado.respaldar ? estado.respaldar(irJson) : { estado: "ok", ruta: "/copias/copia-1.json" }
+    },
+    reemplazarCircuito: (irJson) => {
+      estado.reemplazos.push({ irJson, anotadoEnEseMomento: leerAnotado(dirDatos), respaldosHastaAhi: estado.respaldos.length })
+      if (estado.reemplazar) return estado.reemplazar(irJson)
+      // Como el motor: lo que queda en disco es el mismo circuito con otra revisión.
+      const enDisco = `${irJson} /*revision local*/`
+      estado.circuito = { estado: "ok", irJson: enDisco, resumen: RESUMEN, vacio: false }
+      return { estado: "ok", irJson: enDisco }
+    },
+    decirFecha,
+    ahora: () => estado.ahora,
+  })
   return { gestor, pedidos, dirDatos, carpeta, estado }
 }
 
@@ -325,7 +347,7 @@ test("conflicto: la primera vez no pisa nada, dice cuándo y desde dónde se gua
   assert.match(texto, new RegExp(`Se guardó el <fecha ${FECHA}> desde la compu «PC-DE-CASA»\\.`))
   assert.match(texto, /pisar en true/)
   assert.match(texto, /comoNuevo en true/)
-  assert.match(texto, /todavía no se puede hacer desde Tecnia Bot/)
+  assert.match(texto, /usá la acción 'abrir'/)
   assert.equal(pedidos.length, 1)
   assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos), "lo anotado no cambia")
 })
@@ -673,7 +695,7 @@ test("auditoría 7: sin cambios y con una versión más nueva en la cuenta, avis
   const texto = await gestor.guardar()
   assert.match(texto, /^En la cuenta hay una versión de «Semáforo» MÁS NUEVA que la de esta carpeta/)
   assert.match(texto, new RegExp(`se guardó el <fecha ${FECHA + 9}> desde la compu «PC-DE-CASA»`))
-  assert.match(texto, /todavía no se puede hacer desde Tecnia Bot/)
+  assert.match(texto, /usá la acción 'abrir'/)
   assert.equal(pedidos.length, 1)
   assert.deepEqual(leerAnotado(dirDatos).guardado, guardadoEn(dirDatos), "no se adelanta la versión anotada: el circuito de acá sigue siendo el viejo")
 })
@@ -865,4 +887,247 @@ test("auditoría 10: un crear a medias del mismo circuito pero con OTRO nombre t
   assert.equal(pedidos[0].ruta, `GET /proyectos/${ID}`)
   assert.notEqual(pedidos[1].ruta, `PUT /proyectos/${ID}`)
   assert.equal(pedidos[1].json.nombre, "Otro nombre")
+})
+
+// ── abrir un proyecto guardado ──────────────────────────────────────────────
+//
+// Lo que se mira acá son CUATRO cosas: qué se dice, qué pedidos salieron, qué se le
+// pidió al motor (y con qué anotado en la carpeta en ese instante) y qué quedó
+// anotado al final.
+
+const IR_DE_LA_CUENTA = '{ "schemaVersion":"1.0.0", "id":"otro", "placa":"esp32-devkit-v1", "revision":9 }'
+const EN_DISCO = `${IR_DE_LA_CUENTA} /*revision local*/`
+const leidoParaAbrir = (extra = {}) => leido({ id: OTRO_ID, nombre: "Alarma", irJson: IR_DE_LA_CUENTA, version: 5, ...extra })
+
+test("abrir: en modo aula, sin id válido o sin saber cuál, no sale ningún pedido ni se toca el circuito", async (t) => {
+  const aula = armar(t, { modo: "aula" })
+  assert.match(await aula.gestor.abrir({ id: OTRO_ID }), /modo aula/)
+  const malId = armar(t)
+  assert.match(await malId.gestor.abrir({ id: "../memoria" }), /no es válido/)
+  const sinId = armar(t)
+  assert.match(await sinId.gestor.abrir(), /no sé a cuál te referís/)
+  for (const c of [aula, malId, sinId]) {
+    assert.deepEqual(c.pedidos, [])
+    assert.deepEqual(c.estado.reemplazos, [])
+  }
+})
+
+test("abrir: con el proyecto de la carpeta ilegible no se pide nada ni se reemplaza", async (t) => {
+  const { gestor, pedidos, estado } = armar(t, { circuito: { estado: "ilegible" } })
+  assert.match(await gestor.abrir({ id: OTRO_ID }), /no lo reemplazo/)
+  assert.deepEqual(pedidos, [])
+  assert.deepEqual(estado.reemplazos, [])
+})
+
+test("abrir: si el proyecto no existe, está en la papelera o no se pudo traer, el circuito no se toca y lo anotado queda", async (t) => {
+  const casos = [
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, /ya no existe en la cuenta/],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, /está en la papelera/],
+    [{ status: 500, cuerpo: "boom" }, /No pude traer ese proyecto/],
+  ]
+  for (const [respuesta, dice] of casos) {
+    const { gestor, pedidos, dirDatos, estado } = armar(t, { respuestas: [respuesta] })
+    anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+    const texto = await gestor.abrir({ id: OTRO_ID, confirmar: true })
+    assert.match(texto, dice)
+    assert.match(texto, /sigue como estaba/)
+    assert.deepEqual(pedidos.map((x) => x.ruta), [`GET /proyectos/${OTRO_ID}`])
+    assert.deepEqual(estado.reemplazos, [])
+    assert.deepEqual(estado.respaldos, [])
+    assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos) })
+  }
+})
+
+test("abrir sobre una carpeta guardada y sin cambios: copia, borra lo anotado, reemplaza y recién ahí anota el proyecto nuevo", async (t) => {
+  const { gestor, pedidos, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  const texto = await gestor.abrir({ id: OTRO_ID })
+  assert.match(texto, /^Abrí «Alarma» en esta carpeta/)
+  assert.match(texto, /<fecha 1764590000000>/)
+  assert.match(texto, /la compu «NOTEBOOK»/)
+  assert.match(texto, /copia de seguridad en esta compu: \/copias\/copia-1\.json/)
+  assert.deepEqual(pedidos.map((x) => x.ruta), [`GET /proyectos/${OTRO_ID}`])
+  assert.deepEqual(estado.respaldos, [IR], "la copia es del circuito que había, no del que llega")
+  // En el instante de reemplazar: la copia ya estaba hecha y la carpeta NO tenía nada anotado.
+  assert.deepEqual(estado.reemplazos, [{ irJson: IR_DE_LA_CUENTA, anotadoEnEseMomento: { estado: "ok" }, respaldosHastaAhi: 1 }])
+  assert.deepEqual(leerAnotado(dirDatos), {
+    estado: "ok",
+    guardado: { base: API, cuenta: CUENTA, proyectoId: OTRO_ID, version: 5, nombre: "Alarma", huella: huellaDe(EN_DISCO), huellaEnCuenta: huellaDe(IR_DE_LA_CUENTA) },
+  })
+})
+
+test("abrir: sin proyecto en la carpeta, o con uno vacío, abre sin avisar y sin copia", async (t) => {
+  for (const circuito of [{ estado: "sin-proyecto" }, { estado: "ok", irJson: IR, resumen: "", vacio: true }]) {
+    const { gestor, estado, dirDatos } = armar(t, { respuestas: [leidoParaAbrir()], circuito })
+    const texto = await gestor.abrir({ id: OTRO_ID })
+    assert.match(texto, /^Abrí «Alarma»/)
+    assert.doesNotMatch(texto, /copia de seguridad/)
+    assert.deepEqual(estado.respaldos, [])
+    assert.equal(estado.reemplazos.length, 1)
+    assert.equal(leerAnotado(dirDatos).guardado.proyectoId, OTRO_ID)
+  }
+})
+
+test("abrir con cambios sin guardar: la primera llamada no abre nada, aunque venga con confirmar", async (t) => {
+  // Tres maneras de «no está guardado»: nunca se guardó, cambió desde el guardado, quedó un crear a medias.
+  const casos = [
+    [{}, /NO está guardado en la cuenta/],
+    [{ guardado: guardadoEn(null, { huella: huellaDe(IR_CAMBIADO) }) }, /tiene cambios que NO están guardados en la cuenta \(desde la última vez que se guardó como «Semáforo»\)/],
+    [{ guardado: guardadoEn(null), pendiente: pendienteDe({ proyectoId: OTRO_ID }) }, /quedó a medias un guardado/],
+  ]
+  for (const [anotado, dice] of casos) {
+    const { gestor, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir()] })
+    anotar(dirDatos, anotado)
+    const antes = leerAnotado(dirDatos)
+    const texto = await gestor.abrir({ id: OTRO_ID, confirmar: true })
+    assert.match(texto, /^NO abrí nada/)
+    assert.match(texto, dice)
+    assert.match(texto, /confirmar en true/)
+    assert.match(texto, /NO en la cuenta/)
+    assert.deepEqual(estado.reemplazos, [])
+    assert.deepEqual(estado.respaldos, [])
+    assert.deepEqual(leerAnotado(dirDatos), antes)
+  }
+})
+
+test("abrir con cambios sin guardar: la segunda llamada con confirmar abre, con copia de lo que había", async (t) => {
+  const { gestor, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir(), leidoParaAbrir()] })
+  assert.match(await gestor.abrir({ id: OTRO_ID }), /^NO abrí nada/)
+  const texto = await gestor.abrir({ id: OTRO_ID, confirmar: true })
+  assert.match(texto, /^Abrí «Alarma»/)
+  assert.deepEqual(estado.respaldos, [IR])
+  assert.equal(leerAnotado(dirDatos).guardado.proyectoId, OTRO_ID)
+})
+
+test("abrir: confirmar no vale si cambió el circuito de la carpeta, la versión de la cuenta o el proyecto pedido", async (t) => {
+  const cambios = {
+    "cambió el circuito": (c) => { c.estado.circuito = { estado: "ok", irJson: IR_CAMBIADO, resumen: RESUMEN, vacio: false } },
+    "cambió la versión de la cuenta": () => {},
+    "es otro proyecto": () => {},
+  }
+  const segundas = {
+    "cambió el circuito": [leidoParaAbrir(), OTRO_ID],
+    "cambió la versión de la cuenta": [leidoParaAbrir({ version: 6 }), OTRO_ID],
+    "es otro proyecto": [leido({ irJson: IR_DE_LA_CUENTA }), ID],
+  }
+  for (const caso of Object.keys(cambios)) {
+    const [segunda, id] = segundas[caso]
+    const c = armar(t, { respuestas: [leidoParaAbrir(), segunda, segunda] })
+    assert.match(await c.gestor.abrir({ id: OTRO_ID }), /^NO abrí nada/, caso)
+    cambios[caso](c)
+    assert.match(await c.gestor.abrir({ id, confirmar: true }), /^NO abrí nada/, caso)
+    assert.deepEqual(c.estado.reemplazos, [], caso)
+    // Y lo que se avisó recién pasa a ser lo que vale: ahora sí.
+    assert.match(await c.gestor.abrir({ id, confirmar: true }), /^Abrí «/, caso)
+  }
+})
+
+test("abrir: confirmar vale una sola vez", async (t) => {
+  const { gestor, estado } = armar(t, { respuestas: [leidoParaAbrir(), leidoParaAbrir(), leidoParaAbrir()] })
+  estado.reemplazar = () => ({ estado: "rechazado", motivo: "Está hecho con una versión más nueva de Tecnia Bot." })
+  await gestor.abrir({ id: OTRO_ID })
+  assert.match(await gestor.abrir({ id: OTRO_ID, confirmar: true }), /^No abrí «Alarma»/)
+  assert.match(await gestor.abrir({ id: OTRO_ID, confirmar: true }), /^NO abrí nada/)
+  assert.equal(estado.reemplazos.length, 1)
+})
+
+test("abrir: sin copia de seguridad no se reemplaza, y lo anotado queda", async (t) => {
+  const { gestor, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  estado.respaldar = () => ({ estado: "no-pude" })
+  assert.match(await gestor.abrir({ id: OTRO_ID }), /sin copia no lo reemplazo/)
+  assert.deepEqual(estado.reemplazos, [])
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos) })
+})
+
+test("abrir: si el motor lo rechaza, dice por qué y la carpeta vuelve a quedar atada a lo de antes, también lo de otra cuenta", async (t) => {
+  for (const guardado of [guardadoEn(null), guardadoEn(null, { cuenta: OTRA_CUENTA })]) {
+    const { gestor, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir(), leidoParaAbrir()] })
+    anotar(dirDatos, { guardado })
+    estado.reemplazar = () => ({ estado: "rechazado", motivo: "Está hecho con una versión más nueva de Tecnia Bot." })
+    await gestor.abrir({ id: OTRO_ID })
+    const texto = await gestor.abrir({ id: OTRO_ID, confirmar: true })
+    assert.match(texto, /^No abrí «Alarma»: Está hecho con una versión más nueva de Tecnia Bot\. El circuito de esta carpeta sigue como estaba\.$/)
+    assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado })
+  }
+})
+
+test("abrir: si el reemplazo falla sin decir cómo terminó, no dice «abrí» y la carpeta queda SIN atar", async (t) => {
+  const { gestor, dirDatos, estado } = armar(t, { respuestas: [leidoParaAbrir()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  estado.reemplazar = () => {
+    throw new Error("se cortó")
+  }
+  const texto = await gestor.abrir({ id: OTRO_ID })
+  assert.match(texto, /^NO SÉ si «Alarma» quedó abierto/)
+  assert.match(texto, /copia-1\.json/)
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok" })
+})
+
+test("abrir: si reemplazó pero no pudo releer el disco, o no pudo anotar, lo dice y no queda atada a medias", async (t) => {
+  const sinLeer = armar(t, { respuestas: [leidoParaAbrir()] })
+  anotar(sinLeer.dirDatos, { guardado: guardadoEn(null) })
+  sinLeer.estado.reemplazar = () => ({ estado: "ok", irJson: null })
+  const texto = await sinLeer.gestor.abrir({ id: OTRO_ID })
+  assert.match(texto, /^Abrí «Alarma»/)
+  assert.match(texto, /PERO no pude anotar/)
+  assert.deepEqual(leerAnotado(sinLeer.dirDatos), { estado: "ok" })
+
+  const sinAnotar = armar(t, { respuestas: [leidoParaAbrir()], circuito: { estado: "sin-proyecto" } })
+  sinAnotar.estado.reemplazar = () => {
+    // Algo ocupa el lugar del archivo de lo anotado: no se va a poder escribir.
+    mkdirSync(rutaDeLoAnotado(sinAnotar.dirDatos))
+    return { estado: "ok", irJson: EN_DISCO }
+  }
+  assert.match(await sinAnotar.gestor.abrir({ id: OTRO_ID }), /PERO no pude anotar/)
+})
+
+test("abrir sin id trae la versión de la cuenta del proyecto de esta carpeta; y si ya es igual, lo confirma sin tocar nada", async (t) => {
+  const masNueva = armar(t, { respuestas: [leido({ irJson: IR_DE_LA_CUENTA, version: 3 })] })
+  anotar(masNueva.dirDatos, { guardado: guardadoEn(null) })
+  assert.match(await masNueva.gestor.abrir(), /^Abrí «Semáforo»/)
+  assert.deepEqual(masNueva.pedidos.map((x) => x.ruta), [`GET /proyectos/${ID}`])
+  assert.equal(leerAnotado(masNueva.dirDatos).guardado.version, 3)
+
+  const igual = armar(t, { respuestas: [leido()] })
+  anotar(igual.dirDatos, { guardado: guardadoEn(null) })
+  const texto = await igual.gestor.abrir()
+  assert.match(texto, /ya es lo que está abierto en esta carpeta/)
+  assert.deepEqual(igual.estado.reemplazos, [])
+  assert.deepEqual(igual.estado.respaldos, [])
+
+  // Misma versión pero OTRO texto en la cuenta: no es «igual», se abre.
+  const otroTexto = armar(t, { respuestas: [leido({ irJson: IR_DE_LA_CUENTA })] })
+  anotar(otroTexto.dirDatos, { guardado: guardadoEn(null) })
+  assert.match(await otroTexto.gestor.abrir(), /^Abrí «Semáforo»/)
+})
+
+test("dos compus: después de abrir, «guardar» sin cambios confirma contra la cuenta, y con cambios guarda sobre la versión abierta", async (t) => {
+  const { gestor, pedidos, dirDatos, estado } = armar(t, {
+    respuestas: [leidoParaAbrir(), leidoParaAbrir(), leidoParaAbrir({ irJson: IR_CAMBIADO }), { status: 200, cuerpo: { version: 6, actualizado: FECHA } }],
+  })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos) })
+  await gestor.abrir({ id: OTRO_ID })
+  // Sin cambios: el texto de la carpeta NO es el de la cuenta (otra revisión) y aun así es «igual».
+  assert.match(await gestor.guardar(), /«Alarma» ya está guardado en la cuenta y es igual/)
+  // Si en la cuenta, con la misma versión, hubiera otro texto, no es «igual».
+  assert.match(await gestor.guardar(), /no coincide con lo que hay en la cuenta/)
+  // Con cambios: va al proyecto abierto, sobre su versión.
+  estado.circuito = { estado: "ok", irJson: IR_CAMBIADO, resumen: RESUMEN, vacio: false }
+  assert.match(await gestor.guardar(), /^Guardé los cambios de «Alarma»/)
+  const put = pedidos.at(-1)
+  assert.equal(put.ruta, `PUT /proyectos/${OTRO_ID}`)
+  assert.equal(put.json.versionAnterior, 5)
+  // Lo que hay en la cuenta ahora ES el texto de la carpeta: la segunda huella se va.
+  assert.deepEqual(leerAnotado(dirDatos), {
+    estado: "ok",
+    guardado: { base: API, cuenta: CUENTA, proyectoId: OTRO_ID, version: 6, nombre: "Alarma", huella: huellaDe(IR_CAMBIADO) },
+  })
+})
+
+test("anotado: una segunda huella que no es una huella hace ilegible el archivo", (t) => {
+  const { dirDatos } = armar(t)
+  writeFileSync(rutaDeLoAnotado(dirDatos), JSON.stringify({ esquema: 1, guardado: { ...guardadoEn(null), huellaEnCuenta: "abc" } }))
+  assert.equal(leerAnotado(dirDatos).estado, "ilegible")
+  assert.equal(anotar(dirDatos, { guardado: { ...guardadoEn(null), huellaEnCuenta: 7 } }).estado, "no-pude-anotar")
 })

@@ -54,14 +54,26 @@
 // que el código haga lo que debe. Los escenarios con dos actores hay que
 // escribirlos a propósito.
 //
-// QUÉ NO HACE TODAVÍA: abrir en esta carpeta un proyecto guardado, ni volver a una
-// versión anterior. Por eso, ante un conflicto, acá se ofrecen dos de los tres
-// caminos del contrato (pisar o guardar como nuevo) y se dice que el tercero
-// todavía no está.
+// ABRIR UN PROYECTO GUARDADO (`abrir`) reemplaza el circuito de la carpeta por el
+// de la cuenta. Cuatro cuidados, todos del contrato (§5, obligaciones 5 y 18):
+//   - si lo de la carpeta no está guardado en la cuenta, la primera llamada no
+//     abre nada: lo dice, y recién una segunda con `confirmar` abre, y sólo sobre
+//     lo mismo que se mostró;
+//   - antes de reemplazar se deja una copia local de lo que había. Sin copia, no
+//     se abre;
+//   - lo anotado se BORRA antes de reemplazar y se anota después. Al revés, un
+//     corte dejaría el circuito B atado al proyecto A de la cuenta, y el próximo
+//     guardado pisaría A sin conflicto. Así, un corte deja a lo sumo un duplicado;
+//   - lo que queda en disco no es el mismo texto que vino (el motor le cambia el
+//     número de revisión): por eso se anotan dos huellas, la de la carpeta y la
+//     de la cuenta (`huellaEnCuenta`).
 //
-// CÓMO LLEGA EL CIRCUITO. Este archivo no sabe leer el proyecto de trabajo: se lo
-// da quien lo usa (`leerCircuito`), ya como texto y con su resumen armado. Así
-// `plataforma/` no depende del motor ni de la vista.
+// QUÉ NO HACE TODAVÍA: volver a una versión anterior (el historial no está
+// publicado en la plataforma).
+//
+// CÓMO LLEGA Y CÓMO SE CAMBIA EL CIRCUITO. Este archivo no sabe leer ni escribir el
+// proyecto de trabajo: se lo da quien lo usa (`leerCircuito`, `respaldar`,
+// `reemplazarCircuito`). Así `plataforma/` no depende del motor ni de la vista.
 //
 // LO QUE ESTE ARCHIVO TODAVÍA NO PROBÓ: nada de acá corrió contra la plataforma ni
 // su emulador, ni dentro de OpenCode: ningún tool lo usa todavía.
@@ -89,6 +101,18 @@ export interface DependenciasGestor {
   /** Carpeta de datos del proyecto de trabajo (`.tecnia-vista-fisica`). */
   dirDatos: string
   leerCircuito: () => Circuito
+  /**
+   * Deja una copia del circuito de esta carpeta en un archivo aparte, en esta compu,
+   * y dice dónde. No tira: si no pudo, devuelve `no-pude`.
+   */
+  respaldar: (irJson: string) => { estado: "ok"; ruta: string } | { estado: "no-pude" }
+  /**
+   * Reemplaza el proyecto de trabajo por este circuito, pasando por el motor.
+   * `ok` trae el texto que quedó EN DISCO (no es el que entró: cambia la revisión),
+   * o `null` si reemplazó pero no pudo releerlo. `rechazado` quiere decir que el
+   * proyecto de la carpeta quedó como estaba.
+   */
+  reemplazarCircuito: (irJson: string) => { estado: "ok"; irJson: string | null } | { estado: "rechazado"; motivo: string }
   /** Cómo se le dice una fecha al docente. Se inyecta porque depende del idioma y la zona de la compu. */
   decirFecha: (ms: number) => string
   /** La hora de esta compu, en milisegundos. Sólo se usa para saber si un crear pendiente es reciente. */
@@ -102,6 +126,13 @@ export interface OpcionesGuardar {
   pisar?: boolean
   /** Guardarlo como un proyecto aparte, aunque esta carpeta ya tenga uno guardado. */
   comoNuevo?: boolean
+}
+
+export interface OpcionesAbrir {
+  /** El id del proyecto a abrir, como viene en 'listar'. Sin id: el que esta carpeta ya tiene en la cuenta. */
+  id?: string
+  /** Sólo DESPUÉS de que se avisó que lo de esta carpeta no está guardado y el docente eligió abrir igual. */
+  confirmar?: boolean
 }
 
 /**
@@ -136,7 +167,8 @@ const NOMBRE_DE_CAMPO: Record<remotos.Campo, string> = {
 const SIN_NOMBRE =
   "Para guardarlo hace falta un nombre. Preguntale al docente cómo quiere llamar al proyecto y repetí la acción con ese nombre. No guardé nada."
 
-const TRAER_TODAVIA_NO = "Traer a esta carpeta lo que hay en la cuenta todavía no se puede hacer desde Tecnia Bot. Decíselo así, no lo inventes."
+const COMO_TRAER =
+  "Traer a esta carpeta lo que hay en la cuenta: usá la acción 'abrir'. Lo que hay ahora en la carpeta queda en una copia de seguridad en esta compu, no en la cuenta."
 
 const FALLA_DE_TECNIA_BOT = "Es una falla de Tecnia Bot, no algo que el docente pueda corregir."
 
@@ -149,8 +181,11 @@ export function crearGestor(deps: DependenciasGestor): {
   guardar(opciones?: OpcionesGuardar): Promise<string>
   renombrar(nombre: string, id?: string): Promise<string>
   papelera(id?: string): Promise<string>
+  abrir(opciones?: OpcionesAbrir): Promise<string>
 } {
   let mostrado: Mostrado | null = null
+  /** El aviso de «lo de esta carpeta no está guardado» que se mostró. `confirmar` sólo vale sobre esto mismo. */
+  let avisado: Mostrado | null = null
 
   /** Devuelve con qué hablarle a la plataforma, o el mensaje de por qué no se puede. */
   function preparar(): Listo | { no: string } {
@@ -357,10 +392,10 @@ export function crearGestor(deps: DependenciasGestor): {
     if (p.version > ya.version) {
       return (
         `En la cuenta hay una versión de «${p.nombre}» MÁS NUEVA que la de esta carpeta: se guardó el ${deps.decirFecha(p.actualizado)} desde ${decirCompu(p.etiquetaCompu)}. ` +
-        `El circuito de esta carpeta no cambió desde la última vez que lo guardé desde acá, así que no hay nada para subir. No guardé nada. ${TRAER_TODAVIA_NO}`
+        `El circuito de esta carpeta no cambió desde la última vez que lo guardé desde acá, así que no hay nada para subir. No guardé nada. ${COMO_TRAER}`
       )
     }
-    if (p.version < ya.version || p.irJson !== irJson) {
+    if (p.version < ya.version || huellaDe(p.irJson) !== (ya.huellaEnCuenta ?? huellaDe(irJson))) {
       return `Lo que esta carpeta tiene anotado sobre «${p.nombre}» no coincide con lo que hay en la cuenta. No guardé nada y no toqué nada. ${FALLA_DE_TECNIA_BOT}`
     }
     // Es lo mismo, comprobado. De paso se anota el nombre si lo cambiaron desde la web.
@@ -432,7 +467,8 @@ export function crearGestor(deps: DependenciasGestor): {
     if (r.estado === "guardado" || r.estado === "ya-guardado") {
       mostrado = null
       const nombre = r.estado === "ya-guardado" ? r.nombre : ya.nombre
-      const escrito = dejarAnotado({ guardado: { ...ya, nombre, version: r.version, huella }, pendiente })
+      // Se arma de cero, sin `huellaEnCuenta`: lo que hay en la cuenta ahora ES este texto.
+      const escrito = dejarAnotado({ guardado: { base: ya.base, cuenta: ya.cuenta, proyectoId: ya.proyectoId, nombre, version: r.version, huella }, pendiente })
       const como = r.estado === "ya-guardado" ? "un intento anterior ya los había guardado: los volví a leer de la cuenta y son estos mismos" : "la plataforma lo confirmó"
       if (escrito.estado !== "anotado") {
         return `Guardé los cambios de «${nombre}» en la cuenta; ${como}. PERO no pude anotarlo en esta carpeta (${escrito.ruta}): el próximo guardado desde acá va a avisar un conflicto que no es tal. Avisale al docente.`
@@ -452,7 +488,7 @@ export function crearGestor(deps: DependenciasGestor): {
         `Contale eso al docente y preguntale qué quiere hacer:\n` +
         `- Quedarse con lo de ESTA carpeta (se pierde lo que hay en la cuenta, y no se puede recuperar): repetí 'guardar' con pisar en true.\n` +
         `- Guardar lo de esta carpeta como un proyecto APARTE, sin tocar el otro: repetí 'guardar' con comoNuevo en true y un nombre nuevo.\n` +
-        `- ${TRAER_TODAVIA_NO}`
+        `- ${COMO_TRAER}`
       )
     }
     mostrado = null
@@ -539,5 +575,102 @@ export function crearGestor(deps: DependenciasGestor): {
     return `No pude mandarlo a la papelera: ${decirFalla(r)}. No doy nada por hecho: el proyecto puede seguir activo.`
   }
 
-  return { listar, guardar, renombrar, papelera }
+  // ── abrir ─────────────────────────────────────────────────────────────────
+
+  async function abrir(opciones: OpcionesAbrir = {}): Promise<string> {
+    const listo = preparar()
+    if ("no" in listo) return listo.no
+    const local = loAnotado(listo.cuenta)
+    if ("no" in local) return local.no
+    const cual = elegir(opciones.id, local.guardado)
+    if ("no" in cual) return cual.no
+
+    const circuito = deps.leerCircuito()
+    if (circuito.estado === "ilegible") {
+      return "No pude leer el proyecto que hay ahora en esta carpeta, así que no lo reemplazo: no podría dejar una copia de lo que hay. No hice nada."
+    }
+
+    const leido = await remotos.leerProyecto(listo.conSesion, cual.proyectoId)
+    if (leido.estado === "sin-proyecto") return "No abrí nada: ese proyecto ya no existe en la cuenta. El circuito de esta carpeta sigue como estaba."
+    if (leido.estado === "en-papelera") {
+      return "No abrí nada: ese proyecto está en la papelera de la cuenta. Se recupera desde la plataforma, en «Mis proyectos guardados», y después se puede abrir. El circuito de esta carpeta sigue como estaba."
+    }
+    if (leido.estado !== "ok") {
+      return `No pude traer ese proyecto de la cuenta: ${decirFalla(leido as Parameters<typeof decirFalla>[0])}. No abrí nada: el circuito de esta carpeta sigue como estaba.`
+    }
+    const p = leido.proyecto
+    const ya = local.guardado
+    const hayAlgo = circuito.estado === "ok" && !circuito.vacio
+    const huellaLocal = hayAlgo ? huellaDe(circuito.irJson) : ""
+    const estaGuardado = ya !== undefined && !local.pendiente && huellaLocal === ya.huella
+
+    if (hayAlgo && estaGuardado && ya.proyectoId === p.id && ya.version === p.version && huellaDe(p.irJson) === (ya.huellaEnCuenta ?? ya.huella)) {
+      avisado = null
+      return `«${p.nombre}» ya es lo que está abierto en esta carpeta, y es igual a lo que hay en la cuenta; lo confirmé recién con la plataforma. No hizo falta traer nada.`
+    }
+
+    const deCuando = `guardado el ${deps.decirFecha(p.actualizado)} desde ${decirCompu(p.etiquetaCompu)}`
+    if (hayAlgo && !estaGuardado) {
+      const eraLoAvisado = opciones.confirmar === true && avisado !== null && avisado.proyectoId === p.id && avisado.version === p.version && avisado.huella === huellaLocal
+      if (!eraLoAvisado) {
+        avisado = { proyectoId: p.id, version: p.version, huella: huellaLocal }
+        const porque = !ya
+          ? "el circuito que hay ahora en esta carpeta NO está guardado en la cuenta"
+          : local.pendiente
+            ? "quedó a medias un guardado del circuito de esta carpeta y no sé si entró en la cuenta"
+            : `el circuito de esta carpeta tiene cambios que NO están guardados en la cuenta (desde la última vez que se guardó como «${ya.nombre}»)`
+        return (
+          `NO abrí nada: ${porque}. Abrir «${p.nombre}» (${deCuando}) reemplaza el circuito de esta carpeta por ése.\n\n` +
+          `Contale eso al docente y preguntale qué quiere hacer:\n` +
+          `- Guardar primero lo de esta carpeta en la cuenta (acción 'guardar') y después abrir.\n` +
+          `- Abrir igual: repetí 'abrir' con el mismo proyecto y confirmar en true. Lo que hay ahora queda en una copia de seguridad en esta compu, pero NO en la cuenta.`
+        )
+      }
+    }
+    avisado = null
+
+    let copia = ""
+    if (hayAlgo) {
+      const respaldo = deps.respaldar(circuito.irJson)
+      if (respaldo.estado !== "ok") {
+        return "No abrí nada: no pude dejar una copia de seguridad del circuito que hay ahora en esta carpeta, y sin copia no lo reemplazo. Revisá que se pueda escribir en la carpeta del proyecto."
+      }
+      copia = ` El circuito que había antes quedó en una copia de seguridad en esta compu: ${respaldo.ruta}`
+    }
+
+    // Lo anotado se borra ANTES de reemplazar. Se guarda tal cual estaba (también lo
+    // de otra cuenta) para devolverlo si el motor rechaza y la carpeta no cambió.
+    const crudo = leerAnotado(deps.dirDatos)
+    const comoEstaba: Anotado = crudo.estado === "ok" ? { guardado: crudo.guardado, pendiente: crudo.pendiente } : {}
+    if (dejarAnotado({}).estado !== "anotado") {
+      return "No abrí nada: no pude actualizar lo anotado en esta carpeta, y sin eso un guardado posterior podría pisar otro proyecto de la cuenta. El circuito de esta carpeta sigue como estaba."
+    }
+
+    let r: ReturnType<DependenciasGestor["reemplazarCircuito"]>
+    try {
+      r = deps.reemplazarCircuito(p.irJson)
+    } catch {
+      // No se sabe si reemplazó. Lo anotado NO se devuelve: si reemplazó, devolverlo
+      // ataría el circuito nuevo al proyecto viejo.
+      mostrado = null
+      return `NO SÉ si «${p.nombre}» quedó abierto: Tecnia Bot falló mientras reemplazaba el circuito de esta carpeta. Mirá el circuito antes de seguir.${copia} Esta carpeta quedó sin proyecto anotado en la cuenta: el próximo 'guardar' va a pedir un nombre.`
+    }
+    if (r.estado === "rechazado") {
+      const devuelto = dejarAnotado(comoEstaba).estado === "anotado"
+      return `No abrí «${p.nombre}»: ${r.motivo} El circuito de esta carpeta sigue como estaba.${devuelto ? "" : " (No pude volver a anotar a qué proyecto de la cuenta corresponde esta carpeta: el próximo 'guardar' va a pedir un nombre.)"}`
+    }
+
+    mostrado = null
+    const abierto = `Abrí «${p.nombre}» en esta carpeta: es la versión de la cuenta, ${deCuando}.${copia}`
+    const sinAnotar = " PERO no pude anotar en esta carpeta a qué proyecto de la cuenta corresponde: si se guarda desde acá, va a pedir nombre y quedaría como otro proyecto. Avisale al docente."
+    if (r.irJson === null) return abierto + sinAnotar
+    const huella = huellaDe(r.irJson)
+    const enCuenta = huellaDe(p.irJson)
+    const guardado: Guardado = { base: deps.api, cuenta: listo.cuenta, proyectoId: p.id, version: p.version, nombre: p.nombre, huella }
+    if (enCuenta !== huella) guardado.huellaEnCuenta = enCuenta
+    if (dejarAnotado({ guardado }).estado !== "anotado") return abierto + sinAnotar
+    return abierto
+  }
+
+  return { listar, guardar, renombrar, papelera, abrir }
 }
