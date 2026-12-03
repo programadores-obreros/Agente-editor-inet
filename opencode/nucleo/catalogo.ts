@@ -17,7 +17,7 @@ import type { Placa, RegistroPin, Restriccion } from "./placas.ts"
 import type { ComportamientoRegla } from "./ir.ts"
 import type { Motivo } from "./motivos.ts"
 import { canonicalizar, clonarProfundo, congelarProfundo } from "./canonico.ts"
-import type { CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
+import type { AVISOS_DE_COMPONENTE, CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
 import { PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -182,7 +182,61 @@ export interface ComponenteDatos {
   readonly requisitos: readonly Requisito[]
   /** D-11: acciones que ESTE actuador ofrece (ids de `DEFINICIONES_ACCION`). */
   readonly acciones?: readonly string[]
+  /** CK-SERVO: ver `PropiedadDeclarada`. Entra al hash. */
+  readonly propiedades?: readonly PropiedadDeclarada[]
+  /**
+   * CK-SERVO: cuántas piezas de este tipo admite UN proyecto. Es un límite declarado, no un
+   * cálculo: el servo se autoriza de a uno porque su consumo no está demostrado contra el riel de
+   * la placa (revisión eléctrica del 2026-12-03, deuda SERVO-CORRIENTE-01). Ausente = sin límite.
+   * Entra al hash. Lo consume `validarTecnico` (`LIMITE_DE_PIEZAS_EXCEDIDO`).
+   */
+  readonly maximoPorProyecto?: number
+  /** CK-SERVO: avisos que la pieza declara sobre sí misma (`AVISOS_DE_COMPONENTE`). Entra al hash. */
+  readonly avisos?: readonly (typeof AVISOS_DE_COMPONENTE)[number][]
   readonly compatibilidades?: { readonly placas?: readonly string[] }
+}
+
+/**
+ * CK-SERVO: una propiedad que cada pieza de este tipo TIENE que traer en `Componente.propiedades`
+ * (la IR la guarda como un número, en la `unidad` que se declara acá). Toda propiedad declarada
+ * es obligatoria: nadie inventa un valor por defecto.
+ *
+ * `estadoDe` dice a qué acción del tipo le da su valor: la posición de trabajo es la de `mover`,
+ * la de reposo es la de `volver`. Es lo que une «el actuador está en ese estado» con un número.
+ *
+ * Hasta este corte `Componente.propiedades` era una bolsa que nadie validaba (`ir.ts` prometía
+ * que lo hacía el catálogo y no había nada). Lo que una pieza NO declara sigue sin mirarse.
+ */
+export interface PropiedadDeclarada {
+  readonly id: string
+  readonly magnitud: Magnitud
+  readonly unidad: Unidad
+  readonly rango: Rango
+  readonly estadoDe?: string
+}
+
+export type DefectoDePropiedad =
+  | { readonly causa: "faltante"; readonly propiedad: string }
+  | { readonly causa: "no-numerica"; readonly propiedad: string }
+  | { readonly causa: "fuera-de-rango"; readonly propiedad: string; readonly valor: number }
+
+/**
+ * CK-SERVO: qué le falta o le sobra a las propiedades de UNA pieza contra lo que su tipo declara.
+ * Regla pura (no camina la IR). Un valor que no es un número finito no se compara con el rango:
+ * `"90"`, `NaN` e `Infinity` son «no numérica», nunca se convierten.
+ */
+export function evaluarPropiedades(componente: Pick<ComponenteCatalogo, "propiedades">, propiedades: Readonly<Record<string, unknown>>): readonly DefectoDePropiedad[] {
+  const defectos: DefectoDePropiedad[] = []
+  for (const declarada of componente.propiedades ?? []) {
+    if (!Object.hasOwn(propiedades, declarada.id) || propiedades[declarada.id] === undefined || propiedades[declarada.id] === null) {
+      defectos.push({ causa: "faltante", propiedad: declarada.id })
+      continue
+    }
+    const valor = propiedades[declarada.id]
+    if (typeof valor !== "number" || !Number.isFinite(valor)) defectos.push({ causa: "no-numerica", propiedad: declarada.id })
+    else if (estaFueraDeRango(valor, declarada.rango)) defectos.push({ causa: "fuera-de-rango", propiedad: declarada.id, valor })
+  }
+  return defectos
 }
 
 /** Componente tal como lo expone un catálogo construido (terminales con `asignable`). */
@@ -193,7 +247,10 @@ export interface ComponenteCatalogo extends Omit<ComponenteDatos, "terminales"> 
 /**
  * D-11: registro global de DEFINICIONES de acción. Cada actuador declara cuáles ofrece
  * (`ComponenteDatos.acciones`); una acción es aplicable a un componente si y sólo si su
- * tipo la declara. Sin parámetros todavía (servo y similares: pendiente ON-04).
+ * tipo la declara. Sin parámetros todavía (ON-04 sigue pendiente). CK-SERVO no lo resuelve: el
+ * servo guarda sus dos posiciones como propiedades de la pieza (`PropiedadDeclarada`), porque un
+ * actuador admite una sola regla y entonces tiene exactamente dos estados (decisión del dueño,
+ * 2026-12-03).
  *
  * En una regla de NIVEL, el id guardado en `entonces.accion` es un ESTADO OBJETIVO
  * sostenido ("encender" = el actuador está encendido mientras la condición es verdadera),
@@ -213,6 +270,9 @@ export interface DefinicionAccion {
 export const DEFINICIONES_ACCION: readonly DefinicionAccion[] = [
   { id: "encender", complementaria: "apagar" },
   { id: "apagar", complementaria: "encender" },
+  // CK-SERVO: un actuador de posición. El reposo de «mover» es «volver», y al revés.
+  { id: "mover", complementaria: "volver" },
+  { id: "volver", complementaria: "mover" },
 ]
 
 /**
@@ -271,7 +331,8 @@ export interface DatosCatalogo {
 //
 // ENTRA: ids de tipo, clase, terminales (rol, eléctrica, dirección, requisitos de pin,
 // destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
-// requisitos con su `Cantidad`, acciones declaradas, compatibilidades, placas (pines
+// requisitos con su `Cantidad`, acciones declaradas, propiedades declaradas, máximo por proyecto,
+// avisos, compatibilidades, placas (pines
 // con capacidades/restricciones/pool, terminales de potencia, destinos de riel, i2c,
 // tensión lógica, tope ADC, schemaVersion), conversiones de unidad y definiciones de
 // acción.
@@ -327,6 +388,9 @@ export function proyeccionSemanticaCatalogo(datos: DatosCatalogo): unknown {
         capacidades: c.capacidades,
         requisitos: c.requisitos,
         acciones: c.acciones,
+        propiedades: c.propiedades,
+        maximoPorProyecto: c.maximoPorProyecto,
+        avisos: c.avisos,
         compatibilidades: c.compatibilidades,
       }),
     ),

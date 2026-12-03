@@ -33,6 +33,8 @@ export const UNIDADES = congelarProfundo({
   // CK-CG1: para restricciones de uso con tiempo (período mínimo entre lecturas, espera tras el
   // encendido). UCUM `s`.
   segundo: { ucum: "s", simbolo: "s" },
+  // CK-SERVO: la posición de un servo. UCUM `deg`.
+  grado: { ucum: "deg", simbolo: "°" },
 } as const)
 
 export type IdUnidad = keyof typeof UNIDADES
@@ -51,6 +53,7 @@ export const MAGNITUDES = congelarProfundo({
   resistencia: { unidades: ["ohm"] },
   tension: { unidades: ["volt"] },
   tiempo: { unidades: ["segundo"] },
+  angulo: { unidades: ["grado"] },
 } as const satisfies Record<string, { readonly unidades: readonly IdUnidad[] }>)
 
 export type IdMagnitud = keyof typeof MAGNITUDES
@@ -100,6 +103,14 @@ export const PROTOCOLOS_DE_LECTURA = congelarProfundo({
 } as const satisfies Record<string, { readonly familia: string }>)
 
 /** Clase funcional de un componente. */
+/**
+ * CK-SERVO: avisos que una pieza puede declarar sobre sí misma. Un aviso NO bloquea: es un hecho
+ * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
+ * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel
+ *   de la placa del que se alimenta. Tecnia Bot no modela corriente, así que no lo calcula: avisa.
+ */
+export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada"] as const)
+
 export const CLASES = congelarProfundo(["sensor", "actuador", "pasivo", "entrada"] as const)
 
 /** Unidades válidas para `magnitud`, o `[]` si la magnitud no está registrada. */

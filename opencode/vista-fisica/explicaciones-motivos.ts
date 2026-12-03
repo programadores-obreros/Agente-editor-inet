@@ -17,7 +17,7 @@
 // Semantic Vertical #3: el rótulo de un estado objetivo ("apagado") sale del anexo de
 // pedagogía, nunca de una tabla propia. El texto de `ACCION_NO_SOPORTADA` es NUEVO y
 // queda pendiente de aprobación humana (los textos aprobados de arriba no cambian).
-import { etiquetaDeEstadoObjetivo } from "../conocimiento/anexos/pedagogia-es-AR.ts"
+import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "../conocimiento/anexos/pedagogia-es-AR.ts"
 
 /** `idOTipo`: o bien un `Componente.id` de instancia ("cmp-0"), o bien un
  * `ComponenteCatalogo.id` de tipo ("led") — el resolver decide cuál es (ver
@@ -120,6 +120,27 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
       return `La resistencia del ${nombreDe(datos, "componente", nombres)} no está limitando nada: tiene las dos patas en el mismo lugar. Tiene que ir con una pata de cada lado.`
     }
     return `Al ${nombreDe(datos, "componente", nombres)} le falta algo que necesita para funcionar sin riesgo (${campo(datos, "requisito")} en ${campo(datos, "terminal")}).`
+  },
+  // CK-SERVO: tres textos PROPUESTOS para revisión del dueño; el código estructurado es la verdad.
+  // Cada rama se arma sólo con los datos que el motivo trae: sin ellos, `null` (no se inventa).
+  PROPIEDAD_INVALIDA: (datos, nombres) => {
+    if (typeof datos.propiedad !== "string") return null
+    const propiedad = etiquetaDePropiedad(datos.propiedad) ?? datos.propiedad
+    const pieza = nombreDe(datos, "componente", nombres)
+    const rango = typeof datos.minimo === "number" && typeof datos.maximo === "number" ? `entre ${numeroEsAR(datos.minimo)} y ${numeroEsAR(datos.maximo)}` : null
+    if (datos.causa === "faltante") return `Al ${pieza} le falta su ${propiedad}${rango === null ? "" : `: un número ${rango}`}.`
+    if (datos.causa === "fuera-de-rango" && typeof datos.valor === "number") return `La ${propiedad} del ${pieza} es ${numeroEsAR(datos.valor)}${rango === null ? " y la pieza no lo admite" : ` y tiene que estar ${rango}`}.`
+    if (datos.causa === "no-numerica") return `La ${propiedad} del ${pieza} tiene que ser un número${rango === null ? "" : ` ${rango}`}.`
+    return null
+  },
+  LIMITE_DE_PIEZAS_EXCEDIDO: (datos, nombres) => {
+    if (typeof datos.maximo !== "number") return null
+    const pieza = nombreDe(datos, "componente", nombres)
+    return datos.maximo === 1 ? `Este proyecto admite un solo ${pieza}. Quitá el que sobra.` : `Este proyecto admite ${datos.maximo} piezas de este tipo como mucho (${pieza}). Quitá las que sobran.`
+  },
+  AVISO_DE_COMPONENTE: (datos, nombres) => {
+    const texto = typeof datos.aviso === "string" ? textoDeAvisoDeComponente(datos.aviso) : undefined
+    return texto === undefined ? null : texto.replace("{pieza}", nombreDe(datos, "componente", nombres))
   },
   PIN_STRAPPING: (datos) => `${campo(datos, "pin")} participa del arranque de la placa: puede molestar al encenderla.`,
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.

@@ -27,7 +27,7 @@ import type { Componente, Proyecto } from "../nucleo/ir.ts"
 import type { Motivo } from "../nucleo/motivos.ts"
 import type { TipoOperacion } from "../nucleo/operaciones.ts"
 import { crearConocimiento, type ComponentKnowledge } from "./conocimiento.ts"
-import { nombreDeComponente, nombreDePlaca } from "./anexos/pedagogia-es-AR.ts"
+import { etiquetaDePropiedad, nombreDeComponente, nombreDePlaca } from "./anexos/pedagogia-es-AR.ts"
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // vocabularioDesdeCatalogo — placas/componentes/terminales + ejemplos de payload
@@ -80,6 +80,16 @@ export interface ComponenteVocabulario {
    * intención no es representable: no se inventa una negación.
    */
   readonly estadosDeSalida?: readonly { readonly estado: string; readonly accion: string; readonly complemento?: { readonly estado: string; readonly accion: string } }[]
+  /**
+   * CK-SERVO: las propiedades que este tipo EXIGE en `AgregarComponente.propiedades`, cada una
+   * como un NÚMERO en la `unidad` que se indica, entre `minimo` y `maximo`. `estadoDe` dice de qué
+   * `accion` es el valor (la posición de trabajo de un servo es la de `mover`). Sin ellas la pieza
+   * entra igual y el Engine la diagnostica (`PROPIEDAD_INVALIDA`). No hay una operación para
+   * cambiarlas después: se quita la pieza y se la vuelve a agregar.
+   */
+  readonly propiedadesRequeridas?: readonly { readonly id: string; readonly nombre: string; readonly unidad: string; readonly minimo: number; readonly maximo: number; readonly estadoDe?: string }[]
+  /** CK-SERVO: cuántas piezas de este tipo admite un proyecto (`ComponenteDatos.maximoPorProyecto`). */
+  readonly maximoPorProyecto?: number
 }
 
 export interface VocabularioProyectoFisico {
@@ -149,6 +159,14 @@ export function vocabularioDesdeCatalogo(catalogo: Catalogo, tiposPermitidos: re
     const nota = notaDeConexionRequerida(componente, catalogo)
     const estadosDeEntrada = conocimiento.estadosDeEntrada(componente.id).map((e) => ({ estado: e.etiqueta, condicion: e.condicion }))
     const estadosDeSalida = componente.clase === "actuador" ? conocimiento.estadosDeSalida(componente.id).map((e) => ({ estado: e.etiqueta, accion: e.accion, ...(e.complemento ? { complemento: { estado: e.complemento.etiqueta, accion: e.complemento.accion } } : {}) })) : []
+    const propiedadesRequeridas = (componente.propiedades ?? []).map((p) => ({
+      id: p.id,
+      nombre: etiquetaDePropiedad(p.id) ?? p.id,
+      unidad: p.unidad,
+      minimo: p.rango.min.valor,
+      maximo: p.rango.max.valor,
+      ...(p.estadoDe !== undefined ? { estadoDe: p.estadoDe } : {}),
+    }))
     return {
       tipo: componente.id,
       nombre: nombreDeComponente(componente.id) ?? componente.id,
@@ -157,6 +175,8 @@ export function vocabularioDesdeCatalogo(catalogo: Catalogo, tiposPermitidos: re
       ...(nota !== undefined ? { nota } : {}),
       ...(estadosDeEntrada.length > 0 ? { estadosDeEntrada } : {}),
       ...(estadosDeSalida.length > 0 ? { estadosDeSalida } : {}),
+      ...(propiedadesRequeridas.length > 0 ? { propiedadesRequeridas } : {}),
+      ...(componente.maximoPorProyecto !== undefined ? { maximoPorProyecto: componente.maximoPorProyecto } : {}),
     }
   })
 

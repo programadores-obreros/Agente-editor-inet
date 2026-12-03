@@ -148,4 +148,29 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "Con VCC en el máximo declarado por Cytron (5,5 V) el divisor deja 3,67 V, 0,07 V por encima de los 3,6 V: el dueño lo aceptó " +
       "como límite declarado el 2026-12-02 (Design Gate HC-SR04, P-4), porque la placa alimenta el módulo desde el USB (5 V nominales).",
   }),
+  // CK-SERVO: aprobada por Alejandro Palestrini (humano) el 2026-12-03, con el texto literal de abajo. Vale para ESTE par
+  // y ESTE modelo, nada más: el micro servo SG90 de 9 g sobre ESP32 DevKit V1. No cubre el UNO ni otros
+  // servos. Deudas: SERVO-CORRIENTE-01 (el consumo está en conflicto entre fuentes y no se midió),
+  // SERVO-RECORRIDO-01 (el recorrido real no se midió), SERVO-SENAL-01 (ninguna hoja da el umbral de la
+  // señal), SERVO-FUENTE-01 (sin hoja formal del fabricante) y SERVO-COPIA-01 (la pieza puede ser una copia).
+  Object.freeze({
+    tipo: "servo-sg90",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-SERVO, micro servo SG90 en ESP32 DevKit V1, 2026-12-03)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::SERVO_SG90. Modelo pedagógico aprobado en Tecnia Bot: micro servo SG90 de 9 g, tres cables " +
+      "(marrón a GND, rojo a 5 V, naranja señal) y 180° nominales, sobre ESP32 DevKit V1. No cubre el Arduino UNO ni otros servos. " +
+      "El fabricante original es TowerPro y advierte que circulan copias: la pieza del aula puede serlo. " +
+      "Alimentación: 4,8 a 6 V (TowerPro, página del producto; Kjell & Company, hoja del artículo 87897); va al riel de 5 V de la " +
+      "placa (VIN, con la placa alimentada por USB). El consumo está en conflicto entre fuentes: TowerPro responde «0,5 A a 2 A» y " +
+      "recomienda fuente externa; Kjell declara menos de 600 mA. No se midió y no hay dato de cuánto entrega VIN. Por decisión del " +
+      "dueño se autoriza UN solo servo desde VIN como límite declarado, no como garantía: si la placa se reinicia al moverlo, " +
+      "hace falta una fuente de 5 V aparte con el GND unido al de la placa. " +
+      "Señal: va de la placa al servo, por una salida digital; el servo no entrega tensión por ese cable (inferido: es una entrada " +
+      "de control), así que no lleva adaptación de nivel. El ESP32 entrega en alto al menos 0,8 × VDD = 2,64 V (Espressif, ESP32 " +
+      "Series Datasheet v5.3, Tabla 5-3); ninguna hoja consultada dice qué tensión acepta el servo como alto: que obedezca a 3,3 V " +
+      "queda por medir. Pulso que se repite cada 20 ms, de 1,0 ms (0°) a 2,0 ms (180°), con 1,5 ms en el centro (Kjell; la hoja sin " +
+      "firma «SG90 9 g Micro Servo» da los mismos valores como aproximados). El recorrido real está en conflicto: TowerPro responde " +
+      "que sus servos comunes hacen de 0 a 150° salvo indicación; con este rango de pulsos «180°» puede quedar corto, y no se midió.",
+  }),
 ])

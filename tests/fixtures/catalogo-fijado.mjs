@@ -38,10 +38,19 @@
 // GENERABLE (sin backend para su protocolo). `anterior` pasa a ser 2.4.0. El hash se calculó con
 // `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de un test en rojo.
 
+// 2.6.0 — CK-SERVO: se agrega `servo-sg90` con las acciones complementarias `mover` ↔ `volver`, la
+// magnitud `angulo` en `grado` y tres campos de la pieza que entran al hash (`propiedades`,
+// `maximoPorProyecto`, `avisos`). Cambio menor: un tipo más; ninguna pieza anterior declara los
+// campos nuevos ni ofrece las acciones nuevas. Con la revisión eléctrica HUMANA del par
+// (servo-sg90, esp32-devkit-v1) de Alejandro Palestrini (2026-12-03), `servo-sg90` entra a
+// `oficiales` como resultado DERIVADO de la admisión. Sigue NO GENERABLE (el generador no sabe
+// escribir una posición). `anterior` pasa a ser 2.5.0. El hash se calculó con
+// `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.5.0",
-  hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9",
-  componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia"]),
-  oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia"]),
-  anterior: Object.freeze({ version: "2.4.0", hash: "df364a3186afb53b64fe657b94c162ed7a346a989b175e24d86e84d9b59057c4" }),
+  version: "2.6.0",
+  hash: "ad771af2c3ff15389965d14a2f21170ac9e8b1270dbcc2cd5c4c8c360bc2f9c7",
+  componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia", "servo-sg90"]),
+  oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
+  anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
 })

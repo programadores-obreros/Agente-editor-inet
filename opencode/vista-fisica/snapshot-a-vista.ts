@@ -780,6 +780,21 @@ function proyectarReglas(proyecto: Proyecto, catalogo: Catalogo, componentes: re
   const etiquetaDe = (id: string): string => componentes.find((c) => c.id === id)?.nombre ?? "componente que ya no existe"
   const ref = (id: string): ReferenciaVista => ({ id, etiqueta: etiquetaDe(id) })
   const tipoDe = (id: string | undefined): string | undefined => (id === undefined ? undefined : proyecto.componentes.find((c) => c.id === id)?.tipo)
+  /**
+   * CK-SERVO: el rótulo de un estado objetivo CON su valor, cuando el tipo del actuador declara
+   * una propiedad para esa acción (`PropiedadDeclarada.estadoDe`) y la pieza la trae como número:
+   * «en su posición de trabajo (90°)». Sin eso el alumno leía «posición de trabajo» y el ángulo no
+   * aparecía en ningún lado de la ventana. Si la propiedad falta o no es un número, queda el
+   * rótulo solo: el valor no se inventa (ese problema ya lo cuenta `PROPIEDAD_INVALIDA`).
+   * Sólo se usa en las oraciones; `frase.salida` sigue siendo el rótulo, que es la clave del selector.
+   */
+  const estadoConValor = (actuadorId: string, accion: string, etiqueta: string): string => {
+    const componente = proyecto.componentes.find((c) => c.id === actuadorId)
+    const declarada = componente === undefined ? undefined : catalogo.obtenerComponente(componente.tipo)?.propiedades?.find((p) => p.estadoDe === accion)
+    const valor = declarada === undefined ? undefined : componente?.propiedades[declarada.id]
+    if (declarada === undefined || typeof valor !== "number" || !Number.isFinite(valor)) return etiqueta
+    return `${etiqueta} (${formatearNumero(valor)}${simboloDe(undefined, declarada.unidad, conocimiento)})`
+  }
 
   // Opciones de la frase/Blockly: SALEN del conocimiento de las piezas del proyecto
   // (entradas con capacidad booleana rotulada o cuantitativa disponible; estados que cada
@@ -854,14 +869,15 @@ function proyectarReglas(proyecto: Proyecto, catalogo: Catalogo, componentes: re
 
     const s = frase.sensor!.etiqueta
     const a = frase.actuador!.etiqueta
-    const salida = frase.salida!.etiqueta
+    const salida = entonces.actuador === undefined ? frase.salida!.etiqueta : estadoConValor(entonces.actuador, entonces.accion, frase.salida!.etiqueta)
     const sujeto = lectura.sujeto(s)
     // Reposo (Semantic Vertical #3, supersede HD-P3D-1): el complemento DECLARADO del
     // estado objetivo. Derivado, nunca guardado; si el tipo no declara complemento, la
     // traza lo dice en vez de inventar un estado.
     const tipoActuador = tipoDe(entonces.actuador)
     const complemento = tipoActuador !== undefined ? conocimiento.complementoDe(tipoActuador, entonces.accion) : undefined
-    const reposo = complemento !== undefined ? etiquetaDeEstadoObjetivo(complemento) : undefined
+    const reposoSolo = complemento !== undefined ? etiquetaDeEstadoObjetivo(complemento) : undefined
+    const reposo = reposoSolo === undefined || complemento === undefined || entonces.actuador === undefined ? reposoSolo : estadoConValor(entonces.actuador, complemento, reposoSolo)
     const ramaFalsa =
       reposo !== undefined
         ? `Si ${sujeto} ${lectura.falsa} → la condición es falsa → el ${a} está ${reposo} (reposo).`

@@ -22,6 +22,8 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   dht11: "DHT11 (módulo Gravity)",
   // CK-HCSR04: el módulo clásico de 5 V y cuatro patas, no las variantes de 3,3 V.
   hcsr04: "Sensor ultrasónico HC-SR04",
+  // CK-SERVO: el micro servo de 9 g y tres cables.
+  "servo-sg90": "Servo SG90",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -42,6 +44,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // CK-HCSR04: mide cuánto tarda en volver un sonido que no escuchamos. Trabaja con 5 V, y por eso
   // su respuesta (Echo) no puede ir directo a una placa de 3,3 V: va por un divisor de tensión.
   hcsr04: ["sensor digital", "distancia", "ultrasonido", "eco", "divisor de tensión"],
+  // CK-SERVO: no se prende ni se apaga: va a una posición y se queda ahí. La placa le dice cuál
+  // con el ancho de un pulso. Es la primera pieza que puede pedir más corriente de la que da la placa.
+  "servo-sg90": ["salida digital", "posición", "ángulo", "ancho de pulso", "alimentación"],
 }
 
 /**
@@ -59,6 +64,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
   // CK-HCSR04: los nombres de la serigrafía, con lo que hace cada pata.
   hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
+  // CK-SERVO: el servo no trae nombres impresos: se lo reconoce por el color de cada cable.
+  "servo-sg90": { vcc: "cable rojo (5 V)", senal: "cable naranja (señal)", gnd: "cable marrón (GND)" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como
@@ -225,6 +232,37 @@ export const ETIQUETA_DE_ESTADO_BOOLEANO: Readonly<Record<string, Readonly<Recor
 export const ETIQUETA_DE_ESTADO_OBJETIVO: Readonly<Record<string, string>> = {
   encender: "encendido",
   apagar: "apagado",
+  // CK-SERVO: textos PROPUESTOS, pendientes de aprobación del dueño. La frase de una regla dice
+  // «… el Servo SG90 está en su posición de trabajo».
+  mover: "en su posición de trabajo",
+  volver: "en su posición de reposo",
+}
+
+/**
+ * CK-SERVO: cómo se nombra al alumno cada PROPIEDAD que una pieza declara (`PropiedadDeclarada`),
+ * por id de propiedad. En minúscula, como sustantivo. Textos PROPUESTOS, pendientes del dueño.
+ */
+export const ETIQUETA_DE_PROPIEDAD: Readonly<Record<string, string>> = {
+  posicionDeTrabajo: "posición de trabajo",
+  posicionDeReposo: "posición de reposo",
+}
+
+export function etiquetaDePropiedad(propiedad: string): string | undefined {
+  return Object.hasOwn(ETIQUETA_DE_PROPIEDAD, propiedad) ? ETIQUETA_DE_PROPIEDAD[propiedad] : undefined
+}
+
+/**
+ * CK-SERVO: el texto de cada aviso que una pieza declara sobre sí misma (`AVISOS_DE_COMPONENTE`).
+ * `{pieza}` se reemplaza por el nombre de la pieza. Texto PROPUESTO, pendiente del dueño; lo que
+ * afirma sale de la revisión eléctrica aprobada el 2026-12-03 (no promete que la corriente alcanza).
+ */
+export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
+  "alimentacion-no-garantizada":
+    "El {pieza} puede pedir más corriente de la que entrega la placa. Si la placa se reinicia cuando se mueve, necesita una fuente de 5 V aparte, con su GND unido al GND de la placa.",
+}
+
+export function textoDeAvisoDeComponente(aviso: string): string | undefined {
+  return Object.hasOwn(TEXTO_DE_AVISO_DE_COMPONENTE, aviso) ? TEXTO_DE_AVISO_DE_COMPONENTE[aviso] : undefined
 }
 
 /**
