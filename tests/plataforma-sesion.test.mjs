@@ -297,3 +297,13 @@ test("dos servidores a la vez quedan en puertos distintos", async () => {
     b.cancelar()
   }
 })
+
+test("la fecha de vencimiento se guarda y se lee; una fecha rara se descarta sin volver ilegible la sesión", () => {
+  const carpeta = carpetaNueva()
+  guardarSesionLocal({ ...SESION, vence: 1_900_000_000_000 }, carpeta)
+  assert.deepEqual(leerSesionGuardada(carpeta), { estado: "ok", sesion: { ...SESION, vence: 1_900_000_000_000 } })
+  for (const raro of [0, -1, 2.5, "mañana", null]) {
+    guardarSesionLocal({ ...SESION, vence: raro }, carpeta)
+    assert.deepEqual(leerSesionGuardada(carpeta), { estado: "ok", sesion: SESION }, String(raro))
+  }
+})

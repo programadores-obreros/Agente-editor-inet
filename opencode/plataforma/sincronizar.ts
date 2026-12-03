@@ -57,12 +57,21 @@ interface Mostrado {
   enCompu: MemoriaDocente
 }
 
+/**
+ * Lo que se dice ante un 401 cuando no se sabe por qué. Es el texto del contrato
+ * (agregado 2, obligación 9): nombra las causas posibles sin afirmar ninguna.
+ */
+export const SIN_CAUSA = "esta compu ya no está vinculada: pudo cerrarse desde la web o pasar mucho tiempo sin uso"
+
 export function decirFalla(falla: Falla): string {
   switch (falla.estado) {
     case "sin-conexion":
       return `no pude comunicarme con la plataforma (${falla.detalle})`
     case "sesion-invalida":
-      return "la plataforma no reconoce la sesión (venció o se cerró desde la web); usá la acción 'estado'"
+      // No se afirma una causa que desde acá no se puede saber (agregado 2 del
+      // contrato, obligación 9). La acción 'estado' de la cuenta sí puede decir
+      // «pasaron más de 180 días», porque mira la fecha guardada.
+      return `la plataforma no reconoce la sesión (${SIN_CAUSA}); usá la acción 'estado' de la cuenta`
     case "demasiados-pedidos":
       return "la plataforma pidió esperar un momento antes de volver a intentar"
     case "respuesta-invalida":
