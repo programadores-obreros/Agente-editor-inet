@@ -74,6 +74,10 @@ export function decirFalla(falla: Falla): string {
       return `la plataforma no reconoce la sesión (${SIN_CAUSA}); usá la acción 'estado' de la cuenta`
     case "demasiados-pedidos":
       return "la plataforma pidió esperar un momento antes de volver a intentar"
+    case "ocupada":
+      // No se reintenta solo (obligación 21): repetir suma carga justo cuando hay otros
+      // pedidos delante. Y no se dice «no se guardó nada»: quien llama ya no da nada por hecho.
+      return "la plataforma está ocupada en este momento; se puede repetir el pedido en un rato"
     case "respuesta-invalida":
       return "la plataforma contestó algo que no entiendo"
     case "error":

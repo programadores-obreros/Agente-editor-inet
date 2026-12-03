@@ -45,6 +45,12 @@ export type Falla =
   | { estado: "sin-conexion"; detalle: string }
   | { estado: "sesion-invalida" }
   | { estado: "demasiados-pedidos" }
+  /**
+   * La plataforma no pudo atender el pedido porque había otros delante (agregado 6 del
+   * contrato, en borrador al 3/12/2026). Se puede repetir en un momento. NO quiere
+   * decir «no se escribió nada»: en uno de los dos casos eso no está medido.
+   */
+  | { estado: "ocupada" }
   | { estado: "respuesta-invalida"; detalle: string }
   | { estado: "error"; http: number; detalle: string }
 
@@ -162,6 +168,9 @@ async function pedirYa(deps: DependenciasConSesion, metodo: string, ruta: string
 export function fallaComun(r: RespuestaHttp): Falla {
   if (r.status === 401) return { estado: "sesion-invalida" }
   if (r.status === 429) return { estado: "demasiados-pedidos" }
+  // Sólo con el código de la plataforma: un 503 pelado (un proxy, el servicio caído) es
+  // un error cualquiera, y de ése no se sabe nada.
+  if (r.status === 503 && r.codigo === "ocupado") return { estado: "ocupada" }
   if (r.status >= 200 && r.status < 300) {
     return { estado: "respuesta-invalida", detalle: "la plataforma respondió bien pero con un cuerpo que no es el esperado" }
   }
