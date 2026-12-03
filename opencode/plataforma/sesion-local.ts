@@ -1,7 +1,8 @@
 // Sesión local — dónde queda guardado, en esta compu, el vínculo con la plataforma.
 //
-// Guarda tres cosas en `~/.config/opencode/tecnia-sesion.json`: el token que dio
-// la plataforma, de qué cuenta es (nombre y email) y contra qué URL se obtuvo.
+// Guarda en `~/.config/opencode/tecnia-sesion.json`: el token que dio la
+// plataforma, de qué cuenta es (nombre y email), contra qué URL se obtuvo y, desde
+// que la plataforma lo informa, cuándo vence el vínculo.
 //
 // POR QUÉ UN ARCHIVO APARTE. La memoria de la compu (`tecnia-memoria.md`) y el
 // perfil (`tecnia-perfil.md`) se cargan en el contexto de cada sesión vía
@@ -40,6 +41,12 @@ export interface SesionGuardada {
   cuenta: { nombre: string; email: string }
   /** URL base de la API contra la que se vinculó. Un token no sirve contra otra. */
   base: string
+  /**
+   * Cuándo vence este vínculo, en milisegundos, según la plataforma (su reloj, no
+   * el de esta compu). Es el último valor que trajo `GET /sesion`. Falta hasta la
+   * primera vez que se le preguntó: el canje no lo trae (agregado 2 del contrato).
+   */
+  vence?: number
 }
 
 export type ResultadoLeerSesion =
@@ -66,11 +73,21 @@ function esObjeto(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x)
 }
 
+/** Un `vence` sirve si es un entero mayor que cero. Cualquier otra cosa es «no sé cuándo vence». */
+export function comoVence(x: unknown): number | undefined {
+  return typeof x === "number" && Number.isSafeInteger(x) && x > 0 ? x : undefined
+}
+
 function comoSesion(x: unknown): SesionGuardada | null {
   if (!esObjeto(x) || typeof x.token !== "string" || !x.token) return null
   if (typeof x.base !== "string" || !x.base) return null
   if (!esObjeto(x.cuenta) || typeof x.cuenta.nombre !== "string" || typeof x.cuenta.email !== "string" || !x.cuenta.email) return null
-  return { token: x.token, cuenta: { nombre: x.cuenta.nombre, email: x.cuenta.email }, base: x.base }
+  const limpia: SesionGuardada = { token: x.token, cuenta: { nombre: x.cuenta.nombre, email: x.cuenta.email }, base: x.base }
+  // Un `vence` raro no vuelve ilegible la sesión: el token sigue sirviendo. Se
+  // descarta, y el bot queda como antes de saberlo (no afirma por qué venció).
+  const vence = comoVence(x.vence)
+  if (vence !== undefined) limpia.vence = vence
+  return limpia
 }
 
 /** Lee la sesión guardada en esta compu. */

@@ -35,7 +35,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..")
 const RAIZ = mkdtempSync(join(os.tmpdir(), "tecniabot-cuenta-"))
 after(() => rmSync(RAIZ, { recursive: true, force: true }))
 
-const { crearCuenta, direccionSegura, emailParcial } = await import(join(REPO, "opencode/plataforma/cuenta.ts"))
+const { crearCuenta, direccionSegura, emailParcial, avisoDeVencimiento, fechaCorta, DIAS_DE_AVISO } = await import(join(REPO, "opencode/plataforma/cuenta.ts"))
 const vinculo = await import(join(REPO, "opencode/plataforma/vinculo.ts"))
 
 const TOKEN = "token-secreto-de-la-plataforma"
@@ -108,7 +108,7 @@ async function crearPlataforma(comportamiento = {}, demoraCanjeMs = 0) {
 
 let n = 0
 /** Arma un tool con su propia carpeta, su plataforma y un navegador falso. */
-async function armar({ comportamiento, navegador = "confirma", modo, api, esperaMs = 5_000, demoraCanjeMs = 0, escribe = "el-del-chat" } = {}) {
+async function armar({ comportamiento, navegador = "confirma", modo, api, esperaMs = 5_000, demoraCanjeMs = 0, escribe = "el-del-chat", ahora } = {}) {
   const plataforma = await crearPlataforma(comportamiento, demoraCanjeMs)
   const carpeta = join(RAIZ, `caso-${++n}`, "opencode")
   mkdirSync(carpeta, { recursive: true })
@@ -124,6 +124,7 @@ async function armar({ comportamiento, navegador = "confirma", modo, api, espera
     carpeta,
     etiqueta: "notebook-de-marta",
     esperaMs,
+    ahora,
     abrirNavegador: (url) => {
       abiertas.push(url)
       if (navegador === "no-abre") return false
@@ -655,4 +656,124 @@ test("estado: si la plataforma no reconoce la sesión y no se puede borrar de la
     chmodSync(caso.carpeta, 0o700)
     await caso.plataforma.cerrar()
   }
+})
+
+// ── cuándo vence el vínculo (agregado 2 del contrato, obligaciones 9 y 10) ──
+//
+// La plataforma simulada contesta `GET /sesion` con lo que haya en `respuesta`,
+// que cada test cambia sobre la marcha: primero un 200 con `vence`, después un
+// 401. El reloj es el que le pasa el test, no el de la compu.
+
+const DIA = 24 * 60 * 60 * 1000
+/** Mediodía UTC: cae en el mismo día del calendario en cualquier huso de −11 a +11. */
+const VENCE = Date.UTC(2027, 4, 20, 12)
+
+/** `sinVence`: la plataforma contesta como una anterior al agregado 2. (Pasar `vence: undefined` no servía: el valor por defecto lo pisaba, y el test medía otra cosa.) */
+async function armarConVence({ sinVence = false, reloj }) {
+  const respuesta = {}
+  const caso = await armar({ comportamiento: respuesta, ahora: () => reloj.ahora })
+  await vincularConSesion(caso)
+  respuesta["GET /sesion"] = sinVence ? [200, { cuenta: CUENTA }] : [200, { cuenta: CUENTA, vence: VENCE }]
+  return { caso, respuesta }
+}
+
+const guardada = (caso) => JSON.parse(readFileSync(caso.rutaSesion, "utf8"))
+
+test("estado: guarda cuándo vence el vínculo, y con mucho margen no avisa nada", async () => {
+  const reloj = { ahora: VENCE - 100 * DIA }
+  const { caso } = await armarConVence({ reloj })
+  try {
+    assert.equal(guardada(caso).vence, undefined, "el canje no trae vence: antes del primer estado no hay fecha")
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /está vinculado con la cuenta de Marta Gómez/)
+    assert.ok(!/vence/.test(estado), estado)
+    assert.equal(guardada(caso).vence, VENCE)
+    assert.equal(guardada(caso).token, TOKEN, "guardar la fecha no toca el token")
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("estado: cuando faltan pocos días avisa «vence el …», y nunca promete «hasta»", async () => {
+  const reloj = { ahora: VENCE - 10 * DIA }
+  const { caso } = await armarConVence({ reloj })
+  try {
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /está vinculado/)
+    assert.ok(estado.includes(`Este vínculo vence el ${fechaCorta(VENCE)} (faltan 10 días)`), estado)
+    assert.ok(!/hasta/i.test(estado), "«hasta el…» promete algo que la plataforma no garantiza")
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("estado: un 401 con la fecha guardada ya pasada dice que pasaron los 180 días", async () => {
+  const reloj = { ahora: VENCE - 100 * DIA }
+  const { caso, respuesta } = await armarConVence({ reloj })
+  try {
+    await caso.cuenta.ejecutar("estado")
+    reloj.ahora = VENCE + 1
+    respuesta["GET /sesion"] = [401, { error: "sesion-invalida" }]
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /pasaron más de 180 días desde que se vinculó esta compu/)
+    assert.ok(!/pudo cerrarse/.test(estado), estado)
+    assert.ok(!existsSync(caso.rutaSesion))
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("estado: un 401 justo en el milisegundo de la fecha todavía NO afirma que venció", async () => {
+  const reloj = { ahora: VENCE - 100 * DIA }
+  const { caso, respuesta } = await armarConVence({ reloj })
+  try {
+    await caso.cuenta.ejecutar("estado")
+    reloj.ahora = VENCE
+    respuesta["GET /sesion"] = [401, { error: "sesion-invalida" }]
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /pudo cerrarse desde la web o pasar mucho tiempo sin uso/)
+    assert.ok(!/180 días/.test(estado), estado)
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("estado: un 401 sin ninguna fecha guardada no afirma ninguna causa", async () => {
+  // El reloj dice cualquier cosa, muy lejos: sin fecha guardada no importa.
+  const reloj = { ahora: VENCE + 1000 * DIA }
+  const { caso, respuesta } = await armarConVence({ sinVence: true, reloj })
+  try {
+    await caso.cuenta.ejecutar("estado")
+    assert.equal(guardada(caso).vence, undefined)
+    respuesta["GET /sesion"] = [401, { error: "sesion-invalida" }]
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /esta compu ya no está vinculada: pudo cerrarse desde la web o pasar mucho tiempo sin uso/)
+    assert.ok(!/180 días/.test(estado), estado)
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("estado: si la plataforma reconoce la sesión y el reloj de la compu dice que venció, manda la plataforma", async () => {
+  const reloj = { ahora: VENCE + 30 * DIA } // reloj adelantado
+  const { caso } = await armarConVence({ reloj })
+  try {
+    const estado = await caso.cuenta.ejecutar("estado")
+    assert.match(estado, /está vinculado/)
+    assert.ok(!/vence|180 días/.test(estado), estado)
+  } finally {
+    await caso.plataforma.cerrar()
+  }
+})
+
+test("el aviso de vencimiento: bordes del umbral y de la cuenta de días", () => {
+  assert.equal(avisoDeVencimiento(undefined, 0), "")
+  assert.equal(avisoDeVencimiento(VENCE, VENCE - (DIAS_DE_AVISO + 1) * DIA), "", "un día más que el umbral: todavía no")
+  assert.match(avisoDeVencimiento(VENCE, VENCE - (DIAS_DE_AVISO + 1) * DIA + 1), new RegExp(`faltan ${DIAS_DE_AVISO} días`))
+  assert.match(avisoDeVencimiento(VENCE, VENCE - 2 * DIA), /\(faltan 2 días\)/)
+  assert.match(avisoDeVencimiento(VENCE, VENCE - 2 * DIA + 1), /\(falta 1 día\)/)
+  assert.match(avisoDeVencimiento(VENCE, VENCE - DIA + 1), /\(falta menos de un día\)/)
+  assert.match(avisoDeVencimiento(VENCE, VENCE), /\(falta menos de un día\)/, "en el milisegundo de la fecha la sesión todavía vale")
+  assert.equal(avisoDeVencimiento(VENCE, VENCE + 1), "")
+  assert.equal(fechaCorta(VENCE), "20/5/2027")
 })

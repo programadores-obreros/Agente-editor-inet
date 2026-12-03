@@ -44,11 +44,13 @@
 // de reconocer el token contesta 401 y acá eso es `sesion-invalida`. Está
 // acordado que cada vínculo venza a los 180 días de creado, aunque la compu se
 // use todos los días (contrato del gestor de proyectos, §8); al 1/12/2026 ese
-// cambio estaba escrito del lado de la plataforma y sin publicar.
+// cambio estaba escrito del lado de la plataforma y sin publicar. `leerSesion`
+// devuelve esa fecha (`vence`) cuando la plataforma la manda.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { esObjeto, fallaComun, pedir, pedirSinSesion } from "./api.ts"
 import type { DependenciasApi, DependenciasConSesion, Falla } from "./api.ts"
+import { comoVence } from "./sesion-local.ts"
 
 export const RUTA_CALLBACK = "/callback"
 export const MAX_ETIQUETA = 80
@@ -81,7 +83,8 @@ export type ResultadoCallback =
   | { estado: "sin-codigo" }
 
 export type ResultadoCanje = { estado: "vinculado"; token: string; cuenta: Cuenta } | { estado: "codigo-invalido" } | Falla
-export type ResultadoSesion = { estado: "ok"; cuenta: Cuenta } | Falla
+/** `vence` falta si la plataforma no lo mandó (una versión anterior al agregado 2) o mandó algo que no es una fecha. */
+export type ResultadoSesion = { estado: "ok"; cuenta: Cuenta; vence?: number } | Falla
 export type ResultadoCierre = { estado: "cerrada" } | Falla
 
 function base64url(bytes: Uint8Array): string {
@@ -208,7 +211,9 @@ export async function leerSesion(deps: DependenciasConSesion): Promise<Resultado
   if (res.tipo === "falla") return res.falla
   const r = res.respuesta
   const cuenta = r.status === 200 && esObjeto(r.json) ? leerCuenta(r.json.cuenta) : null
-  return cuenta ? { estado: "ok", cuenta } : fallaComun(r)
+  if (!cuenta) return fallaComun(r)
+  const vence = esObjeto(r.json) ? comoVence(r.json.vence) : undefined
+  return vence === undefined ? { estado: "ok", cuenta } : { estado: "ok", cuenta, vence }
 }
 
 /**
