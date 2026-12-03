@@ -428,7 +428,7 @@ test("volver a guardar: «ya no existe» olvida el proyecto; «está en la papel
   assert.match(a, /repetí 'guardar' con un nombre/)
   assert.deepEqual(leerAnotado(borrado.dirDatos), { estado: "ok" }, "obligación 14: se olvidan el id y la versión")
 
-  const enPapelera = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  const enPapelera = armar(t, { circuito: CAMBIADO, respuestas: [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }] })
   anotar(enPapelera.dirDatos, { guardado: guardadoEn() })
   const b = await enPapelera.gestor.guardar()
   assert.match(b, /^No guardé nada: «Semáforo» está en la papelera de la cuenta/)
@@ -536,7 +536,7 @@ test("renombrar: un nombre que no cumple no sale, y cada respuesta de la platafo
   assert.equal(sinPedido.pedidos.length, 0)
   for (const [respuesta, patron] of [
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, /^No cambié nada: ese proyecto ya no existe/],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, /^No cambié nada: ese proyecto está en la papelera/],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, /^No cambié nada: ese proyecto está en la papelera/],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "nombre" } }, /no aceptó ese nombre/],
     [{ status: 200, cuerpo: { nombre: "Otro distinto" } }, /^No pude cambiar el nombre.*No doy nada por cambiado\.$/],
     [{ status: 500, cuerpo: {} }, /^No pude cambiar el nombre/],
@@ -674,7 +674,7 @@ test("auditoría 3 y 7: sin cambios, antes de decir «ya está» le pregunta a l
 })
 
 test("auditoría 3: sin cambios y el proyecto en la papelera o borrado, lo dice en vez de «ya está»", async (t) => {
-  const enPapelera = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  const enPapelera = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }] })
   anotar(enPapelera.dirDatos, { guardado: guardadoEn() })
   const a = await enPapelera.gestor.guardar()
   assert.match(a, /^«Semáforo» está en la papelera de la cuenta/)
@@ -779,7 +779,7 @@ test("obligación 11: un conflicto con una versión MENOR o igual que la anotada
 })
 
 test("auditoría 5: el reintento de un crear que ya está en la papelera no ofrece duplicarlo y conserva el apunte", async (t) => {
-  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera" } }] })
+  const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }] })
   anotar(dirDatos, { pendiente: pendienteDe() })
   const texto = await gestor.guardar({ nombre: "Semáforo" })
   assert.match(texto, /^Un intento anterior ya había creado «Semáforo» en la cuenta, y ahora está en la papelera/)
@@ -824,7 +824,7 @@ test("auditoría 10: si el crear a medias no quedó en la cuenta, el apunte se t
 })
 
 test("auditoría 10: si no se pudo saber cómo terminó el crear a medias, no se guarda nada y el apunte queda", async (t) => {
-  for (const respuesta of [{ status: 500, cuerpo: {} }, { status: 410, cuerpo: { error: "en-papelera" } }, leido({ irJson: '{"schemaVersion":"1.0.0","otro":true}' })]) {
+  for (const respuesta of [{ status: 500, cuerpo: {} }, { status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, leido({ irJson: '{"schemaVersion":"1.0.0","otro":true}' })]) {
     const { gestor, pedidos, dirDatos } = armar(t, { circuito: CAMBIADO, respuestas: [respuesta] })
     anotar(dirDatos, { pendiente: pendienteDe() })
     const texto = await gestor.guardar({ nombre: "Semáforo" })
@@ -922,7 +922,7 @@ test("abrir: con el proyecto de la carpeta ilegible no se pide nada ni se reempl
 test("abrir: si el proyecto no existe, está en la papelera o no se pudo traer, el circuito no se toca y lo anotado queda", async (t) => {
   const casos = [
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, /ya no existe en la cuenta/],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, /está en la papelera/],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, /está en la papelera/],
     [{ status: 500, cuerpo: "boom" }, /No pude traer ese proyecto/],
   ]
   for (const [respuesta, dice] of casos) {
@@ -1152,3 +1152,81 @@ test("anotado: una segunda huella que no es una huella hace ilegible el archivo"
   assert.equal(leerAnotado(dirDatos).estado, "ilegible")
   assert.equal(anotar(dirDatos, { guardado: { ...guardadoEn(null), huellaEnCuenta: 7 } }).estado, "no-pude-anotar")
 })
+
+// ── agregado 5 del contrato: el 410 dice si todavía se puede recuperar ──────
+//
+// POR QUÉ EXISTE. Un proyecto que se está borrando del todo (`purgando`) contesta
+// el mismo 410 `en-papelera` que uno que está en la papelera. Hasta el 3/12/2026 el
+// gestor decía «se recupera desde la plataforma» ante cualquier 410, en siete
+// lugares. Acá se recorren los siete con las tres respuestas posibles.
+
+const PROMETE = /[Ss]e recupera desde|[Dd]espués de recuperarlo|se puede recuperar hasta/
+const con410 = (extra) => ({ status: 410, cuerpo: { error: "en-papelera", ...extra } })
+
+/** Los siete caminos del gestor que pueden recibir un 410. Cada uno devuelve lo que se le dice al docente. */
+const CAMINOS_410 = {
+  "guardar con cambios": async (t, r) => {
+    const c = armar(t, { circuito: CAMBIADO, respuestas: [r] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    const texto = await c.gestor.guardar()
+    assert.deepEqual(leerAnotado(c.dirDatos).guardado, guardadoEn(), "la carpeta sigue atada al proyecto")
+    return texto
+  },
+  "guardar sin cambios": async (t, r) => {
+    const c = armar(t, { respuestas: [r] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    return c.gestor.guardar()
+  },
+  "reintento de un crear": async (t, r) => {
+    const c = armar(t, { respuestas: [r] })
+    anotar(c.dirDatos, { pendiente: pendienteDe() })
+    const texto = await c.gestor.guardar({ nombre: "Semáforo" })
+    assert.equal(c.pedidos[0].ruta, `PUT /proyectos/${ID}`, "precondición: es el camino del reintento")
+    return texto
+  },
+  "un crear a medias que ya no se reintenta": async (t, r) => {
+    const c = armar(t, { circuito: CAMBIADO, respuestas: [r] })
+    anotar(c.dirDatos, { pendiente: pendienteDe() })
+    const texto = await c.gestor.guardar({ nombre: "Semáforo" })
+    assert.deepEqual(c.pedidos.map((p) => p.ruta), [`GET /proyectos/${ID}`], "precondición: sólo lee el pendiente, no manda nada")
+    return texto
+  },
+  renombrar: async (t, r) => {
+    const c = armar(t, { respuestas: [r] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    return c.gestor.renombrar("Otro nombre")
+  },
+  abrir: async (t, r) => {
+    const c = armar(t, { respuestas: [r] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    const texto = await c.gestor.abrir({ id: OTRO_ID, confirmar: true })
+    assert.deepEqual(c.estado.reemplazos, [], "no tocó el circuito")
+    return texto
+  },
+  "mandar a la papelera": async (t, r) => {
+    const c = armar(t, { respuestas: [r] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    const texto = await c.gestor.papelera()
+    assert.match(texto, /^No hice nada/)
+    assert.ok(!/quedó en la papelera/.test(texto), "un 410 no es «lo mandé a la papelera»")
+    return texto
+  },
+}
+
+for (const [camino, recorrer] of Object.entries(CAMINOS_410)) {
+  test(`410 en «${camino}»: sólo promete recuperar si la plataforma dijo que se puede`, async (t) => {
+    const si = await recorrer(t, con410({ recuperable: true }))
+    assert.match(si, /Se recupera desde la plataforma, en «Mis proyectos guardados»/)
+
+    const no = await recorrer(t, con410({ recuperable: false }))
+    assert.match(no, /se está borrando del todo de la cuenta y ya NO se puede recuperar/)
+    assert.doesNotMatch(no, PROMETE)
+
+    // Una plataforma anterior al agregado 5 no manda el campo. Tampoco se promete.
+    for (const cuerpo of [{}, { recuperable: "true" }, { recuperable: null }]) {
+      const noSe = await recorrer(t, con410(cuerpo))
+      assert.match(noSe, /la plataforma no me dijo si todavía se puede recuperar/, JSON.stringify(cuerpo))
+      assert.doesNotMatch(noSe, PROMETE, JSON.stringify(cuerpo))
+    }
+  })
+}

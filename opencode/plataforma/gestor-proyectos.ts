@@ -87,6 +87,7 @@ import type { DependenciasConSesion, FetchLike } from "./api.ts"
 import { anotar, huellaDe, huellaDeCuenta, leerAnotado } from "./proyecto-en-cuenta.ts"
 import type { Anotado, Guardado, Pendiente } from "./proyecto-en-cuenta.ts"
 import * as remotos from "./proyectos-remotos.ts"
+import type { Recuperable } from "./proyectos-remotos.ts"
 import * as sesion from "./sesion-local.ts"
 import { decirFalla, modoDelPerfil } from "./sincronizar.ts"
 
@@ -179,6 +180,21 @@ const FALLA_DE_TECNIA_BOT = "Es una falla de Tecnia Bot, no algo que el docente 
 
 function decirCompu(etiqueta: string): string {
   return etiqueta ? `la compu «${etiqueta}»` : "otra compu (sin nombre)"
+}
+
+/**
+ * Qué decir de un proyecto que la plataforma contestó con 410. Va después del
+ * nombre: «"Semáforo" está en la papelera…».
+ *
+ * La recuperación se promete SÓLO si la plataforma dijo `recuperable: true`
+ * (agregado 5 del contrato, obligación 20). Un proyecto que se está borrando del
+ * todo contesta el mismo 410 que uno en la papelera: decir «se recupera desde la
+ * plataforma» sin mirar ese campo sería prometer algo que ya no se puede.
+ */
+export function dondeQuedo(recuperable: Recuperable): string {
+  if (recuperable === "si") return "está en la papelera de la cuenta. Se recupera desde la plataforma, en «Mis proyectos guardados»"
+  if (recuperable === "no") return "se está borrando del todo de la cuenta y ya NO se puede recuperar"
+  return "ya no está entre los proyectos guardados de la cuenta: está en la papelera o se está borrando, y la plataforma no me dijo si todavía se puede recuperar. Se puede mirar en la plataforma, en «Mis proyectos guardados»"
 }
 
 export function crearGestor(deps: DependenciasGestor): {
@@ -318,7 +334,7 @@ export function crearGestor(deps: DependenciasGestor): {
       return { guardado: adoptado }
     }
     if (leido.estado === "en-papelera") {
-      return { no: `Un intento anterior de guardar este proyecto («${pendiente.nombre}») sí lo había creado en la cuenta, y ahora está en la papelera. Se recupera desde la plataforma, en «Mis proyectos guardados». No guardé nada nuevo, para no dejar dos.` }
+      return { no: `Un intento anterior de guardar este proyecto («${pendiente.nombre}») sí lo había creado en la cuenta, y ahora ${dondeQuedo(leido.recuperable)}. No guardé nada nuevo, para no dejar dos.` }
     }
     const porque = leido.estado === "ok" ? "en la cuenta hay un proyecto con ese id que no es el que se había mandado" : decirFalla(leido as Parameters<typeof decirFalla>[0])
     return { no: `Quedó a medias un intento anterior de guardar este proyecto («${pendiente.nombre}») y no pude saber cómo terminó: ${porque}. No guardé nada, para no dejar dos. Probá de nuevo en un momento.` }
@@ -365,7 +381,7 @@ export function crearGestor(deps: DependenciasGestor): {
     if (r.estado === "en-papelera") {
       // Lo pendiente QUEDA: es el mismo proyecto, creado por un intento anterior.
       // Tirarlo haría que el próximo intento cree otro y, al restaurar éste, queden dos.
-      return `Un intento anterior ya había creado «${nombre}» en la cuenta, y ahora está en la papelera. Se recupera desde la plataforma, en «Mis proyectos guardados»; después repetí la acción con el mismo nombre. No guardé nada nuevo, para no dejar dos.`
+      return `Un intento anterior ya había creado «${nombre}» en la cuenta, y ahora ${dondeQuedo(r.recuperable)}.${r.recuperable === "si" ? " Después de recuperarlo, repetí la acción con el mismo nombre." : ""} No guardé nada nuevo, para no dejar dos.`
     }
     if (r.estado === "pedido-mal-armado") {
       quitarPendiente()
@@ -388,7 +404,7 @@ export function crearGestor(deps: DependenciasGestor): {
       return `«${ya.nombre}» ya NO existe en la cuenta: lo borraron del todo, o pasó su tiempo en la papelera. El circuito sigue acá, en esta carpeta, sin cambios.${olvidado ? "" : " (No pude actualizar lo anotado en la carpeta.)"} Si el docente quiere tenerlo de nuevo en la cuenta, repetí 'guardar' con un nombre.`
     }
     if (leido.estado === "en-papelera") {
-      return `«${ya.nombre}» está en la papelera de la cuenta. Se recupera desde la plataforma, en «Mis proyectos guardados». El circuito de esta carpeta sigue acá y no cambió desde la última vez que lo guardé. No guardé nada.`
+      return `«${ya.nombre}» ${dondeQuedo(leido.recuperable)}. El circuito de esta carpeta sigue acá y no cambió desde la última vez que lo guardé. No guardé nada.`
     }
     if (leido.estado !== "ok") {
       return `El circuito de esta carpeta no cambió desde la última vez que lo guardé como «${ya.nombre}», así que no mandé nada. Pero NO pude confirmar cómo está en la cuenta: ${decirFalla(leido as Parameters<typeof decirFalla>[0])}.`
@@ -506,7 +522,7 @@ export function crearGestor(deps: DependenciasGestor): {
       return `No guardé nada: «${ya.nombre}» ya no existe en la cuenta (lo borraron del todo, o pasó su tiempo en la papelera). El circuito sigue acá, en esta carpeta.${olvidado ? "" : " (No pude actualizar lo anotado en la carpeta.)"} Si el docente quiere, se puede guardar como un proyecto nuevo: repetí 'guardar' con un nombre.`
     }
     if (r.estado === "en-papelera") {
-      return `No guardé nada: «${ya.nombre}» está en la papelera de la cuenta. Se recupera desde la plataforma, en «Mis proyectos guardados»; después se puede volver a guardar. O se guarda lo de esta carpeta como un proyecto nuevo: repetí 'guardar' con comoNuevo en true y un nombre.`
+      return `No guardé nada: «${ya.nombre}» ${dondeQuedo(r.recuperable)}.${r.recuperable === "si" ? " Después de recuperarlo se puede volver a guardar." : " El circuito sigue acá, en esta carpeta."} También se puede guardar lo de esta carpeta como un proyecto nuevo: repetí 'guardar' con comoNuevo en true y un nombre.`
     }
     if (r.estado === "no-cabe") return decirNoCabe(r.campo)
     if (r.estado === "pedido-mal-armado" || r.estado === "tope-de-proyectos") {
@@ -547,7 +563,7 @@ export function crearGestor(deps: DependenciasGestor): {
       return `El proyecto ahora se llama «${r.nombre}» en la cuenta; la plataforma lo confirmó.${resto}`
     }
     if (r.estado === "sin-proyecto") return "No cambié nada: ese proyecto ya no existe en la cuenta."
-    if (r.estado === "en-papelera") return "No cambié nada: ese proyecto está en la papelera. Se recupera desde la plataforma y después se le puede cambiar el nombre."
+    if (r.estado === "en-papelera") return `No cambié nada: ese proyecto ${dondeQuedo(r.recuperable)}.${r.recuperable === "si" ? " Después de recuperarlo se le puede cambiar el nombre." : ""}`
     if (r.estado === "no-cabe") return "La plataforma no aceptó ese nombre. No cambié nada."
     if (r.estado === "pedido-mal-armado") return "No cambié nada: el pedido salió mal armado. Es una falla de Tecnia Bot."
     return `No pude cambiar el nombre: ${decirFalla(r)}. No doy nada por cambiado.`
@@ -573,6 +589,7 @@ export function crearGestor(deps: DependenciasGestor): {
       return `El proyecto quedó en la papelera de la cuenta. NO está borrado: se puede recuperar desde la plataforma, en «Mis proyectos guardados», hasta el ${deps.decirFecha(r.purgarEn)}. Después de esa fecha se borra del todo.${resto}`
     }
     if (r.estado === "sin-proyecto") return "No hice nada: ese proyecto ya no existe en la cuenta."
+    if (r.estado === "ya-no-esta") return `No hice nada: ese proyecto ${dondeQuedo(r.recuperable)}.`
     if (r.estado === "papelera-llena") {
       return `No lo mandé a la papelera: la papelera de la cuenta está llena (${r.max} proyectos). El proyecto sigue activo, sin cambios. Para hacer lugar hay que vaciar la papelera desde la plataforma.`
     }
@@ -598,7 +615,7 @@ export function crearGestor(deps: DependenciasGestor): {
     const leido = await remotos.leerProyecto(listo.conSesion, cual.proyectoId)
     if (leido.estado === "sin-proyecto") return "No abrí nada: ese proyecto ya no existe en la cuenta. El circuito de esta carpeta sigue como estaba."
     if (leido.estado === "en-papelera") {
-      return "No abrí nada: ese proyecto está en la papelera de la cuenta. Se recupera desde la plataforma, en «Mis proyectos guardados», y después se puede abrir. El circuito de esta carpeta sigue como estaba."
+      return `No abrí nada: ese proyecto ${dondeQuedo(leido.recuperable)}.${leido.recuperable === "si" ? " Después de recuperarlo se puede abrir." : ""} El circuito de esta carpeta sigue como estaba.`
     }
     if (leido.estado !== "ok") {
       return `No pude traer ese proyecto de la cuenta: ${decirFalla(leido as Parameters<typeof decirFalla>[0])}. No abrí nada: el circuito de esta carpeta sigue como estaba.`

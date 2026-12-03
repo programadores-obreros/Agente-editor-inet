@@ -92,6 +92,24 @@ export interface ProyectoLeido {
   etiquetaCompu: string
 }
 
+/**
+ * Si un proyecto que contestó 410 todavía se puede recuperar desde la web.
+ *
+ * `si` SÓLO cuando la plataforma mandó `recuperable: true`. `no` cuando mandó
+ * `false`: se está borrando del todo (estado `purgando`). `no-se` cuando no lo
+ * mandó o mandó otra cosa: una plataforma anterior al agregado 5 del contrato.
+ * Quien le habla al docente promete la recuperación sólo con `si` (obligación 20).
+ */
+export type Recuperable = "si" | "no" | "no-se"
+
+/** El proyecto no está entre los activos: está en la papelera, o se está borrando. */
+export type EnPapelera = { estado: "en-papelera"; recuperable: Recuperable }
+
+function enPapelera(json: unknown): EnPapelera {
+  const dicho = esObjeto(json) ? json.recuperable : undefined
+  return { estado: "en-papelera", recuperable: dicho === true ? "si" : dicho === false ? "no" : "no-se" }
+}
+
 /** Un pedido que este módulo no manda porque está mal armado. Es un error de quien llama. */
 export type PedidoMalArmado = { estado: "pedido-mal-armado"; detalle: string }
 
@@ -100,7 +118,7 @@ export type ResultadoListar = { estado: "ok"; proyectos: ProyectoEnLista[]; tope
 export type ResultadoLeer =
   | { estado: "ok"; proyecto: ProyectoLeido }
   | { estado: "sin-proyecto" }
-  | { estado: "en-papelera" }
+  | EnPapelera
   | { estado: "esquema-desconocido"; esquema: string }
   | PedidoMalArmado
   | Falla
@@ -120,7 +138,7 @@ export type ResultadoGuardar =
   | { estado: "sin-comprobar"; porque: string }
   | ({ estado: "conflicto" } & LoQueHabia)
   | { estado: "sin-proyecto" }
-  | { estado: "en-papelera" }
+  | EnPapelera
   | { estado: "no-cabe"; campo: Campo }
   | { estado: "tope-de-proyectos"; max: number }
   | PedidoMalArmado
@@ -133,7 +151,7 @@ export type ResultadoCrear =
   | ({ estado: "conflicto" } & LoQueHabia)
   /** Ya había un proyecto con ese id y no se pudo volver a leer para comparar. No se sabe si es el mismo. */
   | { estado: "sin-comprobar"; porque: string }
-  | { estado: "en-papelera" }
+  | EnPapelera
   | { estado: "no-cabe"; campo: Campo }
   | { estado: "tope-de-proyectos"; max: number }
   | PedidoMalArmado
@@ -142,7 +160,7 @@ export type ResultadoCrear =
 export type ResultadoRenombrar =
   | { estado: "renombrado"; nombre: string }
   | { estado: "sin-proyecto" }
-  | { estado: "en-papelera" }
+  | EnPapelera
   | { estado: "no-cabe"; campo: "nombre" }
   | PedidoMalArmado
   | Falla
@@ -150,6 +168,8 @@ export type ResultadoRenombrar =
 export type ResultadoPapelera =
   /** `purgarEn`: cuándo se borra del todo, en milisegundos. Hasta entonces se recupera desde la web. */
   | { estado: "en-papelera"; purgarEn: number }
+  /** No se mandó a la papelera porque ya no está entre los activos (un 410): típicamente, se está borrando. */
+  | { estado: "ya-no-esta"; recuperable: Recuperable }
   | { estado: "sin-proyecto" }
   | { estado: "papelera-llena"; max: number }
   | PedidoMalArmado
@@ -342,7 +362,7 @@ export async function leerProyecto(deps: DependenciasConSesion, id: string): Pro
   if (res.tipo === "falla") return res.falla
   const r = res.respuesta
   if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
-  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status === 410 && r.codigo === "en-papelera") return enPapelera(r.json)
   if (r.status !== 200) return fallaComun(r)
 
   const json = r.json
@@ -390,7 +410,7 @@ async function ponerProyecto(deps: DependenciasConSesion, id: string, cuerpo: Cu
   const json = esObjeto(r.json) ? r.json : {}
 
   if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
-  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status === 410 && r.codigo === "en-papelera") return enPapelera(r.json)
   if (r.status === 409 && r.codigo === "conflicto") {
     const habia = loQueHabia(json)
     // Un conflicto que no dice contra qué no sirve para mostrárselo al docente.
@@ -548,7 +568,7 @@ export async function renombrarProyecto(deps: DependenciasConSesion, id: string,
   const r = res.respuesta
   const json = esObjeto(r.json) ? r.json : {}
   if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
-  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "en-papelera" }
+  if (r.status === 410 && r.codigo === "en-papelera") return enPapelera(r.json)
   if (r.status === 422 && r.codigo === "no-cabe" && json.campo === "nombre") return { estado: "no-cabe", campo: "nombre" }
   if (r.status !== 200) return fallaComun(r)
   if (json.nombre !== nombre) return { estado: "respuesta-invalida", detalle: "la plataforma no confirmó el nombre nuevo" }
@@ -572,6 +592,7 @@ export async function mandarAPapelera(deps: DependenciasConSesion, id: string): 
   const r = res.respuesta
   const json = esObjeto(r.json) ? r.json : {}
   if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return { estado: "ya-no-esta", recuperable: enPapelera(r.json).recuperable }
   if (r.status === 422 && r.codigo === "tope" && json.de === "papelera" && esEntero(json.max, 1)) {
     return { estado: "papelera-llena", max: json.max }
   }
