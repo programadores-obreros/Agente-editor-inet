@@ -1230,3 +1230,78 @@ for (const [camino, recorrer] of Object.entries(CAMINOS_410)) {
     }
   })
 }
+
+// ── aviso temprano (agregado 3, obligación 17, D-25) ────────────────────────
+//
+// Es la única operación del gestor que nadie pidió: corre sola al empezar a
+// trabajar. Por eso lo que se prueba es sobre todo lo que NO hace: no escribe en
+// la cuenta, no toca la carpeta, y calla en vez de explicar.
+
+/** Arma una carpeta atada al proyecto ID en la versión 2, y devuelve también el texto exacto de lo anotado. */
+function atada(t, opciones) {
+  const c = armar(t, opciones)
+  anotar(c.dirDatos, { guardado: guardadoEn() })
+  return { ...c, anotadoAntes: readFileSync(rutaDeLoAnotado(c.dirDatos), "utf8") }
+}
+
+test("aviso temprano: con una versión más nueva en la cuenta avisa cuándo y desde dónde, y sólo lee", async (t) => {
+  const c = atada(t, { circuito: CAMBIADO, respuestas: [leido({ version: 3, etiquetaCompu: "PC-DE-CASA" })] })
+  const texto = await c.gestor.avisoTemprano()
+  assert.match(texto, /^En la cuenta de Tecnia Lab hay una versión de «Semáforo» MÁS NUEVA que la de esta carpeta/)
+  assert.ok(texto.includes(`se guardó el <fecha ${FECHA}> desde la compu «PC-DE-CASA»`), texto)
+  assert.match(texto, /No traje nada ni cambié nada/)
+  assert.match(texto, /usá la acción 'abrir'/)
+  assert.deepEqual(c.pedidos.map((p) => p.ruta), [`GET /proyectos/${ID}`], "un solo pedido, y de lectura")
+  assert.equal(readFileSync(rutaDeLoAnotado(c.dirDatos), "utf8"), c.anotadoAntes, "lo anotado en la carpeta no cambió ni un carácter")
+  assert.deepEqual(c.estado.reemplazos, [])
+  assert.deepEqual(c.estado.respaldos, [])
+})
+
+test("aviso temprano: si la cuenta tiene la misma versión o una anterior, no dice nada y no anota nada", async (t) => {
+  // Con otro nombre en la cuenta: `guardar` lo pondría al día en lo anotado. Esto no.
+  for (const version of [2, 1]) {
+    const c = atada(t, { respuestas: [leido({ version, nombre: "Renombrado en la web" })] })
+    assert.equal(await c.gestor.avisoTemprano(), "", `versión ${version}`)
+    assert.equal(c.pedidos.length, 1)
+    assert.equal(readFileSync(rutaDeLoAnotado(c.dirDatos), "utf8"), c.anotadoAntes)
+  }
+})
+
+test("aviso temprano: ante cualquier cosa que no sea un proyecto leído, calla y no toca la carpeta", async (t) => {
+  const respuestas = [
+    { status: 404, cuerpo: { error: "sin-proyecto" } },
+    { status: 410, cuerpo: { error: "en-papelera", recuperable: true } },
+    { status: 401, cuerpo: { error: "sesion-invalida" } },
+    { status: 429, cuerpo: { error: "demasiados-pedidos" } },
+    { status: 500, cuerpo: "boom" },
+    { lanza: new Error("sin red") },
+  ]
+  for (const respuesta of respuestas) {
+    const c = atada(t, { respuestas: [respuesta] })
+    assert.equal(await c.gestor.avisoTemprano(), "", JSON.stringify(respuesta))
+    assert.equal(readFileSync(rutaDeLoAnotado(c.dirDatos), "utf8"), c.anotadoAntes, "ni siquiera olvida un proyecto que ya no existe: eso lo hace guardar, a pedido")
+  }
+})
+
+test("aviso temprano: en modo aula, sin cuenta, o con la carpeta sin atar o atada a otra cuenta, no manda ningún pedido", async (t) => {
+  // En cada caso la plataforma contestaría «hay una más nueva»: si el pedido saliera, habría aviso.
+  const nueva = leido({ version: 9 })
+  const aula = atada(t, { modo: "aula", respuestas: [nueva] })
+  const sinCuenta = atada(t, { sesion: false, respuestas: [nueva] })
+  const sinAtar = armar(t, { respuestas: [nueva] })
+  const otraCuenta = armar(t, { respuestas: [nueva] })
+  anotar(otraCuenta.dirDatos, { guardado: guardadoEn(otraCuenta.dirDatos, { cuenta: "huella-de-otra-cuenta" }) })
+  const soloPendiente = armar(t, { respuestas: [nueva] })
+  anotar(soloPendiente.dirDatos, { pendiente: pendienteDe() })
+  for (const [nombre, c] of Object.entries({ aula, sinCuenta, sinAtar, otraCuenta, soloPendiente })) {
+    assert.equal(await c.gestor.avisoTemprano(), "", nombre)
+    assert.deepEqual(c.pedidos, [], `${nombre}: no sale nada a la red`)
+  }
+})
+
+test("aviso temprano: con lo anotado ilegible calla, en vez de explicar algo que nadie preguntó", async (t) => {
+  const c = armar(t, { respuestas: [leido({ version: 9 })] })
+  writeFileSync(rutaDeLoAnotado(c.dirDatos), "{ esto no")
+  assert.equal(await c.gestor.avisoTemprano(), "")
+  assert.deepEqual(c.pedidos, [])
+})

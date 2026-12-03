@@ -203,6 +203,7 @@ export function crearGestor(deps: DependenciasGestor): {
   renombrar(nombre: string, id?: string): Promise<string>
   papelera(id?: string): Promise<string>
   abrir(opciones?: OpcionesAbrir): Promise<string>
+  avisoTemprano(): Promise<string>
 } {
   let mostrado: Mostrado | null = null
   /** El aviso de «lo de esta carpeta no está guardado» que se mostró. `confirmar` sólo vale sobre esto mismo. */
@@ -253,6 +254,37 @@ export function crearGestor(deps: DependenciasGestor): {
 
   const AVISO_OTRA_CUENTA =
     "Ojo: esta carpeta tiene anotado un proyecto guardado con OTRA cuenta de Tecnia Lab (o en otra dirección de la plataforma). Para la cuenta vinculada ahora, este proyecto no está guardado. "
+
+  // ── aviso temprano ────────────────────────────────────────────────────────
+
+  /**
+   * Al empezar a trabajar en una carpeta atada a un proyecto de la cuenta: ¿hay en
+   * la cuenta una versión más nueva? (agregado 3 del contrato, obligación 17, D-25).
+   *
+   * Devuelve el aviso, o "" si no hay nada que avisar. Es la única operación de este
+   * archivo que CALLA en vez de explicar por qué no pudo: nadie se lo pidió, así que
+   * en modo aula, sin cuenta, sin conexión, con la sesión caída o con la carpeta sin
+   * atar no dice nada. Y no hace más que un pedido de lectura: no trae, no guarda y
+   * no toca lo anotado en la carpeta, ni siquiera para ponerlo al día.
+   *
+   * «Más nueva» se dice sólo si la versión de la cuenta es mayor que la anotada
+   * (obligación 11). Que el proyecto ya no exista o esté en la papelera no se avisa
+   * acá: lo dice `guardar` cuando el docente lo pida.
+   */
+  async function avisoTemprano(): Promise<string> {
+    const listo = preparar()
+    if ("no" in listo) return ""
+    const local = loAnotado(listo.cuenta)
+    if ("no" in local || !local.guardado) return ""
+    const ya = local.guardado
+    const leido = await remotos.leerProyecto(listo.conSesion, ya.proyectoId)
+    if (leido.estado !== "ok" || leido.proyecto.version <= ya.version) return ""
+    const p = leido.proyecto
+    return (
+      `En la cuenta de Tecnia Lab hay una versión de «${p.nombre}» MÁS NUEVA que la de esta carpeta: se guardó el ${deps.decirFecha(p.actualizado)} desde ${decirCompu(p.etiquetaCompu)}. ` +
+      `No traje nada ni cambié nada: el circuito de esta carpeta sigue como estaba. ${COMO_TRAER}`
+    )
+  }
 
   // ── listar ────────────────────────────────────────────────────────────────
 
@@ -694,5 +726,5 @@ export function crearGestor(deps: DependenciasGestor): {
     return abierto
   }
 
-  return { listar, guardar, renombrar, papelera, abrir }
+  return { listar, guardar, renombrar, papelera, abrir, avisoTemprano }
 }
