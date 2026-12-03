@@ -11,7 +11,8 @@
 // contrato dice de crear, volver a guardar con `versionAnterior`, y leer. NO es el
 // emulador: lo que la plataforma real hace con estos pedidos lo prueba
 // `plataforma-gestor-integracion.test.mjs`, que sigue usando un circuito de mentira.
-// Las dos mitades juntas contra el emulador todavía no se corrieron.
+// Las dos mitades juntas contra el emulador las corre
+// `plataforma-gestor-circuito-real-integracion.test.mjs` (sólo con el emulador levantado).
 //
 // LO QUE MÁS IMPORTA DE ESTA PRUEBA: después de abrir, el texto del archivo NO es
 // el de la cuenta (cambia la revisión). Si el gestor comparara un solo texto, el

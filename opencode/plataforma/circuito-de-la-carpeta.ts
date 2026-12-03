@@ -29,10 +29,12 @@
 //
 // QUÉ SE PROBÓ Y QUÉ NO: con el servicio real y archivos reales en una carpeta
 // temporal, en Linux; y con el gestor entero entre dos compus, contra una plataforma
-// de mentira (`tests/plataforma-gestor-con-circuito-real.test.mjs`). No se probó en
-// Windows (el `rename` de la copia), ni con la ventana del circuito abierta en un
-// navegador, ni contra el emulador de la plataforma, ni adentro de una herramienta:
-// hoy nadie lo usa todavía.
+// de mentira (`tests/plataforma-gestor-con-circuito-real.test.mjs`). El 3/12/2026
+// corrió además contra el emulador de la plataforma (`sgi-cenet` en `ee42d6f`), con
+// `tests/plataforma-gestor-circuito-real-integracion.test.mjs`: pasó, y nueve
+// mutaciones de este lado dieron rojo. No se probó en Windows (el `rename` de la
+// copia), ni con la ventana del circuito abierta en un navegador, ni contra la
+// plataforma publicada, ni adentro de una herramienta: hoy nadie lo usa todavía.
 
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
