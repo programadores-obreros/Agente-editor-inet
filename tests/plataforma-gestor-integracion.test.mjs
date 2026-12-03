@@ -39,6 +39,15 @@
 //     cada corrida. De paso se vio que el bot dice bien ese 429: «la plataforma
 //     pidió esperar un momento», sin dar nada por guardado.
 
+// UN ARCHIVO POR VEZ, CADA UNO CON SESIONES NUEVAS. Corrido junto con
+// `plataforma-gestor-circuito-real-integracion.test.mjs` y las mismas sesiones, entre
+// los dos pasan los 60 pedidos por minuto y aparece un 429 (visto el 3/12/2026).
+//
+// DESDE EL 3/12/2026 PIDE LA ETAPA 3 DE LA PLATAFORMA (`sgi-cenet` en `dd4ce6d` o
+// posterior): el 410 tiene que traer `recuperable` (agregado 5 del contrato). Contra
+// un emulador con la etapa 2 sola, la prueba de la papelera da rojo, y está bien que
+// lo dé: el bot ya no promete recuperar sin que la plataforma lo diga.
+
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs"
@@ -212,7 +221,8 @@ test("integración: renombrar, y la papelera vista desde el bot", { skip: sesion
 
   const texto = await a.gestor.papelera()
   assert.match(texto, /^El proyecto quedó en la papelera de la cuenta\. NO está borrado/)
-  assert.deepEqual(await remotos.leerProyecto(a.conSesion, id), { estado: "en-papelera" })
+  // Agregado 5: la plataforma dice que desde la papelera todavía se puede recuperar.
+  assert.deepEqual(await remotos.leerProyecto(a.conSesion, id), { estado: "en-papelera", recuperable: "si" })
   assert.ok(!(await remotos.listarProyectos(a.conSesion)).proyectos.some((p) => p.id === id), "la lista sólo trae los activos")
   // Mandarlo de nuevo no reinicia el plazo ni da error.
   const otra = await remotos.mandarAPapelera(a.conSesion, id)
@@ -220,7 +230,9 @@ test("integración: renombrar, y la papelera vista desde el bot", { skip: sesion
   // Y desde la carpeta, guardar lo dice en vez de «ya está».
   assert.match(await a.gestor.guardar(), /está en la papelera de la cuenta/)
   a.estado.irJson = IR_2
-  assert.match(await a.gestor.guardar(), /^No guardé nada: «.*» está en la papelera de la cuenta/)
+  const conCambios = await a.gestor.guardar()
+  assert.match(conCambios, /^No guardé nada: «.*» está en la papelera de la cuenta/)
+  assert.match(conCambios, /Se recupera desde la plataforma, en «Mis proyectos guardados»/, "con `recuperable: true` el bot sí puede prometerlo")
 })
 
 test("integración: otro docente no ve ni toca los proyectos del primero", { skip: sesiones ? false : SIN_EMULADOR }, async (t) => {
@@ -338,4 +350,68 @@ test("integración: una compu guarda, la otra lo abre, lo cambia y lo guarda, y 
   assert.deepEqual(a.estado.copias, [IR_1])
   assert.equal(leerAnotado(a.dirDatos).guardado.version, 2)
   assert.match(await a.gestor.abrir(), /ya es lo que está abierto en esta carpeta/)
+})
+
+// ── agregado 5 del contrato: un proyecto que se está borrando ───────────────
+//
+// La semilla de `sgi-cenet` deja un proyecto del docente de prueba en estado
+// `purgando` y pone su id en `docente.proyectos.purgando`. Sin ese id esta prueba
+// se saltea y lo dice: la semilla es anterior a la etapa 3.
+
+const ID_PURGANDO = sesiones?.docente?.proyectos?.purgando
+const SIN_PURGANDO = sesiones
+  ? "el archivo de sesiones no trae `docente.proyectos.purgando`: la semilla es anterior a la etapa 3 de la plataforma. NO se probó el agregado 5 contra un proyecto que se está borrando."
+  : SIN_EMULADOR
+const PROMETE = /[Ss]e recupera desde|[Dd]espués de recuperarlo|se puede recuperar hasta/
+
+test("integración: de un proyecto que se está borrando, el bot no promete que se recupera", { skip: ID_PURGANDO ? false : SIN_PURGANDO }, async (t) => {
+  const a = compu(t, sesiones.docente.email, sesiones.docente.sesiones[0])
+  const SE_BORRA = /se está borrando del todo de la cuenta y ya NO se puede recuperar/
+
+  // La plataforma, pedido por pedido: el mismo 410, con `recuperable: false`.
+  assert.deepEqual(await remotos.leerProyecto(a.conSesion, ID_PURGANDO), { estado: "en-papelera", recuperable: "no" })
+  assert.deepEqual(await remotos.renombrarProyecto(a.conSesion, ID_PURGANDO, "Otro nombre"), { estado: "en-papelera", recuperable: "no" })
+  assert.deepEqual(await remotos.mandarAPapelera(a.conSesion, ID_PURGANDO), { estado: "ya-no-esta", recuperable: "no" }, "no es el 200 idempotente de la papelera")
+  const lista = await remotos.listarProyectos(a.conSesion)
+  assert.equal(lista.estado, "ok")
+  assert.ok(!lista.proyectos.some((p) => p.id === ID_PURGANDO), "no sale en la lista")
+
+  // Y lo que el gestor le dice al docente por cada camino que recibe un id.
+  for (const [camino, texto] of [
+    ["abrir", await a.gestor.abrir({ id: ID_PURGANDO, confirmar: true })],
+    ["renombrar", await a.gestor.renombrar("Otro nombre", ID_PURGANDO)],
+    ["papelera", await a.gestor.papelera(ID_PURGANDO)],
+  ]) {
+    assert.match(texto, SE_BORRA, camino)
+    assert.doesNotMatch(texto, PROMETE, camino)
+  }
+  assert.equal(a.estado.irJson, IR_1, "el circuito de la carpeta no se tocó")
+  assert.deepEqual(a.estado.copias, [])
+})
+
+// ── aviso temprano (agregado 3, obligación 17) ──────────────────────────────
+
+test("integración: el aviso temprano avisa en la compu que quedó atrás, y calla en la que está al día", { skip: sesiones ? false : SIN_EMULADOR }, async (t) => {
+  const a = compu(t, sesiones.docente.email, sesiones.docente.sesiones[0])
+  const b = compu(t, sesiones.docente.email, sesiones.docente.sesiones[1])
+  const nombre = nombreUnico("Con aviso")
+  assert.match(await a.gestor.guardar({ nombre }), /^Guardé el proyecto/)
+  const id = leerAnotado(a.dirDatos).guardado.proyectoId
+  assert.equal(await a.gestor.avisoTemprano(), "", "recién guardado: no hay nada más nuevo")
+
+  // `confirmar` sólo vale después de que el gestor mostró el aviso: la primera versión
+  // de esta prueba lo mandaba de entrada y el gestor, bien, no abrió.
+  assert.match(await b.gestor.abrir({ id }), /^NO abrí nada/)
+  assert.match(await b.gestor.abrir({ id, confirmar: true }), /^Abrí/)
+  b.estado.irJson = IR_2
+  assert.match(await b.gestor.guardar(), /^Guardé los cambios/)
+
+  const anotadoAntes = JSON.stringify(leerAnotado(a.dirDatos))
+  const aviso = await a.gestor.avisoTemprano()
+  assert.match(aviso, new RegExp(`^En la cuenta de Tecnia Lab hay una versión de «${nombre}» MÁS NUEVA`))
+  assert.ok(aviso.includes(`«${b.etiqueta}»`), "dice desde qué compu se guardó")
+  assert.equal(JSON.stringify(leerAnotado(a.dirDatos)), anotadoAntes, "no tocó lo anotado")
+  assert.equal(a.estado.irJson, IR_1, "ni el circuito")
+  assert.equal((await remotos.leerProyecto(a.conSesion, id)).proyecto.version, 2, "ni la cuenta")
+  assert.equal(await b.gestor.avisoTemprano(), "")
 })
