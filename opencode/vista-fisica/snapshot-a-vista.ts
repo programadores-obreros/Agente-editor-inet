@@ -292,6 +292,132 @@ function resolverFusionesSerie(proyecto: Proyecto, catalogo: Catalogo, terminale
   return porAncla
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════
+// CK-HCSR04: el divisor de tensión (requisito `adaptacion-nivel`) se ve como divisor
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Un terminal CON pin asignado que declara `adaptacion-nivel` y las DOS instancias que arman su
+ * divisor en la IR: `serie` (unida al terminal por una `Conexion`) y `masa` (unida a la otra
+ * pata de `serie`). En el dibujo el pin de la placa sale del punto medio (la pata libre de
+ * `serie`, que es el mismo nodo que la pata conectada de `masa`) y la pata libre de `masa` va a
+ * GND. Los ohmios viajan TAL CUAL de `Requisito.spec.serie`/`spec.aMasa`.
+ */
+interface FusionDivisor {
+  readonly componenteId: string
+  readonly terminalId: string
+  readonly serieId: string
+  readonly serieConectado: string
+  readonly serieLibre: string
+  readonly masaId: string
+  readonly masaConectado: string
+  readonly masaLibre: string
+  readonly conexionSerieId: string
+  readonly conexionMasaId: string
+  readonly ohmiosSerie: unknown
+  readonly ohmiosMasa: unknown
+  readonly requisito: Requisito["tipo"]
+}
+
+/**
+ * Mismo criterio fail-closed que `resolverFusionesSerie`, por dato (`Requisito.tipo`/
+ * `enTerminal`/`spec.tipoComponente`), nunca por id de pieza. NINGUNA fusión si: el terminal no
+ * tiene pin; no hay EXACTAMENTE una `Conexion` entre el terminal y una instancia del tipo
+ * esperado; esa instancia no es un puente de dos patas; su otra pata no tiene EXACTAMENTE una
+ * `Conexion`, a otra instancia del tipo esperado, también de dos patas; o alguna de las dos
+ * participa en una conexión de más. Sin fusión las piezas se dibujan sueltas, como cualquier
+ * otra: nunca se dibuja un divisor que la IR no tiene.
+ */
+function resolverFusionesDivisor(proyecto: Proyecto, catalogo: Catalogo, terminalesDe: (componenteId: string) => Readonly<Record<string, TerminalVista>>): ReadonlyMap<string, FusionDivisor> {
+  const porAncla = new Map<string, FusionDivisor>()
+  const conexionesDe = (componenteId: string, terminalId?: string) =>
+    proyecto.conexiones.filter(
+      (cx) =>
+        (cx.desde.componente === componenteId && (terminalId === undefined || cx.desde.terminal === terminalId)) ||
+        (cx.hasta.componente === componenteId && (terminalId === undefined || cx.hasta.terminal === terminalId)),
+    )
+  // La instancia del tipo esperado, de dos patas, unida por `conexion` al extremo (componente, terminal).
+  const puenteAlOtroLado = (conexion: Proyecto["conexiones"][number], componenteId: string, terminalId: string, tipoEsperado: string) => {
+    const esDesde = conexion.desde.componente === componenteId && conexion.desde.terminal === terminalId
+    const otro = esDesde ? conexion.hasta : conexion.desde
+    const instancia = proyecto.componentes.find((c) => c.id === otro.componente)
+    if (!instancia || instancia.tipo !== tipoEsperado || instancia.id === componenteId) return null
+    const terminales = catalogo.obtenerComponente(instancia.tipo)?.terminales ?? []
+    const libre = terminales.length === 2 ? terminales.find((t) => t.id !== otro.terminal) : undefined
+    return libre ? { id: instancia.id, conectado: otro.terminal, libre: libre.id } : null
+  }
+  for (const componente of proyecto.componentes) {
+    const compCatalogo = catalogo.obtenerComponente(componente.tipo)
+    if (!compCatalogo) continue
+    for (const req of compCatalogo.requisitos) {
+      if (req.tipo !== "adaptacion-nivel" || req.enTerminal === undefined) continue
+      const terminalId = req.enTerminal
+      const terminalVista = terminalesDe(componente.id)[terminalId]
+      if (!terminalVista || terminalVista.estado !== "asignado") continue
+      const tipoEsperado = tipoEsperadoDeRequisito(req)
+      if (tipoEsperado === null) continue
+
+      const delTerminal = conexionesDe(componente.id, terminalId)
+      const conexionSerie = delTerminal.length === 1 ? delTerminal[0] : undefined
+      if (!conexionSerie) continue
+      const serie = puenteAlOtroLado(conexionSerie, componente.id, terminalId, tipoEsperado)
+      if (!serie) continue
+
+      const delMedio = conexionesDe(serie.id, serie.libre)
+      const conexionMasa = delMedio.length === 1 ? delMedio[0] : undefined
+      if (!conexionMasa) continue
+      const masa = puenteAlOtroLado(conexionMasa, serie.id, serie.libre, tipoEsperado)
+      if (!masa) continue
+
+      // Ni una conexión de más: `serie` sólo toca el terminal y a `masa`; `masa` sólo a `serie`.
+      if (conexionesDe(serie.id).length !== 2 || conexionesDe(masa.id).length !== 1) continue
+
+      const ohmios = (cantidad: unknown): unknown => {
+        const c = cantidad as { unidad?: unknown; valor?: unknown } | undefined
+        return c?.unidad === "ohm" ? c.valor : undefined
+      }
+      porAncla.set(claveAncla(componente.id, terminalId), {
+        componenteId: componente.id,
+        terminalId,
+        serieId: serie.id,
+        serieConectado: serie.conectado,
+        serieLibre: serie.libre,
+        masaId: masa.id,
+        masaConectado: masa.conectado,
+        masaLibre: masa.libre,
+        conexionSerieId: conexionSerie.id,
+        conexionMasaId: conexionMasa.id,
+        ohmiosSerie: ohmios(req.spec.serie),
+        ohmiosMasa: ohmios(req.spec.aMasa),
+        requisito: req.tipo,
+      })
+    }
+  }
+  return porAncla
+}
+
+/**
+ * Una pieza que existe por el REQUISITO de otra y que el dibujo funde con ella: la resistencia
+ * en serie del LED (HD-W0-B) o cada una de las dos del divisor (CK-HCSR04). Es lo que consumen
+ * la adyacencia, la zona y el valor en ohmios: una sola lista, en el orden en que se dibujan.
+ */
+interface PiezaAuxiliar {
+  readonly piezaId: string
+  readonly anclaId: string
+  readonly requisito: Requisito["tipo"]
+  readonly ohmios: unknown
+}
+
+function piezasAuxiliares(fusionesSerie: ReadonlyMap<string, FusionSerie>, fusionesDivisor: ReadonlyMap<string, FusionDivisor>): readonly PiezaAuxiliar[] {
+  const lista: PiezaAuxiliar[] = []
+  for (const f of fusionesSerie.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
+  for (const f of fusionesDivisor.values()) {
+    lista.push({ piezaId: f.serieId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosSerie })
+    lista.push({ piezaId: f.masaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosMasa })
+  }
+  return lista
+}
+
 /**
  * Corrección pedagógica del orquestador sobre la primera entrega de HD-W0-B (diseño
  * §2: "si visualmente sigue pareciendo colgante → FAIL, aunque los tests estén en
@@ -314,10 +440,12 @@ function resolverFusionesSerie(proyecto: Proyecto, catalogo: Catalogo, terminale
  * para agrupar visualmente (mismo contenedor, un único rótulo de rol — el del
  * ancla); esta función no sabe nada de DOM ni de `<figure>`.
  */
-function reordenarParaAdyacencia(componentes: readonly ComponenteVista[], fusionesSerie: ReadonlyMap<string, FusionSerie>): readonly ComponenteVista[] {
-  if (fusionesSerie.size === 0) return componentes
-  const anclaPorResistencia = new Map<string, string>() // resistenciaId -> componenteId que la requiere
-  for (const fusion of fusionesSerie.values()) anclaPorResistencia.set(fusion.resistenciaId, fusion.componenteId)
+function reordenarParaAdyacencia(componentes: readonly ComponenteVista[], auxiliares: readonly PiezaAuxiliar[]): readonly ComponenteVista[] {
+  if (auxiliares.length === 0) return componentes
+  // piezaId -> componenteId que la requiere. Un `Map` conserva el orden de `auxiliares`: las dos
+  // piezas de un divisor salen en el orden serie, a masa (CK-HCSR04).
+  const anclaPorResistencia = new Map<string, string>()
+  for (const auxiliar of auxiliares) anclaPorResistencia.set(auxiliar.piezaId, auxiliar.anclaId)
 
   const porId = new Map(componentes.map((c) => [c.id, c] as const))
   const resultado: ComponenteVista[] = []
@@ -392,6 +520,9 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   // HD-W0-B: qué parejas (terminal-con-pin, instancia-puente) fusionan en una cadena
   // de 3 nodos — ver `resolverFusionesSerie`.
   const fusionesSerie = resolverFusionesSerie(proyecto, catalogo, terminalesDe)
+  // CK-HCSR04: lo mismo para el divisor de un terminal con `adaptacion-nivel`.
+  const fusionesDivisor = resolverFusionesDivisor(proyecto, catalogo, terminalesDe)
+  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor)
 
   // Corrección pedagógica del orquestador (diseño §2, "si visualmente sigue
   // pareciendo colgante → FAIL, aunque los tests estén en verde", verificado real en
@@ -409,7 +540,7 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   const extremo = (componenteId: string, terminalId: string): ExtremoCableVista => extremoDeTerminal(componenteId, terminalId, terminalVistaDe(componenteId, terminalId), tipoDe(componenteId))
   // Physical View UX #1: el camino de un cable es el grupo de su pieza; una resistencia
   // fusionada pertenece al camino del componente que la requiere.
-  const anclaDeResistencia = new Map([...fusionesSerie.values()].map((f) => [f.resistenciaId, f.componenteId] as const))
+  const anclaDeResistencia = new Map(auxiliares.map((a) => [a.piezaId, a.anclaId] as const))
   const caminoDe = (componenteId: string): string => anclaDeResistencia.get(componenteId) ?? componenteId
   // El rol (tierra / alimentación) es el que la PLACA declara para ese terminal de potencia en el
   // núcleo, leído por Component Knowledge: acá no hay tabla propia ni se mira el nombre del pin.
@@ -421,6 +552,15 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
     const declarado = conocimiento.terminalesDePotencia(placaId).find((t) => t.id === destino.id)
     if (!declarado) return null // `resolverDestino` ya lo garantiza; sin rol declarado no se inventa uno
     return { id: destino.id, etiqueta: ETIQUETA_DE_TERMINAL_DE_POTENCIA[destino.id] ?? destino.id, anclasWokwi: POTENCIA_WOKWI_POR_PLACA[placaId]?.[destino.id] ?? [], rol: declarado.rol }
+  }
+  /** CK-HCSR04: el terminal de potencia que es la masa de ESTA placa (`destinosDeRiel.GND`), con
+   * el rol que la placa le declara (igual que `potenciaDe`: sin rol declarado no se inventa uno). */
+  function potenciaDeMasa(): { readonly id: string; readonly etiqueta: string; readonly anclasWokwi: readonly string[]; readonly rol: RolDePotencia } | null {
+    const id = placaCatalogo?.destinosDeRiel?.GND
+    if (placaId === null || id === undefined) return null
+    const declarado = conocimiento.terminalesDePotencia(placaId).find((t) => t.id === id)
+    if (!declarado) return null
+    return { id, etiqueta: ETIQUETA_DE_TERMINAL_DE_POTENCIA[id] ?? id, anclasWokwi: POTENCIA_WOKWI_POR_PLACA[placaId]?.[id] ?? [], rol: declarado.rol }
   }
   const cables: CableVista[] = []
   const conexionesFusionadasEmitidas = new Set<string>()
@@ -435,8 +575,20 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
         // instancia puente — corrección del orquestador sobre EXP-B: nunca la pata
         // conectada otra vez, siempre la que la IR deja sin usar.
         const fusion = fusionesSerie.get(claveAncla(componente.id, terminalId))
-        const hastaPin = fusion ? extremo(fusion.resistenciaId, fusion.terminalLibre) : extremoTerminal
+        // CK-HCSR04: con divisor, el pin sale del PUNTO MEDIO (la pata libre de la pieza en
+        // serie), nunca del terminal: ese cable directo es justo lo que el divisor evita.
+        const divisor = fusionesDivisor.get(claveAncla(componente.id, terminalId))
+        const hastaPin = divisor ? extremo(divisor.serieId, divisor.serieLibre) : fusion ? extremo(fusion.resistenciaId, fusion.terminalLibre) : extremoTerminal
         cables.push({ id: `cable-pin-${componente.id}-${terminalId}`, desde: extremoPin, hasta: hastaPin, camino })
+        if (divisor) {
+          cables.push({ id: `cable-conexion-${divisor.conexionSerieId}`, desde: extremo(divisor.serieId, divisor.serieConectado), hasta: extremo(divisor.componenteId, divisor.terminalId), camino })
+          cables.push({ id: `cable-conexion-${divisor.conexionMasaId}`, desde: extremo(divisor.serieId, divisor.serieLibre), hasta: extremo(divisor.masaId, divisor.masaConectado), camino })
+          // La pata libre de la segunda pieza va a masa. No es una `Conexion` de la IR: es lo que
+          // el requisito significa (`spec.aMasa`), igual que un terminal `riel-fijo` va a su riel.
+          cables.push({ id: `cable-divisor-masa-${divisor.masaId}`, desde: extremo(divisor.masaId, divisor.masaLibre), hasta: { tipo: "rielFijo", destino: "GND", potencia: potenciaDeMasa() }, camino })
+          conexionesFusionadasEmitidas.add(divisor.conexionSerieId)
+          conexionesFusionadasEmitidas.add(divisor.conexionMasaId)
+        }
         if (fusion) {
           const desde = extremo(fusion.resistenciaId, fusion.terminalConectado)
           const hasta = extremo(fusion.componenteId, fusion.terminalId)
@@ -488,8 +640,8 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   // tiene un ohmiaje conocido todavía — se deja SIN `value`: la pieza se dibuja
   // igual (gap cerrado), pero nunca se inventa el número.
   const ohmiosPorResistencia = new Map<string, string>()
-  for (const fusion of fusionesSerie.values()) {
-    if (typeof fusion.ohmios === "number" && Number.isFinite(fusion.ohmios)) ohmiosPorResistencia.set(fusion.resistenciaId, String(fusion.ohmios))
+  for (const auxiliar of auxiliares) {
+    if (typeof auxiliar.ohmios === "number" && Number.isFinite(auxiliar.ohmios)) ohmiosPorResistencia.set(auxiliar.piezaId, String(auxiliar.ohmios))
   }
   const componentesConValor: readonly ComponenteVista[] =
     ohmiosPorResistencia.size === 0
@@ -501,7 +653,7 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
 
   // HD-W0-B (adyacencia): ver `reordenarParaAdyacencia` — sólo mueve piezas
   // fusionadas, justo antes de su ancla; el resto conserva su orden de siempre.
-  const componentesOrdenados = reordenarParaAdyacencia(componentesConZona(componentesConValor, fusionesSerie, proyecto, catalogo), fusionesSerie)
+  const componentesOrdenados = reordenarParaAdyacencia(componentesConZona(componentesConValor, auxiliares, proyecto, catalogo), auxiliares)
 
   const { reglas, opcionesRegla } = proyectarReglas(proyecto, catalogo, componentes, motivos, conocimiento)
 
@@ -564,12 +716,12 @@ function leyendaDeCables(placa: Placa | undefined, cables: readonly CableVista[]
  * de otra va a la zona de esa otra y explica para qué está (anexo de pedagogía). Lo
  * derivado no se persiste: sale de la IR + el catálogo en cada proyección (D-06).
  */
-function componentesConZona(componentes: readonly ComponenteVista[], fusionesSerie: ReadonlyMap<string, FusionSerie>, proyecto: Proyecto, catalogo: Catalogo): readonly ComponenteVista[] {
+function componentesConZona(componentes: readonly ComponenteVista[], auxiliares: readonly PiezaAuxiliar[], proyecto: Proyecto, catalogo: Catalogo): readonly ComponenteVista[] {
   const porId = new Map(componentes.map((c) => [c.id, c] as const))
-  const fusionDeResistencia = new Map([...fusionesSerie.values()].map((f) => [f.resistenciaId, f] as const))
+  const fusionDeResistencia = new Map(auxiliares.map((a) => [a.piezaId, a] as const))
   return componentes.map((c) => {
     const fusion = fusionDeResistencia.get(c.id)
-    const relacion = fusion ? { anclaId: fusion.componenteId, requisito: fusion.requisito } : requisitoQueCumple(c.id, proyecto, catalogo)
+    const relacion = fusion ? { anclaId: fusion.anclaId, requisito: fusion.requisito } : requisitoQueCumple(c.id, proyecto, catalogo)
     const ancla = relacion ? porId.get(relacion.anclaId) : undefined
     if (!relacion || !ancla) return c
     return { ...c, zona: ancla.zona, explicacion: explicacionDeRequisito(relacion.requisito, ancla.nombre) ?? null }

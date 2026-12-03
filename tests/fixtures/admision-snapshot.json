@@ -157,5 +157,22 @@
     },
     "officiallySupported": true,
     "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "hcsr04",
+    "categoria": "sensor",
+    "flags": {
+      "semantico": true,
+      "electrico": true,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": true,
+    "problemas": []
   }
 ]
