@@ -104,6 +104,20 @@ export const PROTOCOLOS_DE_LECTURA = congelarProfundo({
 
 /** Clase funcional de un componente. */
 /**
+ * Codegen servo: protocolos por los que el microcontrolador le ESCRIBE un estado a una pieza
+ * (`catalogo.ts::EscrituraDeAccion`). Igual que los de lectura: es un hecho de la pieza (qué
+ * entiende), nunca una implementación. Un backend elige su driver por este id.
+ *
+ * - `pulso-de-posicion`: la pieza recibe por un terminal un pulso en alto que se repite con un
+ *   período fijo; el ANCHO del pulso es la posición pedida, lineal entre dos anchos que la pieza
+ *   declara (Kjell & Company, hoja del artículo 87897: «50 Hz / 20 ms square wave», 1 ms = 0°,
+ *   1,5 ms = 90°, 2 ms = 180°). Es el control de un servo de radiocontrol.
+ */
+export const PROTOCOLOS_DE_ESCRITURA = congelarProfundo({
+  "pulso-de-posicion": { familia: "pulso-de-posicion" },
+} as const satisfies Record<string, { readonly familia: string }>)
+
+/**
  * CK-SERVO: avisos que una pieza puede declarar sobre sí misma. Un aviso NO bloquea: es un hecho
  * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
  * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel

@@ -318,7 +318,10 @@ export const HCSR04: ComponenteDatos = {
 //   fuentes («0,5 A a 2 A» según TowerPro, que recomienda fuente externa; menos de 600 mA según
 //   Kjell), no se midió y no hay dato de cuánto entrega VIN. Es un límite declarado por decisión
 //   del dueño, no una garantía (deuda SERVO-CORRIENTE-01).
-// - Hasta el corte de código no tiene escritura en el generador: la pieza queda NO GENERABLE.
+// - Cómo se le escribe (`escritura`, protocolo `pulso-de-posicion`): un pulso que se repite cada
+//   20 ms, de 1,0 ms para 0° a 2,0 ms para 180° (Kjell; la hoja sin firma da los mismos valores
+//   como aproximados). Son los números del texto aprobado en la revisión eléctrica. La única
+//   unidad de tiempo registrada es `segundo`: 0,02 s, 0,001 s y 0,002 s.
 const ANGULO_DEL_SERVO = { min: { valor: 0, unidad: "grado", magnitud: "angulo" }, max: { valor: 180, unidad: "grado", magnitud: "angulo" } } as const
 export const SERVO_SG90: ComponenteDatos = {
   id: "servo-sg90",
@@ -335,6 +338,14 @@ export const SERVO_SG90: ComponenteDatos = {
     { id: "posicionDeTrabajo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "mover" },
     { id: "posicionDeReposo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "volver" },
   ],
+  escritura: {
+    terminal: "senal",
+    mecanismo: "protocolo",
+    protocolo: "pulso-de-posicion",
+    periodo: { valor: 0.02, unidad: "segundo", magnitud: "tiempo" },
+    pulsoEnMinimo: { valor: 0.001, unidad: "segundo", magnitud: "tiempo" },
+    pulsoEnMaximo: { valor: 0.002, unidad: "segundo", magnitud: "tiempo" },
+  },
   maximoPorProyecto: 1,
   avisos: ["alimentacion-no-garantizada"],
   // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
@@ -383,4 +394,9 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // que 2.2.0, 2.4.0 y 2.5.0: se suma un tipo sin cambiar el significado de los existentes (ninguna
 // pieza anterior declara los campos nuevos ni ofrece las acciones nuevas). Los proyectos 2.5.0 lo
 // ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.6.0"
+// 2.7.0 — Codegen servo: `ComponenteDatos.escritura` (cómo se le escribe un estado a la pieza: protocolo,
+// período y anchos de pulso) y el registro de protocolos de escritura, los dos en el hash. El
+// `servo-sg90` declara `pulso-de-posicion`. Cambio MENOR, mismo criterio que 2.3.0: ninguna pieza
+// anterior declara el campo nuevo; el hash cambia para todos porque el registro entra al hash.
+// Los proyectos 2.6.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.7.0"

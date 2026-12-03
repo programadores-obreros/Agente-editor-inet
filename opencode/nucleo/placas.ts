@@ -72,7 +72,19 @@ export interface RegistroPin {
  * representación (`conocimiento/anexos/representacion.ts`, D-09 del Decision Freeze).
  */
 export interface BackendsPlaca {
-  readonly platformio: { readonly board: string; readonly platform: string; readonly framework: string }
+  readonly platformio: {
+    readonly board: string
+    readonly platform: string
+    readonly framework: string
+    /**
+     * Codegen servo: temporizadores que el core de ESTA plataforma, en ESTA versión, le ofrece al
+     * programa para generar una señal que se repite sola. Es un hecho del toolchain, como la
+     * versión de arriba, y va atado a ella: si la plataforma cambia de versión hay que volver a
+     * comprobarlo. Un backend de escritura (`codegen/escrituras.ts`) dice cuál necesita y se elige
+     * por este id; sin el id, la placa no tiene ese backend y el generador falla cerrado.
+     */
+    readonly temporizadores?: readonly string[]
+  }
 }
 
 /**
@@ -227,7 +239,10 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
   // tests platformio-id-no-es-semantico / wokwi-id-no-es-semantico.
   alias: ["esp32", "esp32 devkit", "devkit", "esp-32", "esp32 dev kit"],
   backends: {
-    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino" }, // ejemplos/blink-esp32/platformio.ini:4-6
+    // `ledc-arduino-2`: la API LEDC del core Arduino 2.0.x (`ledcSetup`/`ledcAttachPin`/`ledcWrite`),
+    // que es el que trae esta versión de la plataforma. Comprobado compilando (2026-12-03); el
+    // core 3.x cambió esos nombres, así que subir la plataforma obliga a revisar este id.
+    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino", temporizadores: ["ledc-arduino-2"] }, // ejemplos/blink-esp32/platformio.ini:4-6
   },
   voltaje: "3V3",
   adcMax: 4095, // circuito.ts:648

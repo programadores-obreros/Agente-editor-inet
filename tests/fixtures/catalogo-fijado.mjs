@@ -47,10 +47,18 @@
 // escribir una posición). `anterior` pasa a ser 2.5.0. El hash se calculó con
 // `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de un test en rojo.
 
+// 2.7.0 — Codegen servo: `servo-sg90` declara CÓMO se le escribe (`escritura`: protocolo
+// `pulso-de-posicion`, período de 20 ms, pulso de 1,0 a 2,0 ms) y el registro de protocolos de
+// escritura entra al hash. Cambio menor: ninguna pieza anterior declara el campo. Las listas de
+// abajo no cambian (misma cantidad de piezas, mismas oficiales); lo que cambia es que el servo
+// ahora SÍ llega a programa en la placa que declara el temporizador. `anterior` pasa a ser 2.6.0.
+// El hash se calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de
+// un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.6.0",
-  hash: "ad771af2c3ff15389965d14a2f21170ac9e8b1270dbcc2cd5c4c8c360bc2f9c7",
+  version: "2.7.0",
+  hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf",
   componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia", "servo-sg90"]),
   oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
+  anterior: Object.freeze({ version: "2.6.0", hash: "ad771af2c3ff15389965d14a2f21170ac9e8b1270dbcc2cd5c4c8c360bc2f9c7" }),
 })
