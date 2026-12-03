@@ -147,6 +147,8 @@ function decirFalla(falla: Falla): string {
       return "la plataforma no reconoce la sesión"
     case "demasiados-pedidos":
       return "la plataforma pidió esperar un momento antes de volver a intentar"
+    case "ocupada":
+      return "la plataforma está ocupada en este momento; se puede repetir el pedido en un rato"
     case "respuesta-invalida":
       return "la plataforma contestó algo que no entiendo"
     case "error":

@@ -1305,3 +1305,27 @@ test("aviso temprano: con lo anotado ilegible calla, en vez de explicar algo que
   assert.equal(await c.gestor.avisoTemprano(), "")
   assert.deepEqual(c.pedidos, [])
 })
+
+// ── agregado 6 del contrato (borrador): la plataforma está ocupada ──────────
+
+test("plataforma ocupada: lo dice, invita a repetir, no reintenta sola y no afirma que no se guardó", async (t) => {
+  const OCUPADA = { status: 503, cuerpo: { error: "ocupado" } }
+  const caminos = {
+    "guardar con cambios": (c) => c.gestor.guardar(),
+    renombrar: (c) => c.gestor.renombrar("Otro nombre"),
+    papelera: (c) => c.gestor.papelera(),
+    listar: (c) => c.gestor.listar(),
+    abrir: (c) => c.gestor.abrir({ id: OTRO_ID }),
+  }
+  for (const [camino, hacer] of Object.entries(caminos)) {
+    // Dos respuestas preparadas: si el gestor reintentara solo, consumiría la segunda.
+    const c = armar(t, { circuito: CAMBIADO, respuestas: [OCUPADA, OCUPADA] })
+    anotar(c.dirDatos, { guardado: guardadoEn() })
+    const texto = await hacer(c)
+    assert.match(texto, /la plataforma está ocupada en este momento; se puede repetir el pedido en un rato/, camino)
+    assert.equal(c.pedidos.length, 1, `${camino}: un solo pedido, sin reintento automático`)
+    assert.doesNotMatch(texto, /no se guardó nada|no se escribió/i, `${camino}: eso no está medido en uno de los dos casos`)
+    assert.doesNotMatch(texto, /^(Guardé|Abrí|El proyecto ahora|El proyecto quedó)/, camino)
+    assert.deepEqual(leerAnotado(c.dirDatos).guardado, guardadoEn(), `${camino}: lo anotado no cambia`)
+  }
+})

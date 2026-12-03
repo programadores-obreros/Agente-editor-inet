@@ -94,6 +94,12 @@ const CONFLICTO = { error: "conflicto", version: 5, actualizado: 1_764_600_000_0
 const FALLAS_COMUNES = [
   [{ status: 401, cuerpo: { error: "sesion-invalida" } }, { estado: "sesion-invalida" }],
   [{ status: 429, cuerpo: { error: "demasiados-pedidos" } }, { estado: "demasiados-pedidos" }],
+  // Agregado 6 (borrador): «ocupada» sólo con el código de la plataforma. Un 503 pelado, o
+  // el código en otro número, es un error cualquiera.
+  [{ status: 503, cuerpo: { error: "ocupado" } }, { estado: "ocupada" }],
+  [{ status: 503, cuerpo: "<html>Service Unavailable</html>" }, { estado: "error", http: 503, detalle: "HTTP 503" }],
+  [{ status: 503, cuerpo: { error: "interno" } }, { estado: "error", http: 503, detalle: "interno" }],
+  [{ status: 500, cuerpo: { error: "ocupado" } }, { estado: "error", http: 500, detalle: "ocupado" }],
   [{ status: 500, cuerpo: { error: "interno" } }, { estado: "error", http: 500, detalle: "interno" }],
   [{ status: 404, cuerpo: { error: "ruta-desconocida" } }, { estado: "error", http: 404, detalle: "ruta-desconocida" }],
   [{ status: 404, cuerpo: "<html>Not Found</html>" }, { estado: "error", http: 404, detalle: "HTTP 404" }],
