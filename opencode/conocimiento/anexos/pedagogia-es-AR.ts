@@ -288,6 +288,10 @@ export const TEXTOS_DE_AL_INICIAR = {
    * pin el programa también escribe (le pide la lectura y después escucha). «Lectura» es la
    * palabra que ya usa la regla («Mientras la lectura de…»). */
   bus: "{pieza} en {pin}: entrada, para pedirle la lectura",
+  /** CK-HCSR04: el pin por el que el programa le pide la medición a un sensor que responde por
+   * OTRO pin (el Trig del ultrasónico). Texto PROPUESTO, pendiente de aprobación del dueño: sin
+   * él, la ventana no podía mostrar «al iniciar» de ningún programa con ultrasónico. */
+  disparo: "{pieza} en {pin}: salida, para pedirle la medición",
   /** Un pin que el programa maneja; `{reposo}` es cómo queda hasta que una regla diga otra cosa.
    * Va entre comillas, como palabra de la lista de la regla: así no hay que concordarla con el
    * género de la pieza («Bomba …: salida, arranca apagado» quedaría mal). */

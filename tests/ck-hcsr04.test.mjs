@@ -14,7 +14,8 @@
 // - en ESP32, Echo sin divisor deja el proyecto NO LISTO; con las dos resistencias en serie, listo;
 // - en UNO el mismo cableado directo no levanta el motivo (5 V sobre 5 V);
 // - el dibujo saca el pin del punto medio del divisor y manda la segunda resistencia a GND;
-// - la pieza queda admitida en ESP32 pero NO generable: su protocolo no tiene backend todavía.
+// - la pieza queda admitida en ESP32; sin el backend de su protocolo NO es generable (el backend
+//   llegó en el corte de código: `codegen-pulso-eco.test.mjs`).
 //
 // Cada guard se verificó por mutación antes del commit (el detalle está en el mensaje del commit):
 // un test que sigue verde con la línea rota es un adorno.
@@ -439,25 +440,38 @@ test("VIS-5 en el navegador las dos resistencias y el sensor quedan en UN solo g
 // Generabilidad: admitido no es generable
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 admitido en ESP32, no en UNO (sin revisión del par); la lectura no tiene backend y lo dice con datos: ninguna falsa promesa", () => {
-  assert.ok(!Object.hasOwn(BACKENDS_DE_PROTOCOLO, "pulso-eco"), "cuando exista el backend este test cambia a propósito (corte de código)")
+// GEN-1 y GEN-2 afirmaban, en el corte de conocimiento (22cba64), que la pieza NO llegaba a
+// programa: el protocolo `pulso-eco` no tenía backend. El corte de código lo agregó y estos dos
+// tests cambiaron A PROPÓSITO (el propio GEN-1 lo avisaba). Lo que conservan: que la falta de
+// backend falla cerrado y con datos, y que el UNO sigue sin revisión. El programa en sí y el
+// driver se prueban en `codegen-pulso-eco.test.mjs`.
+test("GEN-1 admitido en ESP32, no en UNO (sin revisión del par); sin backend la lectura no está soportada y lo dice con datos; con backend, llega a programa en ESP32", () => {
   const g = generabilidad(K).componentes.find((c) => c.tipo === "hcsr04")
   assert.deepEqual(g.porPlaca.find((p) => p.placa === ESP32), { placa: ESP32, admitido: true, problemas: [] })
   const uno = g.porPlaca.find((p) => p.placa === UNO)
   assert.equal(uno.admitido, false)
   assert.ok(uno.problemas.some((p) => p.includes("sin revisión eléctrica humana para la placa")))
-  const d = g.capacidades.find((c) => c.capacidad === "distancia")
+  assert.deepEqual(g.generableEn, [ESP32])
+  assert.deepEqual(g.capacidades.find((c) => c.capacidad === "distancia").generableEn, [ESP32])
+  const sinBackend = Object.fromEntries(Object.entries(BACKENDS_DE_PROTOCOLO).filter(([p]) => p !== "pulso-eco"))
+  const sin = generabilidad(K, { protocolos: sinBackend }).componentes.find((c) => c.tipo === "hcsr04")
+  const d = sin.capacidades.find((c) => c.capacidad === "distancia")
   assert.deepEqual(d.lectura, { soportada: false, codigo: "CODEGEN_PROTOCOLO_SIN_BACKEND", datos: { tipo: "hcsr04", capacidad: "distancia", protocolo: "pulso-eco" }, mecanismo: null, protocolo: null })
   assert.deepEqual(d.generableEn, [])
-  assert.deepEqual(g.generableEn, [])
+  assert.deepEqual(sin.generableEn, [])
 })
 
-test("GEN-2 generarPrograma de un proyecto LISTO con hcsr04 falla cerrado con CODEGEN_PROTOCOLO_SIN_BACKEND y sin archivos", () => {
+test("GEN-2 generarPrograma de un proyecto LISTO con hcsr04: sin backend falla cerrado y sin archivos; con backend genera; sin divisor, nunca", () => {
   const p = proyecto(conDivisor(PINES_ESP32, regla))
   assert.equal(readinessDe(p).listo, true)
-  const r = generarPrograma(p, K)
+  const sinBackend = Object.fromEntries(Object.entries(BACKENDS_DE_PROTOCOLO).filter(([protocolo]) => protocolo !== "pulso-eco"))
+  const r = generarPrograma(p, K, { protocolos: sinBackend })
   assert.equal(r.ok, false)
   assert.equal(r.error.codigo, "CODEGEN_PROTOCOLO_SIN_BACKEND")
   assert.equal(r.error.datos.protocolo, "pulso-eco")
   assert.ok(!("archivos" in r))
+  assert.equal(generarPrograma(p, K).ok, true)
+  const directo = generarPrograma(proyecto(base(ESP32, PINES_ESP32, 0, [regla])), K)
+  assert.equal(directo.ok, false)
+  assert.equal(directo.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
 })
