@@ -127,6 +127,8 @@ export function porQueNoHayPrograma(error: ErrorCodegen, contexto?: ContextoDeLa
       return pieza === undefined ? TODAVIA_NO_SE_SABE_PROGRAMAR : `${INICIO} esta versión de Tecnia Bot no sabe comparar el número de la regla con lo que mide «${pieza}». Probá escribir la regla con otra unidad. ${SIGUE_VALIENDO}`
     }
     case "CODEGEN_SIN_ESCRITURA":
+    case "CODEGEN_ESCRITURA_SIN_BACKEND":
+    case "CODEGEN_ESCRITURA_INCOHERENTE":
     case "CODEGEN_REPOSO_NO_DECLARADO": {
       const pieza = piezaSenalada(datos, contexto)
       return pieza === undefined ? TODAVIA_NO_SE_SABE_PROGRAMAR : `${INICIO} esta versión de Tecnia Bot todavía no sabe manejar «${pieza}» como lo pide la regla. ${SIGUE_VALIENDO}`

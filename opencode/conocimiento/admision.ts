@@ -21,7 +21,7 @@
 import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
 import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
-import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
+import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
 import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "./anexos/pedagogia-es-AR.ts"
 import { PINES_VERIFICADOS_WOKWI } from "./anexos/golden-wokwi.ts"
@@ -282,6 +282,31 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
     fallaSemantica(`maximoPorProyecto no es un entero positivo (${String(componente.maximoPorProyecto)})`)
   }
   for (const a of componente.avisos ?? []) if (!(AVISOS_DE_COMPONENTE as readonly string[]).includes(a)) fallaSemantica(`aviso desconocido "${a}"`)
+  // Codegen servo: la escritura declarada tiene que ser coherente con la pieza. El terminal es una
+  // salida digital asignable que puede generar la señal; el protocolo está registrado; los tres
+  // tiempos son válidos y están en orden (pulso mínimo < pulso máximo < período); y cada acción
+  // tiene su valor en una propiedad, todas sobre el MISMO rango (el pulso es lineal sobre uno solo).
+  const escritura = componente.escritura
+  if (escritura !== undefined) {
+    const terminal = componente.terminales.find((t) => t.id === escritura.terminal)
+    if (!terminal || !terminal.asignable || terminal.electrica !== "digital" || terminal.direccion !== "salida" || terminal.requierePwm !== true) {
+      fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable con PWM`)
+    }
+    if (escritura.mecanismo !== "protocolo") fallaSemantica(`escritura: mecanismo desconocido "${String(escritura.mecanismo)}"`)
+    if (!Object.hasOwn(PROTOCOLOS_DE_ESCRITURA, escritura.protocolo)) fallaSemantica(`escritura: protocolo desconocido "${escritura.protocolo}"`)
+    const tiempos = [escritura.pulsoEnMinimo, escritura.pulsoEnMaximo, escritura.periodo]
+    const tiemposValidos = tiempos.every((c) => esCantidadValida(c) && c.magnitud === "tiempo" && c.unidad === tiempos[0]?.unidad && c.valor > 0)
+    if (!tiemposValidos || !(escritura.pulsoEnMinimo.valor < escritura.pulsoEnMaximo.valor && escritura.pulsoEnMaximo.valor < escritura.periodo.valor)) {
+      fallaSemantica("escritura: los tiempos no son válidos o no están en orden (pulso mínimo < pulso máximo < período)")
+    }
+    const conValor = (componente.propiedades ?? []).filter((p) => p.estadoDe !== undefined)
+    for (const a of componente.acciones ?? []) if (!conValor.some((p) => p.estadoDe === a)) fallaSemantica(`escritura: la acción "${a}" no tiene una propiedad que le dé su valor`)
+    const [primera, ...resto] = conValor
+    if (primera && resto.some((p) => p.magnitud !== primera.magnitud || p.unidad !== primera.unidad || p.rango?.min?.valor !== primera.rango?.min?.valor || p.rango?.max?.valor !== primera.rango?.max?.valor)) {
+      fallaSemantica("escritura: las propiedades de las acciones no comparten magnitud, unidad y rango")
+    }
+    if (primera && !(primera.rango?.min?.valor < primera.rango?.max?.valor)) fallaSemantica("escritura: el rango de las propiedades no tiene ancho")
+  }
   const placasCompatibles = componente.compatibilidades?.placas ?? []
   for (const p of placasCompatibles) if (!conocimiento.placa(p)) fallaSemantica(`compatibilidad con placa inexistente "${p}"`)
 

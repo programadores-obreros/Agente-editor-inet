@@ -19,6 +19,7 @@ import type { ComponentKnowledge } from "../conocimiento/conocimiento.ts"
 import { admitirPlaca, REVISIONES_DEL_ANEXO, type RevisionesElectricas } from "../conocimiento/admision.ts"
 import type { BackendDeProtocolo } from "./protocolos.ts"
 import { BACKENDS_DE_PROTOCOLO } from "./protocolos.ts"
+import type { BackendDeEscritura } from "./escrituras.ts"
 import { admisionDeTipoEnPlaca, resolverEscritura, resolverLectura, type CodigoErrorCodegen } from "./programa.ts"
 
 export interface OpcionesGenerabilidad {
@@ -26,6 +27,8 @@ export interface OpcionesGenerabilidad {
   readonly revisiones?: RevisionesElectricas
   /** Backends de lectura por protocolo; por defecto, los de `protocolos.ts`. */
   readonly protocolos?: Readonly<Record<string, BackendDeProtocolo>>
+  /** Backends de escritura por protocolo; por defecto, los de `escrituras.ts`. */
+  readonly escrituras?: Readonly<Record<string, readonly BackendDeEscritura[]>>
 }
 
 export interface PlacaGenerable {
@@ -108,17 +111,26 @@ export function generabilidad(conocimiento: ComponentKnowledge, opciones: Opcion
       return { capacidad: capacidad.id, lectura, generableEn: lectura.soportada ? admitidoEn : [] }
     })
 
+    // Codegen servo: una escritura puede depender de la placa (el temporizador es de cada familia),
+    // así que se resuelve PARA CADA placa donde el tipo está admitido. `escritura` cuenta si el
+    // backend la sabe hacer en alguna; si en ninguna, por qué no en la primera (o, sin ninguna
+    // placa admitida, sin placa: una escritura por nivel no la necesita).
     const acciones: AccionGenerable[] = (componente.acciones ?? []).map((accion) => {
-      const r = resolverEscritura(componente, accion)
-      const escritura: SoporteDelBackend = r.ok ? soportada() : { soportada: false, codigo: r.falla.codigo, datos: r.falla.datos }
-      return { accion, escritura, generableEn: escritura.soportada ? admitidoEn : [] }
+      const porPlacaAdmitida = admitidoEn.map((id) => {
+        const placa = conocimiento.placa(id)
+        return { placa: id, r: resolverEscritura(componente, accion, placa ? { conocimiento, placa, escrituras: opciones.escrituras } : undefined) }
+      })
+      const generableEn = porPlacaAdmitida.filter((x) => x.r.ok).map((x) => x.placa)
+      const referencia = porPlacaAdmitida.find((x) => x.r.ok)?.r ?? porPlacaAdmitida[0]?.r ?? resolverEscritura(componente, accion)
+      const escritura: SoporteDelBackend = referencia.ok ? soportada() : { soportada: false, codigo: referencia.falla.codigo, datos: referencia.falla.datos }
+      return { accion, escritura, generableEn }
     })
 
     // Un pasivo (sin capacidades ni acciones) entra si está admitido. Uno que mide o actúa, sólo
     // si el backend soporta algo de lo que hace.
     const hace = capacidades.length + acciones.length > 0
-    const algoSoportado = capacidades.some((c) => c.lectura.soportada) || acciones.some((a) => a.escritura.soportada)
-    return { tipo: componente.id, porPlaca, capacidades, acciones, generableEn: !hace || algoSoportado ? admitidoEn : [] }
+    const dondeHaceAlgo = new Set([...capacidades.flatMap((c) => c.generableEn), ...acciones.flatMap((a) => a.generableEn)])
+    return { tipo: componente.id, porPlaca, capacidades, acciones, generableEn: !hace ? admitidoEn : admitidoEn.filter((id) => dondeHaceAlgo.has(id)) }
   })
 
   return { placas, componentes }

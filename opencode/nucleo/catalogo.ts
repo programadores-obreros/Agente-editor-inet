@@ -18,7 +18,7 @@ import type { ComportamientoRegla } from "./ir.ts"
 import type { Motivo } from "./motivos.ts"
 import { canonicalizar, clonarProfundo, congelarProfundo } from "./canonico.ts"
 import type { AVISOS_DE_COMPONENTE, CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
-import { PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
+import { PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // Tipos (T_diseno_consolidado.md §4.1)
@@ -184,6 +184,8 @@ export interface ComponenteDatos {
   readonly acciones?: readonly string[]
   /** CK-SERVO: ver `PropiedadDeclarada`. Entra al hash. */
   readonly propiedades?: readonly PropiedadDeclarada[]
+  /** Codegen servo: ver `EscrituraDeAccion`. Entra al hash. */
+  readonly escritura?: EscrituraDeAccion
   /**
    * CK-SERVO: cuántas piezas de este tipo admite UN proyecto. Es un límite declarado, no un
    * cálculo: el servo se autoriza de a uno porque su consumo no está demostrado contra el riel de
@@ -213,6 +215,28 @@ export interface PropiedadDeclarada {
   readonly unidad: Unidad
   readonly rango: Rango
   readonly estadoDe?: string
+}
+
+/**
+ * Codegen servo: CÓMO recibe físicamente la pieza el estado que le pide una acción. Espejo de
+ * `LecturaDeCapacidad`: dice qué protocolo entiende la pieza y sus números, nunca cómo se
+ * implementa. Ausente = el actuador se escribe por el nivel de su terminal (la derivación por
+ * topología de Codegen S1: un LED).
+ *
+ * Con `pulso-de-posicion`: el valor de cada acción es el de la propiedad que la nombra
+ * (`PropiedadDeclarada.estadoDe`). El ancho del pulso es LINEAL entre `pulsoEnMinimo` (para el
+ * mínimo del rango de esa propiedad) y `pulsoEnMaximo` (para el máximo).
+ */
+export interface EscrituraDeAccion {
+  /** Terminal asignable de SALIDA por el que la placa manda la señal. */
+  readonly terminal: string
+  readonly mecanismo: "protocolo"
+  readonly protocolo: keyof typeof PROTOCOLOS_DE_ESCRITURA
+  /** Cada cuánto se repite el pulso (magnitud `tiempo`). */
+  readonly periodo: Cantidad
+  /** Ancho del pulso para el mínimo y para el máximo del rango de la propiedad (magnitud `tiempo`). */
+  readonly pulsoEnMinimo: Cantidad
+  readonly pulsoEnMaximo: Cantidad
 }
 
 export type DefectoDePropiedad =
@@ -389,6 +413,7 @@ export function proyeccionSemanticaCatalogo(datos: DatosCatalogo): unknown {
         requisitos: c.requisitos,
         acciones: c.acciones,
         propiedades: c.propiedades,
+        escritura: c.escritura,
         maximoPorProyecto: c.maximoPorProyecto,
         avisos: c.avisos,
         compatibilidades: c.compatibilidades,
@@ -399,6 +424,8 @@ export function proyeccionSemanticaCatalogo(datos: DatosCatalogo): unknown {
     acciones: DEFINICIONES_ACCION,
     // CK-CG1: lo que significa cada protocolo de `Capacidad.lectura` es semántica del catálogo.
     protocolosDeLectura: PROTOCOLOS_DE_LECTURA,
+    // Codegen servo: ídem para lo que significa cada protocolo de `ComponenteDatos.escritura`.
+    protocolosDeEscritura: PROTOCOLOS_DE_ESCRITURA,
   }
 }
 

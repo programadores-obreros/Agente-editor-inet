@@ -162,7 +162,7 @@ test("6 sin ids de placas, componentes ni protocolos escritos en la proyección 
   const fuente = sinComentarios(readFileSync(join(REPO, "opencode/codegen/generabilidad.ts"), "utf8"))
   for (const f of ["admitirPlaca(", "admisionDeTipoEnPlaca(", "resolverLectura(", "resolverEscritura("]) assert.ok(fuente.includes(f), f)
   const programa = sinComentarios(readFileSync(join(REPO, "opencode/codegen/programa.ts"), "utf8"))
-  for (const f of ["admisionDeTipoEnPlaca(conocimiento, tipo, placa.id, revisiones)", "resolverLectura(conocimiento, catSensor, capacidad, backends)", "resolverEscritura(catActuador, entonces.accion)"]) assert.ok(programa.includes(f), `generarPrograma usa ${f}`)
+  for (const f of ["admisionDeTipoEnPlaca(conocimiento, tipo, placa.id, revisiones)", "resolverLectura(conocimiento, catSensor, capacidad, backends)", "resolverEscritura(catActuador, entonces.accion, { conocimiento, placa, escrituras: opciones.escrituras })"]) assert.ok(programa.includes(f), `generarPrograma usa ${f}`)
 })
 
 test("6b equivalencia con el gate final: para cada (sensor de temperatura, placa), generableEn coincide con lo que hace generarPrograma", () => {

@@ -1,5 +1,6 @@
-// CK-SERVO, corte V-1: el micro servo SG90 entra al catálogo. Visible y armable en ESP32 DevKit V1;
-// todavía NO llega a programa (el generador no sabe escribir una posición: eso es el corte V-2).
+// CK-SERVO, corte V-1: el micro servo SG90 entra al catálogo. Visible y armable en ESP32 DevKit V1.
+// En V-1 todavía NO llegaba a programa; el corte V-2 (`codegen-servo.test.mjs`) le dio escritura,
+// y GEN-1 de acá abajo pasó de afirmar «no es generable» a afirmar dónde sí y dónde no.
 //
 // Qué trae de nuevo, y por lo tanto qué protege este archivo:
 // - un actuador que no se prende ni se apaga: dos estados objetivo complementarios, `mover` y
@@ -390,18 +391,19 @@ test("VOC-1 el agente recibe lo que tiene que mandar: las dos posiciones requeri
 // Generación: todavía no
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 el servo está admitido en ESP32 pero NO es generable: ninguna de sus dos acciones tiene escritura, y generarPrograma falla cerrado y sin archivos", () => {
+// Hasta el corte V-2 este test afirmaba lo contrario (`generableEn: []`, `CODEGEN_SIN_ESCRITURA`):
+// era cierto entonces. Se reescribió a propósito, no se «arregló»: el detalle del programa está
+// en `codegen-servo.test.mjs`; acá queda la frontera, que es lo que V-1 protegía.
+test("GEN-1 el servo es generable SÓLO en la placa revisada que tiene el temporizador; en el UNO no, y ahí generarPrograma falla cerrado y sin archivos", () => {
   const g = generabilidad(K).componentes.find((c) => c.tipo === SERVO)
-  assert.deepEqual(g.generableEn, [])
+  assert.deepEqual(g.generableEn, [ESP32])
   assert.deepEqual(g.acciones.map((a) => [a.accion, a.escritura.soportada, a.escritura.codigo, a.generableEn]), [
-    ["mover", false, "CODEGEN_SIN_ESCRITURA", []],
-    ["volver", false, "CODEGEN_SIN_ESCRITURA", []],
+    ["mover", true, null, [ESP32]],
+    ["volver", true, null, [ESP32]],
   ])
-  const p = proyecto(base(POSICIONES, [reglaCon("mover")]))
-  assert.equal(readinessDe(p).listo, true)
-  const r = generarPrograma(p, K)
+  assert.equal(g.porPlaca.find((a) => a.placa === UNO).admitido, false)
+  const enUno = base(POSICIONES, [reglaCon("mover")], "D9").map(([tipo, payload]) => (tipo === "SetPlaca" ? [tipo, { placa: UNO }] : tipo === "AsignarPin" && payload.componente === "cmp-0" ? [tipo, { ...payload, pin: "D2" }] : [tipo, payload]))
+  const r = generarPrograma(proyecto(enUno), K)
   assert.equal(r.ok, false)
-  assert.equal(r.error.codigo, "CODEGEN_SIN_ESCRITURA")
-  assert.equal(r.error.datos.tipo, SERVO)
   assert.equal("archivos" in r, false)
 })
