@@ -21,8 +21,9 @@
 import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
 import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
-import { CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
+import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
+import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "./anexos/pedagogia-es-AR.ts"
 import { PINES_VERIFICADOS_WOKWI } from "./anexos/golden-wokwi.ts"
 import { REVISIONES_DE_COMPONENTE, REVISIONES_DE_PLACA, type RevisionDeComponente, type RevisionDePlaca } from "./anexos/revision-electrica.ts"
 import type { ComponentKnowledge } from "./conocimiento.ts"
@@ -260,6 +261,27 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       }
     }
   }
+  // CK-SERVO: una propiedad declarada tiene que tener unidad y rango coherentes, y si dice de qué
+  // acción es el valor, esa acción tiene que ser una que la pieza ofrece (y no repetirse).
+  const idsPropiedades = new Set<string>()
+  const accionesConValor = new Set<string>()
+  for (const p of componente.propiedades ?? []) {
+    if (idsPropiedades.has(p.id)) fallaSemantica(`propiedad "${p.id}" duplicada`)
+    idsPropiedades.add(p.id)
+    if (!unidadesDeMagnitud(p.magnitud).includes(p.unidad as string)) fallaSemantica(`propiedad "${p.id}" con unidad incoherente`)
+    const rangoValido =
+      esCantidadValida(p.rango?.min) && esCantidadValida(p.rango?.max) && p.rango.min.valor <= p.rango.max.valor && [p.rango.min, p.rango.max].every((c) => c.magnitud === p.magnitud && c.unidad === p.unidad)
+    if (!rangoValido) fallaSemantica(`propiedad "${p.id}" con rango inválido`)
+    if (p.estadoDe !== undefined) {
+      if (!(componente.acciones ?? []).includes(p.estadoDe)) fallaSemantica(`propiedad "${p.id}": estadoDe nombra una acción que la pieza no ofrece ("${p.estadoDe}")`)
+      if (accionesConValor.has(p.estadoDe)) fallaSemantica(`propiedad "${p.id}": la acción "${p.estadoDe}" ya tiene otra propiedad`)
+      accionesConValor.add(p.estadoDe)
+    }
+  }
+  if (componente.maximoPorProyecto !== undefined && (!Number.isInteger(componente.maximoPorProyecto) || componente.maximoPorProyecto < 1)) {
+    fallaSemantica(`maximoPorProyecto no es un entero positivo (${String(componente.maximoPorProyecto)})`)
+  }
+  for (const a of componente.avisos ?? []) if (!(AVISOS_DE_COMPONENTE as readonly string[]).includes(a)) fallaSemantica(`aviso desconocido "${a}"`)
   const placasCompatibles = componente.compatibilidades?.placas ?? []
   for (const p of placasCompatibles) if (!conocimiento.placa(p)) fallaSemantica(`compatibilidad con placa inexistente "${p}"`)
 
@@ -336,6 +358,25 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
   // ── pedagogía (check 10) ──
   let pedagogia = conocimiento.nombre("componente", componente.id) !== undefined
   if (!pedagogia) problemas.push("pedagogia: sin nombre es-AR")
+  // CK-SERVO: lo que la pieza declara y el alumno va a leer tiene que tener su texto.
+  for (const p of componente.propiedades ?? []) {
+    if (etiquetaDePropiedad(p.id) === undefined) {
+      problemas.push(`pedagogia: propiedad "${p.id}" caería al id crudo`)
+      pedagogia = false
+    }
+  }
+  for (const a of componente.avisos ?? []) {
+    if (textoDeAvisoDeComponente(a) === undefined) {
+      problemas.push(`pedagogia: aviso "${a}" sin texto`)
+      pedagogia = false
+    }
+  }
+  for (const a of componente.clase === "actuador" ? (componente.acciones ?? []) : []) {
+    if (etiquetaDeEstadoObjetivo(a) === undefined) {
+      problemas.push(`pedagogia: acción "${a}" caería al id crudo`)
+      pedagogia = false
+    }
+  }
   for (const t of componente.terminales) {
     if (conocimiento.etiquetaDeTerminal(componente.id, t.id) === undefined) {
       problemas.push(`pedagogia: terminal "${t.id}" caería al id crudo`)

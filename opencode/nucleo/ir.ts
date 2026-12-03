@@ -57,7 +57,10 @@ export const COMPARADORES = [">", "<", ">=", "<="] as const
 export type Comparador = (typeof COMPARADORES)[number]
 
 /** Mismo criterio que `COMPARADORES` — ver comentario de arriba. */
-export const ACCIONES = ["encender", "apagar"] as const
+// CK-SERVO: `mover`/`volver` son los dos estados objetivo de un actuador de POSICIÓN (un servo):
+// «está en su posición de trabajo» y «está en su posición de reposo». Siguen sin parámetro: el
+// ángulo de cada una vive en el componente (`Componente.propiedades`), no en la regla.
+export const ACCIONES = ["encender", "apagar", "mover", "volver"] as const
 export type Accion = (typeof ACCIONES)[number]
 
 // Phase 3 (vertical #1, contrato B2): una regla puede estar INCOMPLETA y seguir siendo

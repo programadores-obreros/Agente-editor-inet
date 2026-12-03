@@ -142,6 +142,9 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // de la clase en el bundle vendorizado (sha256 4f860e90…a06d) el 2026-12-02: VCC, TRIG, ECHO,
   // GND (= docs/wokwi-pinout-dump.md:81). Dibuja el módulo clásico de cuatro patas.
   hcsr04: "wokwi-hc-sr04",
+  // CK-SERVO: `wokwi-servo`, ya definido en el mismo bundle (sin asset nuevo). `pinInfo` leído de
+  // la clase en el bundle vendorizado el 2026-12-03: GND, V+, PWM (= docs/wokwi-pinout-dump.md:80).
+  "servo-sg90": "wokwi-servo",
 }
 
 /**
@@ -188,6 +191,8 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   dht11: { vcc: "VCC", senal: "DATA", gnd: "GND" },
   // CK-HCSR04: las cuatro patas del modelo van a las cuatro de la pieza, con el mismo nombre.
   hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
+  // CK-SERVO: los tres cables del modelo van a las tres patas de la pieza.
+  "servo-sg90": { vcc: "V+", senal: "PWM", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

@@ -140,11 +140,16 @@ test("CAT-3 distancia en cm, 2 a 400, resolución 0,3; se dispara por Trig y se 
   assert.deepEqual(PROTOCOLOS_DE_LECTURA["pulso-eco"], { familia: "pulso-eco" })
 })
 
-test("CAT-4 identidad: 2.5.0 con el hash fijado; la anterior es 2.4.0; los dos campos nuevos son semántica (cambiarlos cambia el hash)", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.5.0")
+test("CAT-4 identidad: el catálogo activo es el fijado; los dos campos nuevos son semántica (cambiarlos cambia el hash)", () => {
+  // Este test afirmaba los literales "2.5.0" y la identidad anterior "2.4.0": dejaron de ser
+  // ciertos cuando CK-SERVO subió el catálogo a 2.6.0 (lo mismo que ya le había pasado al test
+  // del DHT11 con este corte). Ahora lee la fixture, que es la única fuente de la identidad
+  // vigente; lo que sigue protegiendo es lo suyo: que `nivelDeSalida` y `terminalDeDisparo`
+  // entran al hash.
+  assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.4.0", hash: "df364a3186afb53b64fe657b94c162ed7a346a989b175e24d86e84d9b59057c4" })
+  assert.notEqual(CATALOGO_FIJADO.anterior.hash, CATALOGO_FIJADO.hash)
   const hashCon = (transformar) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === "hcsr04" ? transformar(c) : c)), placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashCon((c) => c), K.catalogo.hash)
   const sinNivel = hashCon((c) => ({ ...c, terminales: c.terminales.map(({ nivelDeSalida, ...t }) => t) }))

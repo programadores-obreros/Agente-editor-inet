@@ -292,7 +292,13 @@ test("15: un Pulsador usado como actuador da ACTUADOR_INVALIDO y ACCION_NO_SOPOR
 test("17: la relación complementaria es semántica: está en la proyección del hash y quitarla cambia el hash", () => {
   const datos = { version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }
   const proyeccion = proyeccionSemanticaCatalogo(datos)
-  assert.deepEqual(proyeccion.acciones, [{ id: "encender", complementaria: "apagar" }, { id: "apagar", complementaria: "encender" }])
+  // CK-SERVO sumó el par `mover` ↔ `volver` (un actuador de posición). El par binario no cambió.
+  assert.deepEqual(proyeccion.acciones, [
+    { id: "encender", complementaria: "apagar" },
+    { id: "apagar", complementaria: "encender" },
+    { id: "mover", complementaria: "volver" },
+    { id: "volver", complementaria: "mover" },
+  ])
   assert.equal(sha256Hex(canonicalizar(proyeccion)), catalogo.hash)
   const sinComplemento = { ...proyeccion, acciones: proyeccion.acciones.map(({ id }) => ({ id })) }
   assert.notEqual(sha256Hex(canonicalizar(sinComplemento)), catalogo.hash)

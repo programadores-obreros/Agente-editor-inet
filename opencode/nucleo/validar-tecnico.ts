@@ -37,7 +37,7 @@
 
 import type { Proyecto, Componente } from "./ir.ts"
 import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, Unidad } from "./catalogo.ts"
-import { asignarPin, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
+import { asignarPin, evaluarPropiedades, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
 import type { Motivo } from "./motivos.ts"
 import { MAGNITUD_BOOLEANA, desenlaceDeCondicionBooleana } from "./estado-booleano.ts"
 
@@ -57,6 +57,7 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
 
   const pinesDePlaca = proyecto.placa ? catalogo.pinesDePlaca(proyecto.placa) : undefined
   const ocupacionPines = new Map<string, string>() // pinId → primer componente.id que lo tomó
+  const cantidadPorTipo = new Map<string, number>() // CK-SERVO: para `maximoPorProyecto`
 
   for (const componente of proyecto.componentes) {
     const compCatalogo = catalogo.obtenerComponente(componente.tipo)
@@ -131,6 +132,47 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
       motivos.push(m.entidad ? m : { ...m, entidad: { tipo: "componente", id: componente.id } })
     }
     motivos.push(...requisitosSinPiezaPropia(proyecto, componente, compCatalogo, catalogo))
+
+    // CK-SERVO: las propiedades que el tipo declara (las dos posiciones de un servo). Por dato,
+    // nunca por id de componente. Una pieza sin `propiedades` declaradas no se mira.
+    for (const defecto of evaluarPropiedades(compCatalogo, componente.propiedades)) {
+      const declarada = compCatalogo.propiedades?.find((p) => p.id === defecto.propiedad)
+      motivos.push({
+        codigo: "PROPIEDAD_INVALIDA",
+        categoria: "componente",
+        severidad: "blocking",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, ...defecto, minimo: declarada?.rango.min.valor, maximo: declarada?.rango.max.valor, unidad: declarada?.unidad },
+      })
+    }
+
+    // CK-SERVO: límite declarado de piezas de un tipo. Las primeras `maximo` quedan sanas; el
+    // motivo va en cada una que sobra, para que la vista marque cuál hay que quitar.
+    const cantidad = (cantidadPorTipo.get(compCatalogo.id) ?? 0) + 1
+    cantidadPorTipo.set(compCatalogo.id, cantidad)
+    if (compCatalogo.maximoPorProyecto !== undefined && cantidad > compCatalogo.maximoPorProyecto) {
+      motivos.push({
+        codigo: "LIMITE_DE_PIEZAS_EXCEDIDO",
+        categoria: "componente",
+        severidad: "blocking",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, maximo: compCatalogo.maximoPorProyecto },
+      })
+    }
+
+    // CK-SERVO: lo que la pieza avisa de sí misma. No bloquea: el motor no puede comprobarlo.
+    for (const aviso of compCatalogo.avisos ?? []) {
+      motivos.push({
+        codigo: "AVISO_DE_COMPONENTE",
+        categoria: "componente",
+        severidad: "warning",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, aviso },
+      })
+    }
   }
 
   // Phase 1.1 (hallazgo externo E1-03): capacidad/magnitud/unidad de cada
