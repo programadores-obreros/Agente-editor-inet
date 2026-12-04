@@ -80,6 +80,12 @@ export type CodigoErrorCodegen =
   /** Codegen servo: la escritura declarada no se puede cumplir tal cual (terminal, tiempos, propiedad, valor o canales). */
   | "CODEGEN_ESCRITURA_INCOHERENTE"
   /**
+   * U-5a: la señal de esa pieza sólo sale por los pines que la placa declara como salidas del
+   * temporizador, y la pieza está en otro (o la placa no declara ninguno). `datos.pinesValidos`
+   * trae cuáles sirven. Es un código aparte del anterior porque el arreglo es otro: mover un cable.
+   */
+  | "CODEGEN_PIN_SIN_TEMPORIZADOR"
+  /**
    * H-02: un dato no se puede escribir en el programa sin cambiar lo que el programa dice
    * (`CODEGEN_IDENTIFICADOR_INVALIDO`: un id de la IR o del catálogo no forma un identificador
    * C++; `CODEGEN_DATO_NO_EMITIBLE`: un texto, un número o un valor del `.ini` no entra en su
@@ -583,6 +589,16 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
     let escrituraPlan: EscrituraPlan
     if (escritura.kind === "nivel") escrituraPlan = { kind: "nivel", nivelObjetivo: escritura.nivelObjetivo, nivelReposo: escritura.nivelReposo }
     else {
+      // U-5a: hay temporizadores que sólo salen por algunos pines. En otro pin el driver compila y
+      // no mueve nada (un OK falso), así que se frena acá, que es donde ya se conoce el pin. Se
+      // mira si el backend lo pide o si la placa declara salidas para ese temporizador; un backend
+      // que las necesita en una placa que no las declara no tiene ningún pin válido (falla cerrado).
+      const { temporizador } = escritura.backend
+      const declaradas = placa.backends.platformio.salidasDeTemporizador
+      const salidasDelTemporizador = declaradas !== undefined && Object.hasOwn(declaradas, temporizador) ? declaradas[temporizador] : undefined
+      if ((escritura.backend.salidas === "del-temporizador" || salidasDelTemporizador !== undefined) && !salidasDelTemporizador?.includes(pin.pin)) {
+        return falla("CODEGEN_PIN_SIN_TEMPORIZADOR", { comportamiento: regla.id, componente: actuador.id, tipo: catActuador.id, terminal: escritura.terminal, pin: pin.pin, placa: placa.id, temporizador, pinesValidos: [...(salidasDelTemporizador ?? [])] })
+      }
       const posicion = (propiedad: PropiedadDeclarada): PosicionPlan | undefined => {
         const valor = actuador.propiedades[propiedad.id]
         const pulsoUs = pulsoDePosicion(propiedad, valor, escritura.pulsoEnMinimoUs, escritura.pulsoEnMaximoUs)

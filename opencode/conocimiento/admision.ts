@@ -450,6 +450,19 @@ export function admitirPlaca(conocimiento: ComponentKnowledge, id: string, revis
   for (const [destino, terminal] of Object.entries(placa.destinosDeRiel)) {
     if (!idsPotencia.has(terminal)) fallaSemantica(`destino de riel ${destino} → "${terminal}" no es un terminal de potencia`)
   }
+  // U-5a: las salidas de un temporizador son un dato de la placa que el generador usa para
+  // rechazar un pin. Si el dato está mal (un temporizador que la placa no ofrece, una lista vacía,
+  // un pin que no existe o que no es salida) el rechazo señalaría pines que no sirven.
+  const temporizadores = placa.backends.platformio.temporizadores ?? []
+  for (const [temporizador, salidas] of Object.entries(placa.backends.platformio.salidasDeTemporizador ?? {})) {
+    if (!temporizadores.includes(temporizador)) fallaSemantica(`salidasDeTemporizador nombra "${temporizador}", que la placa no declara en temporizadores`)
+    if (salidas.length === 0) fallaSemantica(`salidasDeTemporizador de "${temporizador}" no tiene ningún pin`)
+    for (const pin of salidas) {
+      const registro = placa.pines.find((p) => p.id === pin)
+      if (!registro) fallaSemantica(`salida "${pin}" del temporizador "${temporizador}" no es un pin de la placa`)
+      else if (!registro.capacidades.salidaDigital) fallaSemantica(`salida "${pin}" del temporizador "${temporizador}" no es una salida digital`)
+    }
+  }
 
   // ── eléctrico (revisión humana) ──
   let electrico = semantico

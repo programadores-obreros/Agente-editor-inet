@@ -394,7 +394,14 @@ test("VOC-1 el agente recibe lo que tiene que mandar: las dos posiciones requeri
 // Hasta el corte V-2 este test afirmaba lo contrario (`generableEn: []`, `CODEGEN_SIN_ESCRITURA`):
 // era cierto entonces. Se reescribió a propósito, no se «arregló»: el detalle del programa está
 // en `codegen-servo.test.mjs`; acá queda la frontera, que es lo que V-1 protegía.
-test("GEN-1 el servo es generable SÓLO en la placa revisada que tiene el temporizador; en el UNO no, y ahí generarPrograma falla cerrado y sin archivos", () => {
+//
+// Corte U-5a: el título decía «SÓLO en la placa revisada que tiene el temporizador; en el UNO no».
+// Desde U-5a el UNO también tiene temporizador y backend, y el servo de este test está en D9, que
+// es una de sus salidas: lo ÚNICO que sigue frenando al UNO es que el par (servo, UNO) no tiene
+// revisión eléctrica firmada. El test afirmaba `ok === false` sin mirar el motivo, así que habría
+// seguido verde aunque el motivo cambiara; ahora lo fija (`CODEGEN_NO_ADMITIDO`, por la pieza).
+// Si alguien suma el par al anexo, este test se pone rojo: es a propósito, hay que reescribirlo.
+test("GEN-1 el servo es generable SÓLO donde su revisión eléctrica está firmada; en el UNO hay backend pero no revisión, y ahí generarPrograma falla cerrado y sin archivos", () => {
   const g = generabilidad(K).componentes.find((c) => c.tipo === SERVO)
   assert.deepEqual(g.generableEn, [ESP32])
   assert.deepEqual(g.acciones.map((a) => [a.accion, a.escritura.soportada, a.escritura.codigo, a.generableEn]), [
@@ -406,4 +413,6 @@ test("GEN-1 el servo es generable SÓLO en la placa revisada que tiene el tempor
   const r = generarPrograma(proyecto(enUno), K)
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
+  assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
+  assert.deepEqual(r.error.datos.noAdmitidos.map((x) => [x.kind, x.id]), [["componente", SERVO]])
 })

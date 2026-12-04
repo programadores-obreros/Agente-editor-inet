@@ -89,6 +89,15 @@ export interface BackendsPlaca {
      * por este id; sin el id, la placa no tiene ese backend y el generador falla cerrado.
      */
     readonly temporizadores?: readonly string[]
+    /**
+     * U-5a: pines por los que sale cada temporizador de `temporizadores`, cuando NO sale por
+     * cualquiera. La clave es el id del temporizador; cada valor referencia un `RegistroPin.id`.
+     * Es un hecho del chip y del core, atado a la versión de la plataforma igual que la lista de
+     * arriba. Un temporizador sin entrada acá sale por cualquier pin que el backend acepte; uno
+     * cuyo backend dice que sólo sale por sus salidas y no las tiene declaradas no genera
+     * (`codegen/programa.ts` falla cerrado). `admitirPlaca` comprueba que el dato sea coherente.
+     */
+    readonly salidasDeTemporizador?: Readonly<Record<string, readonly string[]>>
   }
 }
 
@@ -322,7 +331,19 @@ const PLACA_ARDUINO_UNO: Placa = {
   schemaVersion: "1.0.0",
   alias: ["uno", "arduino uno", "arduino", "arduino uno original", "arduino uno clon"],
   backends: {
-    platformio: { board: "uno", platform: "atmelavr@5.2.0", framework: "arduino" }, // ejemplos/blink-uno/platformio.ini:4-6
+    // ejemplos/blink-uno/platformio.ini:4-6 (board, platform, framework).
+    // U-5a (decisión del dueño, 2026-12-04: el servo se maneja sin librería, con el temporizador
+    // de 16 bits a mano). El id ata el supuesto de reloj: el driver da 50 Hz sólo a 16 MHz
+    // (`boards.txt` del core: `uno.build.f_cpu=16000000L`). Ese temporizador sale únicamente por
+    // D9 y D10: `variants/standard/pins_arduino.h` de atmelavr@5.2.0 pone `TIMER1A` y `TIMER1B` en
+    // las posiciones 9 y 10 de su tabla. Va en `backends`: no entra al hash del catálogo.
+    platformio: {
+      board: "uno",
+      platform: "atmelavr@5.2.0",
+      framework: "arduino",
+      temporizadores: ["timer1-icr-16mhz"],
+      salidasDeTemporizador: { "timer1-icr-16mhz": ["D9", "D10"] },
+    },
   },
   voltaje: "5V",
   adcMax: 1023, // circuito.ts:707
