@@ -94,6 +94,12 @@ const CONFLICTO = { error: "conflicto", version: 5, actualizado: 1_764_600_000_0
 const FALLAS_COMUNES = [
   [{ status: 401, cuerpo: { error: "sesion-invalida" } }, { estado: "sesion-invalida" }],
   [{ status: 429, cuerpo: { error: "demasiados-pedidos" } }, { estado: "demasiados-pedidos" }],
+  // Agregado 6 (borrador): «ocupada» sólo con el código de la plataforma. Un 503 pelado, o
+  // el código en otro número, es un error cualquiera.
+  [{ status: 503, cuerpo: { error: "ocupado" } }, { estado: "ocupada" }],
+  [{ status: 503, cuerpo: "<html>Service Unavailable</html>" }, { estado: "error", http: 503, detalle: "HTTP 503" }],
+  [{ status: 503, cuerpo: { error: "interno" } }, { estado: "error", http: 503, detalle: "interno" }],
+  [{ status: 500, cuerpo: { error: "ocupado" } }, { estado: "error", http: 500, detalle: "ocupado" }],
   [{ status: 500, cuerpo: { error: "interno" } }, { estado: "error", http: 500, detalle: "interno" }],
   [{ status: 404, cuerpo: { error: "ruta-desconocida" } }, { estado: "error", http: 404, detalle: "ruta-desconocida" }],
   [{ status: 404, cuerpo: "<html>Not Found</html>" }, { estado: "error", http: 404, detalle: "HTTP 404" }],
@@ -210,6 +216,13 @@ test("nombre: no caben las marcas de dirección del texto ni un nombre hecho só
   const familia = `${c(0x1f468)}${c(0x200d)}${c(0x1f469)}${c(0x200d)}${c(0x1f467)}`
   assert.equal(prepararNombre(`Proyecto ${familia}`), `Proyecto ${familia}`)
   assert.equal(prepararNombre(`a${c(0x200b)}b`), `a${c(0x200b)}b`, "con algo visible, un carácter invisible suelto no lo invalida")
+  // Uso privado: no tiene dibujo acordado, no cuenta como visible.
+  assert.equal(prepararNombre(c(0xe000)), null, "uso privado solo")
+  // Sin asignar en el Unicode de este Node (U+0378 lleva décadas reservado): ENTRA.
+  // Qué está asignado depende de la versión del motor; si el bot lo rechazara, un
+  // carácter nuevo entraría o no según la compu. Es la misma regla de la plataforma.
+  assert.equal(/\p{Cn}/u.test(c(0x378)), true, "la prueba necesita un punto de código que este Node tenga por no asignado")
+  assert.equal(prepararNombre(c(0x378)), c(0x378), "sin asignar: entra")
 })
 
 test("id: los que la base de datos reserva (__…__) no valen, y el bot no puede generar uno así", () => {
@@ -366,7 +379,12 @@ test("leer: pide ese proyecto y devuelve el circuito carácter por carácter", a
 test("leer: «no existe» y «está en la papelera» sólo si la plataforma lo dice con su código", async () => {
   const casos = [
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "sin-proyecto" }],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera" }],
+    // Agregado 5: `recuperable` sale «si» sólo con un `true` de verdad. Sin el campo, o con otra cosa, «no-se».
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, { estado: "en-papelera", recuperable: "no" }],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: "true" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: 1 } }, { estado: "en-papelera", recuperable: "no-se" }],
     // Un 404 o un 410 de otro lado (un proxy, una ruta mal armada) NO es «no existe».
     [{ status: 404, cuerpo: "<html>Not Found</html>" }, { estado: "error", http: 404, detalle: "HTTP 404" }],
     [{ status: 404, cuerpo: { error: "ruta-desconocida" } }, { estado: "error", http: 404, detalle: "ruta-desconocida" }],
@@ -473,7 +491,12 @@ test("guardar: un conflicto que no dice qué había no sirve para mostrárselo a
 test("guardar: «ya no existe», «está en la papelera», «no cabe» y el tope, cada uno con su nombre", async () => {
   const casos = [
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "sin-proyecto" }],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera" }],
+    // Agregado 5: `recuperable` sale «si» sólo con un `true` de verdad. Sin el campo, o con otra cosa, «no-se».
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, { estado: "en-papelera", recuperable: "no" }],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: "true" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: 1 } }, { estado: "en-papelera", recuperable: "no-se" }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "irJson" } }, { estado: "no-cabe", campo: "irJson" }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "resumen" } }, { estado: "no-cabe", campo: "resumen" }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "esquema" } }, { estado: "no-cabe", campo: "esquema" }],
@@ -657,7 +680,12 @@ test("crear: un conflicto en una versión mayor que 1 no es este crear y no se v
 
 test("crear: sobre un id que está en la papelera, sobre el tope y con un «no existe» que no corresponde", async () => {
   const casos = [
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera" }],
+    // Agregado 5: `recuperable` sale «si» sólo con un `true` de verdad. Sin el campo, o con otra cosa, «no-se».
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, { estado: "en-papelera", recuperable: "no" }],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: "true" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: 1 } }, { estado: "en-papelera", recuperable: "no-se" }],
     [{ status: 422, cuerpo: { error: "tope", de: "proyectos", max: 30 } }, { estado: "tope-de-proyectos", max: 30 }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "nombre" } }, { estado: "no-cabe", campo: "nombre" }],
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "respuesta-invalida", detalle: "la plataforma dijo que el proyecto no existe al crearlo" }],
@@ -709,7 +737,12 @@ test("renombrar: si la plataforma no devuelve el mismo nombre, no es «renombrad
 test("renombrar: cada respuesta con su nombre, y un nombre que no cumple no sale de la compu", async () => {
   const casos = [
     [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "sin-proyecto" }],
-    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera" }],
+    // Agregado 5: `recuperable` sale «si» sólo con un `true` de verdad. Sin el campo, o con otra cosa, «no-se».
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, { estado: "en-papelera", recuperable: "no" }],
+    [{ status: 410, cuerpo: { error: "en-papelera" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: "true" } }, { estado: "en-papelera", recuperable: "no-se" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: 1 } }, { estado: "en-papelera", recuperable: "no-se" }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "nombre" } }, { estado: "no-cabe", campo: "nombre" }],
     [{ status: 422, cuerpo: { error: "no-cabe", campo: "resumen" } }, { estado: "error", http: 422, detalle: "no-cabe" }],
     ...FALLAS_COMUNES,
@@ -782,4 +815,18 @@ test("el token no aparece en nada de lo que devuelven estas funciones", async ()
       assert.ok(!JSON.stringify(r).includes(TOKEN), JSON.stringify(r))
     }
   }
+})
+
+test("papelera: un 410 no es «quedó en la papelera»: el proyecto ya no está entre los activos, y dice si se puede recuperar", async () => {
+  // Agregado 5 del contrato. Un proyecto que se está borrando contesta 410 al DELETE.
+  for (const [cuerpo, recuperable] of [
+    [{ error: "en-papelera", recuperable: false }, "no"],
+    [{ error: "en-papelera", recuperable: true }, "si"],
+    [{ error: "en-papelera" }, "no-se"],
+  ]) {
+    const { fetchFalso } = crearFetchFalso({ status: 410, cuerpo })
+    assert.deepEqual(await mandarAPapelera(deps(fetchFalso), ID), { estado: "ya-no-esta", recuperable })
+  }
+  const otro = crearFetchFalso({ status: 410, cuerpo: { error: "otra-cosa" } })
+  assert.equal((await mandarAPapelera(deps(otro.fetchFalso), ID)).estado, "error")
 })

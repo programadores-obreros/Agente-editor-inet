@@ -257,3 +257,13 @@ test("cerrar sesión sólo dice cerrada si la plataforma lo confirmó", async ()
   const red = crearFetchFalso({ lanza: new TypeError("fetch failed") })
   assert.equal((await cerrarSesion(conSesion(red.fetchFalso))).estado, "sin-conexion")
 })
+
+test("leer la sesión trae cuándo vence sólo si la plataforma manda un entero mayor que cero", async () => {
+  const con = crearFetchFalso({ status: 200, cuerpo: { cuenta: CUENTA, vence: 1_900_000_000_000 } })
+  assert.deepEqual(await leerSesion(conSesion(con.fetchFalso)), { estado: "ok", cuenta: CUENTA, vence: 1_900_000_000_000 })
+  for (const raro of [0, -5, 1.5, "1900000000000", null, Number.MAX_SAFE_INTEGER + 2]) {
+    const { fetchFalso } = crearFetchFalso({ status: 200, cuerpo: { cuenta: CUENTA, vence: raro } })
+    // Sigue siendo una sesión válida: sólo que no se sabe cuándo vence.
+    assert.deepEqual(await leerSesion(conSesion(fetchFalso)), { estado: "ok", cuenta: CUENTA }, String(raro))
+  }
+})

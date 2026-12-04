@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Falla, FetchLike } from "./api.ts"
 import * as sesion from "./sesion-local.ts"
-import { crearSincronizador } from "./sincronizar.ts"
+import { SIN_CAUSA, crearSincronizador } from "./sincronizar.ts"
 import * as vuelta from "./servidor-vuelta.ts"
 import type { ServidorDeVuelta } from "./servidor-vuelta.ts"
 import * as vinculo from "./vinculo.ts"
@@ -75,6 +75,34 @@ export interface DependenciasCuenta {
   abrirNavegador: (url: string) => boolean
   /** Cuánto se espera la vuelta del navegador, en milisegundos. */
   esperaMs?: number
+  /** El reloj de esta compu, en milisegundos. Se inyecta sólo para poder probarlo. */
+  ahora?: () => number
+}
+
+const DIA_MS = 24 * 60 * 60 * 1000
+/** Con cuántos días de margen se avisa que el vínculo vence. El umbral es asunto del bot (obligación 10). */
+export const DIAS_DE_AVISO = 14
+
+/** La fecha como la lee un docente: «3/12/2026», en la hora de esta compu. */
+export function fechaCorta(ms: number): string {
+  const f = new Date(ms)
+  return `${f.getDate()}/${f.getMonth() + 1}/${f.getFullYear()}`
+}
+
+/**
+ * El aviso de que el vínculo vence pronto, o "" si falta mucho o no se sabe.
+ *
+ * Dice «vence el …» y nunca «vas a poder usarlo hasta el …»: antes de esa fecha
+ * el vínculo también puede dejar de valer (90 días sin uso, o lo cierran desde
+ * la web). Si según el reloj de esta compu ya venció pero la plataforma acaba de
+ * reconocer la sesión, el que está mal es el reloj: no se dice nada.
+ */
+export function avisoDeVencimiento(vence: number | undefined, ahora: number): string {
+  if (vence === undefined || ahora > vence) return ""
+  const dias = Math.floor((vence - ahora) / DIA_MS)
+  if (dias > DIAS_DE_AVISO) return ""
+  const falta = dias === 0 ? "falta menos de un día" : dias === 1 ? "falta 1 día" : `faltan ${dias} días`
+  return ` Este vínculo vence el ${fechaCorta(vence)} (${falta}). Después de esa fecha hay que vincular de nuevo; la memoria y los proyectos guardados en la cuenta no se pierden.`
 }
 
 export const VARIABLE_API = "TECNIA_PLATAFORMA_API"
@@ -119,6 +147,8 @@ function decirFalla(falla: Falla): string {
       return "la plataforma no reconoce la sesión"
     case "demasiados-pedidos":
       return "la plataforma pidió esperar un momento antes de volver a intentar"
+    case "ocupada":
+      return "la plataforma está ocupada en este momento; se puede repetir el pedido en un rato"
     case "respuesta-invalida":
       return "la plataforma contestó algo que no entiendo"
     case "error":
@@ -169,6 +199,8 @@ export function crearCuenta(deps: DependenciasCuenta): { ejecutar(accion: Accion
 
   // Uno solo por cuenta: recuerda qué memorias le mostró al docente antes de reemplazar.
   const sincronizador = api ? crearSincronizador({ fetch: deps.fetch, api, carpeta: deps.carpeta }) : null
+
+  const ahora = deps.ahora ?? Date.now
 
   let enCurso: IntentoEnCurso | null = null
   /** Por qué falló el último intento. Se dice una vez, en el próximo `estado`. */
@@ -254,12 +286,23 @@ export function crearCuenta(deps: DependenciasCuenta): { ejecutar(accion: Accion
     const cuenta = decirCuenta(local.sesion.cuenta)
     const remota = await vinculo.leerSesion({ fetch: deps.fetch, base: local.sesion.base, token: async () => local.sesion.token })
     if (remota.estado === "ok") {
-      return `${aviso}Tecnia Bot está vinculado con la cuenta de ${decirCuenta(remota.cuenta)}. Lo confirmé recién con la plataforma.`
+      // Se guarda el último `vence` junto a la sesión (obligación 10): es lo que
+      // después permite decir por qué dejó de valer. Si no se pudo guardar no se
+      // avisa: acá no se afirma nada sobre el disco, y el aviso de abajo sale de
+      // lo que acaba de contestar la plataforma.
+      if (remota.vence !== undefined && remota.vence !== local.sesion.vence) {
+        sesion.guardarSesionLocal({ ...local.sesion, vence: remota.vence }, deps.carpeta)
+      }
+      return `${aviso}Tecnia Bot está vinculado con la cuenta de ${decirCuenta(remota.cuenta)}. Lo confirmé recién con la plataforma.${avisoDeVencimiento(remota.vence, ahora())}`
     }
     if (remota.estado === "sesion-invalida") {
+      // La causa sólo se afirma si hay una fecha guardada y ya pasó (obligación 9).
+      // «ahora === vence» todavía no es vencido: la sesión vale hasta ese milisegundo.
+      const vence = local.sesion.vence
+      const causa = vence !== undefined && ahora() > vence ? "pasaron más de 180 días desde que se vinculó esta compu" : SIN_CAUSA
       const borrado = sesion.borrarSesionGuardada(deps.carpeta)
       const local2 = borrado.estado === "sin-sesion" ? "La borré de esta compu." : `No pude borrarla de esta compu (${borrado.ruta}).`
-      return `${aviso}Había una sesión de ${cuenta}, pero la plataforma ya no la reconoce (venció o se cerró desde la web). ${local2} Hay que vincular de nuevo.`
+      return `${aviso}Había una sesión de ${cuenta}, pero la plataforma ya no la reconoce: ${causa}. ${local2} Hay que vincular de nuevo.`
     }
     return `${aviso}En esta compu hay una sesión guardada de ${cuenta}, pero NO pude confirmarla: ${decirFalla(remota)}. No sé si sigue vigente.`
   }
@@ -330,7 +373,7 @@ export function crearCuenta(deps: DependenciasCuenta): { ejecutar(accion: Accion
     } else {
       const cierre = await vinculo.cerrarSesion({ fetch: deps.fetch, base: local.sesion.base, token: async () => local.sesion.token })
       if (cierre.estado === "cerrada") enPlataforma = "La plataforma confirmó que cerró la sesión."
-      else if (cierre.estado === "sesion-invalida") enPlataforma = "La plataforma ya no reconocía esa sesión (estaba vencida o cerrada)."
+      else if (cierre.estado === "sesion-invalida") enPlataforma = "La plataforma ya no reconocía esa sesión (pudo cerrarse desde la web, vencer o pasar mucho tiempo sin uso)."
       else {
         enPlataforma = `NO pude cerrar la sesión en la plataforma: ${decirFalla(cierre)}. Sigue abierta de su lado: el docente tiene que cerrarla desde su perfil en la web.`
       }

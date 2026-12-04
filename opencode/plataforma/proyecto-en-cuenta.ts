@@ -53,8 +53,16 @@ export interface Guardado {
   version: number
   /** El nombre que tenía en la plataforma la última vez que este lado lo supo. */
   nombre: string
-  /** La huella del circuito tal como quedó guardado. */
+  /** La huella del circuito de ESTA CARPETA en el momento en que coincidía con la cuenta. */
   huella: string
+  /**
+   * La huella del texto tal como está EN LA CUENTA, sólo cuando no es la misma que
+   * `huella`. Pasa al abrir un proyecto guardado: el motor lo deja en disco con otro
+   * número de revisión, así que el texto de la carpeta y el de la cuenta son el mismo
+   * circuito con dos textos distintos. Sin este dato, «¿la cuenta sigue teniendo lo
+   * que yo abrí?» no se podría contestar.
+   */
+  huellaEnCuenta?: string
 }
 
 export interface Pendiente {
@@ -118,7 +126,9 @@ function comoGuardado(x: unknown): Guardado | null {
   const p = comoBase(x)
   if (!p || !esObjeto(x)) return null
   if (typeof x.version !== "number" || !Number.isSafeInteger(x.version) || x.version < 1) return null
-  return { ...p, version: x.version }
+  if (x.huellaEnCuenta === undefined) return { ...p, version: x.version }
+  if (typeof x.huellaEnCuenta !== "string" || !HUELLA.test(x.huellaEnCuenta)) return null
+  return { ...p, version: x.version, huellaEnCuenta: x.huellaEnCuenta }
 }
 
 /**
