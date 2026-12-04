@@ -157,7 +157,21 @@ test("1 proyecto no listo → CODEGEN_PROYECTO_NO_LISTO con sus motivos, sin arc
   assert.ok(error2.datos.motivos.some((m) => m.codigo === "COMPORTAMIENTO_INCOMPLETO" && m.severidad === "blocking"))
 })
 
+// POR QUÉ CAMBIÓ (U-2, 2026-12-04). Este test usaba al Arduino UNO como EJEMPLO de placa sin
+// revisar: generaba con las revisiones reales y esperaba el rechazo. Con el UNO revisado, esa misma
+// llamada genera, y el caso «placa no admitida» se quedaba sin test. Ahora el ejemplo es el MISMO
+// proyecto con el anexo real menos las entradas del UNO (su placa y sus pares), inyectado por
+// `opciones.revisiones`: el rechazo sale del gate real y por la misma causa de antes. El control
+// del final se invirtió: antes hacían falta revisiones de prueba para que generara; ahora genera
+// con las reales, sin inyectar nada.
 test("2 placa / componente sin admisión eléctrica → CODEGEN_NO_ADMITIDO (la autoridad es admision.ts)", () => {
+  const sinElUno = {
+    placas: REVISIONES_DEL_ANEXO.placas.filter((r) => r.placa !== "arduino-uno"),
+    componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => r.placa !== "arduino-uno"),
+  }
+  // La precondición del ejemplo: el filtro saca algo (si el anexo no trajera al UNO, el test no diría nada).
+  assert.equal(sinElUno.placas.length, REVISIONES_DEL_ANEXO.placas.length - 1)
+  assert.ok(sinElUno.componentes.length < REVISIONES_DEL_ANEXO.componentes.length)
   const uno = construir(K, [
     ["SetPlaca", { placa: "arduino-uno" }],
     ["AgregarComponente", { tipo: "pulsador" }],
@@ -168,12 +182,15 @@ test("2 placa / componente sin admisión eléctrica → CODEGEN_NO_ADMITIDO (la 
     ["Conectar", { desde: { componente: "cmp-2", terminal: "a" }, hasta: { componente: "cmp-1", terminal: "anodo" } }],
     regla(BOOL("verdadero"), "cmp-1", "encender"),
   ])
-  const error = generarError(uno, "CODEGEN_NO_ADMITIDO")
+  const error = generarError(uno, "CODEGEN_NO_ADMITIDO", K, { revisiones: sinElUno })
   const ids = error.datos.noAdmitidos.map((x) => `${x.kind}:${x.id}`)
   assert.deepEqual(ids, ["placa:arduino-uno", "componente:led", "componente:pulsador", "componente:resistencia"])
-  // Con las revisiones humanas de esa placa, el MISMO backend genera: no hay otra ruta para el UNO.
-  const revisiones = revisionesCon({ placas: ["arduino-uno"], componentes: [["led", "arduino-uno"], ["pulsador", "arduino-uno"], ["resistencia", "arduino-uno"]] })
-  generarOk(uno, K, { revisiones })
+  assert.deepEqual(error.datos.noAdmitidos[0].problemas, ["electrico: sin revisión eléctrica humana"], "la placa se rechaza por la revisión que falta, y por nada más")
+  // Sólo con la revisión de la PLACA (sin los pares) sigue rechazado, y ya no por la placa.
+  const soloLaPlaca = { placas: REVISIONES_DEL_ANEXO.placas, componentes: sinElUno.componentes }
+  assert.deepEqual(generarError(uno, "CODEGEN_NO_ADMITIDO", K, { revisiones: soloLaPlaca }).datos.noAdmitidos.map((x) => `${x.kind}:${x.id}`), ["componente:led", "componente:pulsador", "componente:resistencia"])
+  // Con las revisiones humanas REALES de esa placa, el MISMO backend genera: no hay otra ruta para el UNO.
+  generarOk(uno)
 })
 
 test("3 lectura que la topología no permite derivar → CODEGEN_SIN_LECTURA (fail closed)", () => {

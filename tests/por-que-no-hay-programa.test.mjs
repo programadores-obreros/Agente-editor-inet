@@ -11,8 +11,11 @@
 //   - La ventana se mira por `cargarProgramaDe`, que es lo que llama la tool `vista-fisica` en
 //     producción: `programaParaVista` suelto acepta que no le pasen el proyecto y entonces da el
 //     texto general, así que probarlo suelto no decía nada de lo que ve el docente.
-//   - El texto esperado está ENTERO: una prueba que sólo buscara «Arduino UNO» seguiría verde si
-//     la lista «Por ahora programa» nombrara también al UNO.
+//   - El texto esperado está ENTERO: una prueba que sólo buscara el nombre de la placa seguiría
+//     verde si la lista «Por ahora programa» la nombrara también.
+//
+// U-2 (2026-12-04): el UNO pasó a estar revisado y ya no sirve de ejemplo de «placa que no se
+// programa». Los dos primeros tests usan ahora una placa sintética; el porqué está sobre ellos.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -56,25 +59,71 @@ const snapshotDe = (dir) => obtenerServicioDeProyectoConVista({ directorio: dire
 /** Lo que NUNCA puede leer un docente: códigos del generador, ids de la IR o del catálogo, JSON. */
 const INTERNO = /CODEGEN|cmp-|beh-|arduino-uno|esp32-devkit|[{}[\]]/
 
-const DEL_UNO =
-  "Todavía no hay programa: esta versión de Tecnia Bot todavía no programa la placa «Arduino UNO». Por ahora programa: «ESP32 DevKit». El montaje y las reglas siguen valiendo."
+// ── La placa que esta versión no programa ───────────────────────────────────────────────────
+//
+// POR QUÉ CAMBIÓ (U-2, 2026-12-04). Estos dos tests usaban al Arduino UNO, que era la placa del
+// catálogo sin revisión eléctrica (el caso de la notebook). Con el UNO revisado, el proyecto de la
+// notebook ahora SÍ tiene programa y el caso «placa no admitida» se quedaba sin test.
+//
+// Por qué una placa sintética y no «el anexo sin el UNO»: ni la ventana (`cargarProgramaDe`) ni la
+// tool `programa` aceptan revisiones; aceptan un `conocimiento`. Y aunque se le pasara al
+// generador un anexo recortado, la frase «Por ahora programa: …» la arma `porQueNoHayPrograma` con
+// el anexo de PRODUCCIÓN: saldría «no programa «Arduino UNO». Por ahora programa: … «Arduino UNO»»,
+// un texto que en producción no puede existir. Con una placa de más en el catálogo, sin entrada en
+// el anexo, el camino es el de producción de punta a punta: generador real, anexo real, texto real.
+//
+// La placa sintética es una copia del UNO con otro id. Se le presta la representación del UNO y
+// se le da un nombre para que lo ÚNICO que le falte sea la revisión eléctrica (el primer test lo
+// afirma): si le faltaran también el dibujo o el nombre, el rechazo no probaría nada sobre la
+// revisión. El proyecto se arma por la tool real sobre el UNO y sólo se le cambia la placa en el
+// snapshot: la tool `proyecto-fisico` no conoce una placa que no está en el catálogo de producción.
+const SINTETICA = "placa-sin-revisar"
+const NOMBRE_SINTETICA = "Placa de prueba"
+const conocimientoConPlacaSinRevisar = (() => {
+  const uno = PLACAS_CATALOGO_MINIMO.find((p) => p.id === "arduino-uno")
+  const placas = [...PLACAS_CATALOGO_MINIMO, { ...uno, id: SINTETICA, alias: [] }]
+  const base = crearConocimiento(construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex))
+  return {
+    ...base,
+    nombre: (kind, id) => (kind === "placa" && id === SINTETICA ? NOMBRE_SINTETICA : base.nombre(kind, id)),
+    representacionWokwi: (kind, id) => base.representacionWokwi(kind, kind === "placa" && id === SINTETICA ? "arduino-uno" : id),
+  }
+})()
+const enLaSintetica = (snapshot) => ({ ...snapshot, proyecto: { ...snapshot.proyecto, placa: SINTETICA } })
 
-test("Arduino UNO (el caso de la notebook): la ventana dice qué placa no se programa y cuál sí, sin nada interno", async () => {
+const DE_LA_PLACA_SIN_REVISAR =
+  "Todavía no hay programa: esta versión de Tecnia Bot todavía no programa la placa «Placa de prueba». Por ahora programa: «ESP32 DevKit» y «Arduino UNO». El montaje y las reglas siguen valiendo."
+
+test("una placa sin revisión eléctrica: la ventana dice qué placa no se programa y cuáles sí, sin nada interno", async () => {
   const dir = await armar("arduino-uno", ["D2", "D3"])
-  const snapshot = snapshotDe(dir)
-  const generado = generarPrograma(snapshot.proyecto, K)
+  const snapshot = enLaSintetica(snapshotDe(dir))
+  const generado = generarPrograma(snapshot.proyecto, conocimientoConPlacaSinRevisar)
   assert.equal(generado.ok, false)
   assert.equal(generado.error.codigo, "CODEGEN_NO_ADMITIDO", "la precondición: el rechazo es el de la notebook")
-  const programaDe = await cargarProgramaDe(K)
-  assert.deepEqual(programaDe(snapshot), { ok: false, porQue: DEL_UNO })
-  assert.doesNotMatch(DEL_UNO, INTERNO)
+  // La precondición del ejemplo: a la placa le falta la revisión eléctrica, y nada más.
+  assert.deepEqual(generado.error.datos.noAdmitidos.find((x) => x.kind === "placa"), { kind: "placa", id: SINTETICA, problemas: ["electrico: sin revisión eléctrica humana"] })
+  const programaDe = await cargarProgramaDe(conocimientoConPlacaSinRevisar)
+  assert.deepEqual(programaDe(snapshot), { ok: false, porQue: DE_LA_PLACA_SIN_REVISAR })
+  assert.doesNotMatch(DE_LA_PLACA_SIN_REVISAR, INTERNO)
+  assert.doesNotMatch(DE_LA_PLACA_SIN_REVISAR, new RegExp(SINTETICA))
+  // El control (U-2): el MISMO proyecto, en el UNO de verdad y con el conocimiento de producción,
+  // ahora tiene programa. Si esto fallara, el UNO habría vuelto a quedar sin revisar.
+  const enElUno = (await cargarProgramaDe(K))(snapshotDe(dir))
+  assert.equal(enElUno.ok, true, JSON.stringify(enElUno))
 })
 
-test("Arduino UNO: la tool `programa` le da al asistente la MISMA explicación que la ventana, y primera", async () => {
+test("una placa sin revisión eléctrica: la tool `programa` le da al asistente la MISMA explicación que la ventana, y primera", async () => {
   const dir = await armar("arduino-uno", ["D2", "D3"])
-  const enLaVentana = (await cargarProgramaDe(K))(snapshotDe(dir)).porQue
+  const enLaVentana = (await cargarProgramaDe(conocimientoConPlacaSinRevisar))(enLaSintetica(snapshotDe(dir))).porQue
+  assert.equal(enLaVentana, DE_LA_PLACA_SIN_REVISAR)
+  // El servicio real, con la placa cambiada en lo que devuelve `snapshot()`; el resto es producción.
+  const servicioEnLaSintetica = (opciones) => {
+    const servicio = obtenerServicioDeProyectoConVista(opciones)
+    return { ...servicio, snapshot: () => enLaSintetica(servicio.snapshot()) }
+  }
+  const deps = async () => ({ obtenerServicioDeProyectoConVista: servicioEnLaSintetica, conocimiento: conocimientoConPlacaSinRevisar, generarPrograma, porQueNoHayPrograma })
   for (const accion of ["generar", "compilar"]) {
-    const r = JSON.parse(await programaTool.execute({ accion }, { directory: dir }))
+    const r = JSON.parse(await ejecutarPrograma({ accion }, { directory: dir }, deps))
     assert.equal(r.ok, false)
     assert.equal(r.explicacion, enLaVentana, `${accion}: la misma, letra por letra`)
     assert.equal(r.resultado, `NO SE GENERÓ EL PROGRAMA — ${enLaVentana}`)

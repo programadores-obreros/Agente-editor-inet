@@ -48,7 +48,10 @@ test("F7: la suite recorre TODO el catálogo (cada placa y cada tipo tiene infor
 
 for (const id of OFICIALES) {
   test(`F7: ${id} pasa todos los flags de admisión, sin problemas`, () => {
-    const informe = id === "esp32-devkit-v1" ? admitirPlaca(conocimiento, id) : admitirComponente(conocimiento, id)
+    // U-2: antes decía `id === "esp32-devkit-v1"`. Con una sola placa oficial alcanzaba; con el UNO
+    // en la lista, ese `if` lo mandaba a `admitirComponente` y el test fallaba por un motivo que
+    // no era el suyo. Qué es placa lo dice el catálogo, no un id escrito acá.
+    const informe = catalogo.tienePlaca(id) ? admitirPlaca(conocimiento, id) : admitirComponente(conocimiento, id)
     assert.deepEqual(informe.problemas, [])
     assert.equal(informe.flags.semantico, true)
     assert.equal(informe.flags.electrico, true)
@@ -79,11 +82,24 @@ for (const id of ["ntc"]) {
   })
 }
 
-test("F7: el Arduino UNO tiene representación pero no revisión eléctrica: no es oficial en Foundation #1", () => {
+// U-2 (2026-12-04): este test afirmaba lo contrario («tiene representación pero no revisión
+// eléctrica: no es oficial en Foundation #1»). Se reescribió a propósito: el dueño firmó la
+// revisión del Arduino UNO R3 original. Lo que sigue protegiendo es que la oficialidad de la placa
+// DEPENDE de esa revisión: sin su entrada en el anexo vuelve a caerse por el flag eléctrico, y por
+// ningún otro.
+test("F7/U-2: el Arduino UNO es oficial por su revisión eléctrica humana; sin esa entrada del anexo deja de serlo", async () => {
+  const { REVISIONES_DEL_ANEXO: anexo } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
   const informe = admitirPlaca(conocimiento, "arduino-uno")
   assert.equal(informe.flags.representacion.wokwi, true)
-  assert.equal(informe.flags.electrico, false)
-  assert.equal(informe.officiallySupported, false)
+  assert.equal(informe.flags.electrico, true)
+  assert.equal(informe.officiallySupported, true)
+  assert.deepEqual(informe.problemas, [])
+  const sinElUno = { componentes: anexo.componentes, placas: anexo.placas.filter((r) => r.placa !== "arduino-uno") }
+  assert.equal(sinElUno.placas.length, anexo.placas.length - 1, "la precondición: el anexo trae UNA revisión de esa placa")
+  const sin = admitirPlaca(conocimiento, "arduino-uno", sinElUno)
+  assert.equal(sin.flags.electrico, false)
+  assert.equal(sin.officiallySupported, false)
+  assert.deepEqual(sin.problemas, ["electrico: sin revisión eléctrica humana"])
 })
 
 test("F7: la revisión eléctrica humana existe exactamente para los oficiales fijados", () => {
@@ -294,13 +310,23 @@ test("F2a/S2: cobertura cruzada de los anexos de admisión (revisión eléctrica
 
 test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => {
   assert.equal(compatibilidadRevisada("led", "esp32-devkit-v1"), true)
-  assert.equal(compatibilidadRevisada("led", "arduino-uno"), false, "el UNO no tiene revisión eléctrica todavía")
+  // U-2 (2026-12-04): acá decía `false` («el UNO no tiene revisión eléctrica todavía»). El par
+  // (led, arduino-uno) ahora está revisado; que la revisión sigue siendo POR PAR lo muestran el
+  // DHT22 de abajo (revisado en el ESP32, no en el UNO) y el anexo sin ese par.
+  assert.equal(compatibilidadRevisada("led", "arduino-uno"), true)
+  const sinEsePar = { placas: REVISIONES_DE_PLACA, componentes: REVISIONES_DE_COMPONENTE.filter((r) => !(r.tipo === "led" && r.placa === "arduino-uno")) }
+  assert.equal(compatibilidadRevisada("led", "arduino-uno", sinEsePar), false, "sin su par, el LED en el UNO no está revisado aunque lo esté en el ESP32")
+  assert.equal(compatibilidadRevisada("led", "esp32-devkit-v1", sinEsePar), true)
   // CK-CG1: revisado por un humano para el ESP32, y para NINGUNA otra placa.
   assert.equal(compatibilidadRevisada("dht22", "esp32-devkit-v1"), true)
   assert.equal(compatibilidadRevisada("dht22", "arduino-uno"), false)
   assert.equal(compatibilidadRevisada("ntc", "esp32-devkit-v1"), false)
 })
 
+// U-2 (2026-12-04): la entrada `arduino-uno` del snapshot se cambió a propósito (`electrico` y
+// `officiallySupported` pasan a `true`, `problemas` queda vacío) al entrar su revisión eléctrica
+// humana. Ninguna otra entrada cambió: el snapshot nuevo se comparó contra `admitirCatalogo` y la
+// única diferencia era esa.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)
@@ -360,10 +386,18 @@ test("L-5 (regla de producción): un marcador no humano nunca da officiallySuppo
   assert.equal(admitirPlaca(conocimiento, "esp32-devkit-v1", todoAuto).flags.electrico, false)
 })
 
-test("revisión humana registrada: (interruptor, esp32-devkit-v1) revisado; (interruptor, arduino-uno) NO", () => {
+// U-2 (2026-12-04): este test decía «(interruptor, arduino-uno) NO» y afirmaba que el anexo no
+// traía ese par. Se reescribió a propósito: el par está revisado. Sigue protegiendo que cada par
+// se sostiene con SU entrada: sacando la del UNO, la del ESP32 no lo cubre (y al revés).
+test("revisión humana registrada: (interruptor, esp32-devkit-v1) y (interruptor, arduino-uno), cada uno por su propia entrada", () => {
   assert.equal(compatibilidadRevisada("interruptor", "esp32-devkit-v1"), true)
-  assert.equal(compatibilidadRevisada("interruptor", "arduino-uno"), false)
-  assert.ok(!REVISIONES_DEL_ANEXO.componentes.some((r) => r.tipo === "interruptor" && r.placa === "arduino-uno"))
+  assert.equal(compatibilidadRevisada("interruptor", "arduino-uno"), true)
+  assert.equal(REVISIONES_DEL_ANEXO.componentes.filter((r) => r.tipo === "interruptor" && r.placa === "arduino-uno").length, 1)
+  for (const [sacada, laOtra] of [["arduino-uno", "esp32-devkit-v1"], ["esp32-devkit-v1", "arduino-uno"]]) {
+    const sin = { ...REVISIONES_DEL_ANEXO, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === "interruptor" && r.placa === sacada)) }
+    assert.equal(compatibilidadRevisada("interruptor", sacada, sin), false, `sin la entrada de ${sacada}`)
+    assert.equal(compatibilidadRevisada("interruptor", laOtra, sin), true, `la de ${laOtra} sigue`)
+  }
 })
 
 test("interruptor es oficial SÓLO como resultado derivado: todos los flags genéricos verdaderos; sin su revisión, no", () => {
