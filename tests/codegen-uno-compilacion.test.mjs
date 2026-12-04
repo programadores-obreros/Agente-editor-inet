@@ -23,12 +23,16 @@
 // `-Wall -Wextra` y está en el mensaje del commit del corte.
 //
 // Corte U-5a — el segundo test compila «pulsador + servo» para el UNO. NO sigue el camino de
-// arriba, y es a propósito: por la tool `programa` se usa el anexo real, y el par (servo, UNO)
-// todavía no tiene revisión eléctrica firmada, así que ahí no hay programa que compilar
-// (`codegen-servo-uno.test.mjs`, ANX-1). Lo que se compila es lo que sale de `generarPrograma`
-// con una revisión de prueba inyectada, escrito a una carpeta y pasado a `pio run` directamente.
-// Prueba el driver, no el camino del agente. Además de compilar, mira en el binario los valores
-// que el driver carga en los registros del temporizador (con el `avr-objdump` de la plataforma).
+// arriba: lo que se compila es lo que sale de `generarPrograma`, escrito a una carpeta y pasado a
+// `pio run` directamente (así se le pueden pedir las advertencias al compilador sin tocar el
+// `platformio.ini` generado). Prueba el driver, no el camino del agente. Además de compilar, mira
+// en el binario los valores que el driver carga en los registros del temporizador (con el
+// `avr-objdump` de la plataforma).
+//
+// Corte U-5 (2026-12-04) — ese segundo test le inyectaba al generador una revisión de prueba,
+// SÓLO porque el par (servo, arduino-uno) no tenía revisión eléctrica firmada y con el anexo real
+// no había programa que compilar. El dueño firmó el par: ahora genera con el anexo REAL, sin
+// pasarle revisiones. Lo que se compila es, entonces, lo mismo que el bot le da al alumno.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -135,20 +139,15 @@ test(
 )
 
 test(
-  "U-5a compilación real del driver del servo para arduino-uno (revisión de prueba inyectada): compila sin advertencias en el programa y el binario carga en el temporizador los valores de la cuenta",
+  "U-5a compilación real del driver del servo para arduino-uno (generado con el anexo real de revisiones): compila sin advertencias en el programa y el binario carga en el temporizador los valores de la cuenta",
   { skip: ACTIVO ? false : "opt-in: TECNIA_CODEGEN_PIO=1 (necesita PlatformIO y atmelavr@5.2.0 instalados)", timeout: 15 * 60 * 1000 },
   async () => {
     {
       const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
       const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
-      const { REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
       const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
       const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
 
-      const revisiones = {
-        placas: REVISIONES_DEL_ANEXO.placas,
-        componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: "servo-sg90", placa: "arduino-uno", revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }],
-      }
       const presionado = K.estadosDeEntrada("pulsador").find((e) => e.valor === "verdadero").condicion
       const objdump = join(homedir(), ".platformio", "packages", "toolchain-atmelavr", "bin", "avr-objdump")
       assert.ok(existsSync(objdump), `no está avr-objdump en ${objdump}`)
@@ -170,7 +169,8 @@ test(
           if (!r.ok) assert.fail(`${tipo}: ${JSON.stringify(r.motivos)}`)
           p = r.proyecto
         })
-        const generado = generarPrograma(p, K, { revisiones })
+        // Con el anexo real: sin opciones (hasta U-5 acá iba `{ revisiones }` con un par de prueba).
+        const generado = generarPrograma(p, K)
         assert.equal(generado.ok, true, JSON.stringify(generado.error ?? null))
 
         const dir = nuevoDir("codegen-uno-servo-pio")

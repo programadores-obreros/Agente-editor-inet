@@ -204,7 +204,7 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
   // U-2: los cuatro pares de abajo los aprobó Alejandro Palestrini (humano) el 2026-12-04, con el
   // texto literal (Design Gate UNO, §3.2). Valen para ESTOS pares y ESTOS modelos sobre el Arduino
   // UNO R3 original, nada más: no cubren el ultrasónico, los DHT ni el servo en el UNO (cada uno
-  // es otro corte). Deudas: UNO-LED-SUMA-01 (el tope de 8 LED se declara y nadie lo cuenta),
+  // es otro corte; el del servo es el par U-5, al final de esta lista). Deudas: UNO-LED-SUMA-01 (el tope de 8 LED se declara y nadie lo cuenta),
   // UNO-SHIELD-01 (un LED directo en la tira de un shield no tiene resistencia), UNO-PLACA-01 (no
   // se probó en una placa real).
   Object.freeze({
@@ -251,5 +251,38 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "estadoBooleano verdadero = contacto cerrado. Corriente de contacto 0,10 a 0,25 mA (calculada). " +
       "D0, D1 y D13 quedan fuera del reparto automático; si se eligen a mano, Tecnia Bot avisa y no lo impide. " +
       "No vale para un módulo con alimentación propia o salida activa.",
+  }),
+  // U-5: aprobada por Alejandro Palestrini (humano) el 2026-12-04, con el texto literal de abajo.
+  // Vale para ESTE par y ESTE modelo, nada más: el micro servo SG90 de 9 g sobre el Arduino UNO R3.
+  // No cubre otros servos ni un segundo servo. El borrador (informe 02 del Design Gate UNO, §D.2)
+  // traía dos frases que no entraron así: la del modo de generar la señal estaba «a definir» y
+  // quedó cerrada con la decisión del dueño (temporizador de 16 bits, sin librería, sólo D9 o D10:
+  // corte U-5a, `nucleo/placas.ts` y `codegen/escrituras.ts`); la de «no se asigna a D0, D1 ni D13»
+  // no figura en el texto firmado. `tests/uno-servo-revision.test.mjs` ata lo que el texto dice del
+  // sistema a lo que el sistema hace (un solo servo, el pin 5V, D9 y D10, sin librería).
+  // Deudas: SERVO-CORRIENTE-01 (el consumo no se midió y el fusible del USB sostiene 0,5 A),
+  // SERVO-RECORRIDO-01 (el recorrido real no se midió), UNO-SERVO-SENAL-01 (la señal no se midió
+  // con instrumento), UNO-PWM-TIMER1-01 (`analogWrite` en D9 y D10 con el servo en marcha) y
+  // UNO-PLACA-01 (no se probó en una placa real).
+  Object.freeze({
+    tipo: "servo-sg90",
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-5, micro servo SG90 en Arduino UNO R3, 2026-12-04)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::SERVO_SG90. Modelo pedagógico: micro servo SG90 de 9 g, tres cables (marrón a GND, rojo a 5 V, naranja señal), " +
+      "sobre Arduino UNO R3. La pieza del aula puede ser una copia. " +
+      "Alimentación: 4,8 a 6 V (TowerPro; Kjell & Company, artículo 87897); va al pin 5V. " +
+      "El consumo está en conflicto entre fuentes («0,5 A a 2 A» según TowerPro; menos de 600 mA según Kjell) y no se midió. " +
+      "Con la placa por USB, el riel pasa por un fusible que sostiene 0,5 A a 23 °C y 0,44 A a 40 °C (esquemático UNO-TH_Rev3e, F1; " +
+      "Bourns, MF-MSMF Series): no está demostrado que alcance. " +
+      "Arduino indica que uno o dos servos pueden ir al pin 5V y que más piden fuente aparte con el GND unido (librería Servo, documentación). " +
+      "Por decisión del dueño se autoriza UN solo servo desde el pin 5V como límite declarado, no como garantía: si la placa se reinicia " +
+      "o se comporta raro al moverlo, hace falta una fuente de 5 V aparte con el GND unido al de la placa. " +
+      "Señal: sale de un pin digital, que entrega al menos 4,2 V en alto (Microchip DS40002061B, Tabla 30-1); ninguna hoja dice qué tensión " +
+      "acepta el servo. Pulso que se repite cada 20 ms, de 1,0 ms a 2,0 ms (Kjell). " +
+      "El PWM de analogWrite (490 o 980 Hz) no sirve para generarlo: se genera con el temporizador de 16 bits de la placa, sin librería, " +
+      "y por eso sólo en D9 o D10. " +
+      "El recorrido real sigue en conflicto y sin medir (SERVO-RECORRIDO-01). " +
+      "No se probó con un servo ni con una placa reales.",
   }),
 ])
