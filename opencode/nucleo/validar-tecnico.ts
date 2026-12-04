@@ -123,7 +123,11 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
     }
 
     const conectadosPorTerminal = resolverConectadosPorTerminal(proyecto, componente, compCatalogo)
-    for (const m of evaluarRequisito(compCatalogo, conectadosPorTerminal)) {
+    // CK-HCSR04: un requisito puede depender de la placa (adaptación de nivel) y de lo que hay
+    // encadenado en serie al terminal, no sólo de lo conectado directo.
+    const placaDelProyecto = proyecto.placa ? catalogo.placas.find((p) => p.id === proyecto.placa) : undefined
+    const cadenaPorTerminal = resolverCadenaPorTerminal(proyecto, componente, compCatalogo, catalogo)
+    for (const m of evaluarRequisito(compCatalogo, conectadosPorTerminal, { placa: placaDelProyecto, cadenaPorTerminal })) {
       motivos.push(m.entidad ? m : { ...m, entidad: { tipo: "componente", id: componente.id } })
     }
     motivos.push(...requisitosSinPiezaPropia(proyecto, componente, compCatalogo, catalogo))
@@ -331,6 +335,47 @@ function resolverConectadosPorTerminal(proyecto: Proyecto, componente: Component
   for (const cx of proyecto.conexiones) {
     if (cx.desde.componente === componente.id) agregar(cx.desde.terminal, cx.hasta.componente)
     if (cx.hasta.componente === componente.id) agregar(cx.hasta.terminal, cx.desde.componente)
+  }
+  return resultado
+}
+
+/**
+ * CK-HCSR04: para cada terminal de `componente`, los TIPOS de las piezas encadenadas EN SERIE a
+ * partir de él (insumo de `evaluarRequisito`, que no camina la IR). Se avanza mientras el camino
+ * sea único y la pieza sea un puente de exactamente dos patas: del terminal a la ÚNICA pieza
+ * conectada a él, de ahí a la ÚNICA pieza conectada a su otra pata, y así. Ante cualquier
+ * ambigüedad (dos piezas en el mismo punto, una pieza de más de dos patas, un tipo desconocido,
+ * un ciclo) la cadena se corta ahí: nunca se adivina cuál es "la" serie.
+ */
+export function resolverCadenaPorTerminal(proyecto: Proyecto, componente: Componente, compCatalogo: ComponenteCatalogo, catalogo: Pick<Catalogo, "obtenerComponente">): Readonly<Record<string, readonly string[]>> {
+  const vecinos = (componenteId: string, terminalId: string): readonly { readonly componente: string; readonly terminal: string }[] => {
+    const salida: { componente: string; terminal: string }[] = []
+    for (const cx of proyecto.conexiones) {
+      if (cx.desde.componente === componenteId && cx.desde.terminal === terminalId) salida.push(cx.hasta)
+      else if (cx.hasta.componente === componenteId && cx.hasta.terminal === terminalId) salida.push(cx.desde)
+    }
+    return salida
+  }
+  const resultado: Record<string, string[]> = {}
+  for (const terminal of compCatalogo.terminales) {
+    const cadena: string[] = []
+    const visitados = new Set<string>([componente.id])
+    let actual = { componente: componente.id, terminal: terminal.id }
+    for (;;) {
+      const siguientes = vecinos(actual.componente, actual.terminal)
+      const siguiente = siguientes.length === 1 ? siguientes[0] : undefined
+      if (!siguiente || visitados.has(siguiente.componente)) break
+      const instancia = proyecto.componentes.find((c) => c.id === siguiente.componente)
+      const tipo = instancia ? catalogo.obtenerComponente(instancia.tipo) : undefined
+      if (!instancia || !tipo) break
+      cadena.push(instancia.tipo)
+      visitados.add(instancia.id)
+      const otras = tipo.terminales.filter((t) => t.id !== siguiente.terminal)
+      const otra = tipo.terminales.length === 2 ? otras[0] : undefined
+      if (!otra) break
+      actual = { componente: instancia.id, terminal: otra.id }
+    }
+    if (cadena.length > 0) resultado[terminal.id] = cadena
   }
   return resultado
 }

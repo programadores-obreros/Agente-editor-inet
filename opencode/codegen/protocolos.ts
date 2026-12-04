@@ -31,14 +31,39 @@ export interface CampoDeProtocolo {
 }
 
 export interface BackendDeProtocolo {
-  /** Función C++ del driver: `bool <funcion>(uint8_t pin, uint8_t datos[])`; `false` = lectura inválida. */
+  /**
+   * Función C++ del driver: `bool <funcion>(uint8_t pin, uint8_t datos[])`, o con `disparo`,
+   * `bool <funcion>(uint8_t pin, uint8_t pin_disparo, uint8_t datos[])`; `false` = lectura inválida.
+   */
   readonly funcion: string
   /** Bytes que deja en `datos` una lectura válida. */
   readonly bytes: number
   /** Definición C++ del driver (va una vez por programa, antes de `setup`). */
   readonly driver: readonly string[]
-  /** Forma eléctrica que el driver necesita en el terminal: el host lo maneja Y lo lee. */
-  readonly terminal: { readonly electrica: "digital"; readonly direccion: "bidireccional" }
+  /**
+   * Forma eléctrica que el driver necesita en el terminal de la lectura: `bidireccional` si el host
+   * lo maneja Y lo lee (bus de un cable), `entrada` si sólo lo lee.
+   */
+  readonly terminal: { readonly electrica: "digital"; readonly direccion: "bidireccional" | "entrada" }
+  /**
+   * Si el protocolo se dispara por OTRO terminal (Codegen pulso-eco): la forma que el driver
+   * necesita en él. Component Knowledge dice cuál es (`lectura.terminalDeDisparo`); `programa.ts`
+   * lo deja en salida y en bajo en `setup` y se lo pasa al driver. Sin este campo, el driver
+   * recibe un solo pin y una lectura que declare un terminal de disparo es incoherente.
+   */
+  readonly disparo?: { readonly electrica: "digital"; readonly direccion: "salida" }
+  /**
+   * Cómo queda en `setup` el pin de la lectura. Por defecto `INPUT_PULLUP` (bus de un cable, en
+   * reposo en alto). `INPUT` para una señal que la pieza maneja sola: el pull-up interno no
+   * existe en todos los pines y pelea con un divisor resistivo.
+   */
+  readonly reposoDelPin?: { readonly modo: "INPUT"; readonly comentario: string }
+  /**
+   * `true` si el protocolo no necesita esperar tras el encendido: Component Knowledge puede no
+   * declarar `esperaTrasEncendido` y el primer intento es inmediato. Sin esto, una lectura sin
+   * esa espera declarada es incoherente (falla cerrado), como siempre.
+   */
+  readonly esperaTrasEncendidoOpcional?: true
   readonly campos: readonly CampoDeProtocolo[]
 }
 
@@ -178,10 +203,89 @@ const BUS_UNICO_DHT11: BackendDeProtocolo = {
   ],
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════
+// Pulso y eco: se dispara por un terminal y se mide el ancho del pulso de respuesta en otro
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/** Microsegundos de pulso de respuesta por centímetro (ida y vuelta del sonido a 340 m/s). */
+const US_POR_CM = 58
+/** Pulso de disparo: el protocolo pide más de 10 µs en alto. */
+const PULSO_DE_DISPARO_US = 15
+/** Tope para que el módulo suba la respuesta después del disparo (emite 8 ciclos a 40 kHz = 200 µs). */
+const LIMITE_INICIO_US = 2000
+/**
+ * Tope del pulso de respuesta: 25 ms, algo más que los 23,2 ms de los 400 cm del rango declarado.
+ * Pasado el tope la lectura es inválida. Tiene que caber en dos bytes sin bit de signo (< 32 768).
+ */
+const LIMITE_RESPUESTA_US = 25000
+
+/**
+ * `pulso-eco` (Codegen pulso-eco): el host sube el terminal de disparo más de 10 µs; el módulo
+ * emite 8 ciclos de 40 kHz y sube el terminal de respuesta durante un tiempo proporcional a la
+ * distancia: cm = µs ÷ 58 (AccuDIY, "Ultrasonic Ranging Module HC-SR04", 2011; Cytron, "HC-SR04
+ * User's Manual" V1.0, 2013, §5). Los datos son el ancho del pulso en µs, en dos bytes.
+ *
+ * Política ante fallas (la misma D3 = A de los buses): la respuesta ya estaba en alto antes de
+ * disparar (medición anterior sin terminar), no sube a tiempo, o dura más que el tope → `false`;
+ * `programa.ts` deja la lectura inválida y el actuador en su reposo. Qué hace un módulo real
+ * cuando no vuelve eco NO está en los manuales consultados (deuda HCSR04-ECO-AUSENTE-01): el
+ * driver no lo supone, corta por tiempo y no vuelve a disparar mientras la respuesta siga en alto.
+ *
+ * Bloquea el `loop` hasta ~27 ms por intento (uno por período del catálogo). No apaga las
+ * interrupciones: son decenas de milisegundos y `millis()` perdería cuentas; el costo es un
+ * error de pocos µs (décimas de milímetro).
+ */
+function driverDePulsoEco(protocolo: string): readonly string[] {
+  const p = prefijoDeProtocolo(protocolo)
+  return [
+    `// Driver del protocolo ${protocolo} (lo elige el backend por el protocolo que declara`,
+    "// Component Knowledge, no por el componente). AccuDIY, HC-SR04 (2011); Cytron, HC-SR04 User's Manual V1.0 (2013), 5.",
+    "// Espera mientras el pin esta en `nivel`: devuelve los us que duro + 1, o 0 si paso el limite.",
+    `static uint32_t ${p}_esperar(uint8_t pin, int nivel, uint32_t limite_us) {`,
+    "  const uint32_t inicio = micros();",
+    "  while (digitalRead(pin) == nivel) {",
+    "    if (micros() - inicio > limite_us) return 0;",
+    "  }",
+    "  return micros() - inicio + 1;",
+    "}",
+    "",
+    "// Una medicion: el ancho del pulso de respuesta en us, en 2 bytes. false = lectura invalida.",
+    `static bool ${p}_leer(uint8_t pin, uint8_t pin_disparo, uint8_t datos[]) {`,
+    "  for (int i = 0; i < 2; i++) datos[i] = 0;",
+    "  // La respuesta sigue en alto: la medicion anterior no termino. No se dispara de nuevo.",
+    "  if (digitalRead(pin) == HIGH) return false;",
+    "  // Disparo: mas de 10 us en alto.",
+    "  digitalWrite(pin_disparo, HIGH);",
+    `  delayMicroseconds(${PULSO_DE_DISPARO_US});`,
+    "  digitalWrite(pin_disparo, LOW);",
+    "  // El modulo emite 8 ciclos de 40 kHz y sube la respuesta.",
+    `  if (${p}_esperar(pin, LOW, ${LIMITE_INICIO_US}) == 0) return false;`,
+    "  // El ancho del pulso es proporcional a la distancia. Pasado el limite no hay medicion.",
+    `  const uint32_t alto = ${p}_esperar(pin, HIGH, ${LIMITE_RESPUESTA_US});`,
+    "  if (alto == 0) return false;",
+    "  datos[0] = (alto >> 8) & 0xFF;",
+    "  datos[1] = alto & 0xFF;",
+    "  return true;",
+    "}",
+  ]
+}
+
+const PULSO_ECO: BackendDeProtocolo = {
+  funcion: `${prefijoDeProtocolo("pulso-eco")}_leer`,
+  bytes: 2,
+  driver: driverDePulsoEco("pulso-eco"),
+  terminal: { electrica: "digital", direccion: "entrada" },
+  disparo: { electrica: "digital", direccion: "salida" },
+  reposoDelPin: { modo: "INPUT", comentario: "la respuesta la maneja el modulo (sin pull-up interno)" },
+  esperaTrasEncendidoOpcional: true,
+  campos: [{ magnitud: "distancia", ucum: "cm", expresion: (d) => `((${d}[0] << 8) | ${d}[1]) / ${US_POR_CM}.0f` }],
+}
+
 /** Registro protocolo → backend. Un protocolo de Component Knowledge sin entrada acá no se genera. */
 export const BACKENDS_DE_PROTOCOLO: Readonly<Record<string, BackendDeProtocolo>> = Object.freeze({
   "bus-unico-am2302": BUS_UNICO_AM2302,
   "bus-unico-dht11": BUS_UNICO_DHT11,
+  "pulso-eco": PULSO_ECO,
 })
 
 export function backendDeProtocolo(backends: Readonly<Record<string, BackendDeProtocolo>>, protocolo: string): BackendDeProtocolo | undefined {

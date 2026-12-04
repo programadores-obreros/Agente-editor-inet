@@ -615,7 +615,7 @@ Lado de **potencia** (220V de ALTA CORRIENTE — adulto):
 | COM | la red 220V (fase) |
 | NO  | en serie con el calefactor |
 
-> ⚠️ Un calefactor de 2000W a 220V tira ~9A: en el límite de un relé de 10A y peligroso a largo plazo. Para cargas grandes usá un **contactor** o un relé del amperaje adecuado, no el relecito de placa.
+> ⚠️ Un calefactor de 2000W a 220V tira ~9A: es más de lo que aguanta el relecito de placa, que aunque tenga impreso 10A da 7 A a 240 V en su hoja de datos. Para cargas grandes usá un **contactor** o un relé del amperaje adecuado, no el relecito de placa.
 >
 > En **ESP32**: control igual (IN a un GPIO). El sensor de temperatura y el lado de 220V se cablean igual.
 

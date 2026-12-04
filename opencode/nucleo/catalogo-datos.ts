@@ -237,7 +237,71 @@ export const INTERRUPTOR: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11]
+// ── hcsr04 ──────────────────────────────────────────────────────────────────────────
+// CK-HCSR04 (revisión eléctrica humana de Alejandro Palestrini, 2026-12-02; fuentes: AccuDIY,
+// HC-SR04 Manual, 2011, y Cytron, HC-SR04 User's Manual V1.0, 2013; son manuales de revendedores,
+// no hay hoja del diseñador: deuda HCSR04-FUENTE-01). Modelo pedagógico: el módulo ultrasónico
+// HC-SR04 CLÁSICO de 5 V y cuatro patas (VCC, Trig, Echo, GND). Las variantes que se alimentan
+// desde 3,3 V (HC-SR04-33, HC-SR04P, RCWL-1601) son otra pieza, con otro id.
+// - VCC al riel de 5 V (`V5`): los manuales declaran 5 V DC (4,5-5,5 V). Nunca a 3,3 V.
+// - Trig es ENTRADA del módulo: el pin de la placa es salida (GPIO34-39 no sirven).
+// - Echo es SALIDA del módulo: el pin de la placa es entrada. Entrega en alto la tensión con la
+//   que se alimenta la pieza (`nivelDeSalida: "vcc"`). Ningún manual da ese número (dicen
+//   «TTL»): se asume igual a la alimentación como criterio conservador (deuda HCSR04-ECHO-01).
+// - Por eso el requisito `adaptacion-nivel`: en una placa cuya lógica trabaja a menos tensión
+//   (ESP32, 3,3 V; su GPIO tolera 3,6 V) Echo NO va directo, va por un divisor de 1 kΩ (entre
+//   Echo y el pin) y 2 kΩ (entre el pin y masa): 5 V × 2/3 = 3,33 V. En una placa de 5 V el
+//   requisito no aplica. Lo decide `requiereAdaptacionDeNivel` por dato, no una tabla por placa.
+//   El motor exige que el divisor esté en el proyecto; no verifica que esté montado ni sus
+//   valores (deuda HCSR04-DIVISOR-01).
+// - Protocolo `pulso-eco`: se dispara por Trig y la medición es el ancho del pulso de Echo. Hasta
+//   el corte de código no tiene backend: la pieza queda NO GENERABLE (CODEGEN_PROTOCOLO_SIN_BACKEND).
+// - Intervalo entre mediciones: el manual dice «más de 60 ms» (estricto). La única unidad de
+//   tiempo registrada es `segundo`; se declara 0,1 s, que lo cumple con margen (mismo criterio
+//   que llevó el DHT11 de «> 2 s» a 3 s). Espera tras el encendido: sin dato en las fuentes, no
+//   se declara.
+// - Rango 2-400 cm y resolución 0,3 cm: lo que declaran los manuales.
+export const HCSR04: ComponenteDatos = {
+  id: "hcsr04",
+  clase: "sensor",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "trig", rol: "senal", electrica: "digital", direccion: "salida" },
+    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc" },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [
+    {
+      id: "distancia",
+      magnitud: "distancia",
+      unidad: "cm",
+      rango: { min: { valor: 2, unidad: "cm", magnitud: "distancia" }, max: { valor: 400, unidad: "cm", magnitud: "distancia" } },
+      resolucion: { valor: 0.3, unidad: "cm", magnitud: "distancia" },
+      lectura: {
+        terminal: "echo",
+        terminalDeDisparo: "trig",
+        mecanismo: "protocolo",
+        protocolo: "pulso-eco",
+        periodoMinimo: { valor: 0.1, unidad: "segundo", magnitud: "tiempo" },
+      },
+    },
+  ],
+  requisitos: [
+    {
+      tipo: "adaptacion-nivel",
+      enTerminal: "echo",
+      spec: {
+        tipoComponente: "resistencia",
+        serie: { valor: 1000, unidad: "ohm", magnitud: "resistencia" },
+        aMasa: { valor: 2000, unidad: "ohm", magnitud: "resistencia" },
+      },
+    },
+  ],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -268,4 +332,9 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // registro. Cambio MENOR, mismo criterio que 2.2.0: se suma un tipo sin cambiar el significado de los
 // existentes; el hash cambia porque el registro de protocolos entra al hash. Los proyectos 2.3.0 lo
 // ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe ni se migra).
-export const VERSION_CATALOGO_MINIMO = "2.4.0"
+// 2.5.0 — CK-HCSR04: se agrega `hcsr04` (ultrasónico clásico de 5 V) con el protocolo `pulso-eco` en
+// el registro, `Terminal.nivelDeSalida` (entra al hash), `LecturaDeCapacidad.terminalDeDisparo` y el
+// requisito `adaptacion-nivel`. Cambio MENOR, mismo criterio que 2.2.0 y 2.4.0: se suma un tipo sin
+// cambiar el significado de los existentes (ninguna pieza anterior declara los campos nuevos). Los
+// proyectos 2.4.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.5.0"

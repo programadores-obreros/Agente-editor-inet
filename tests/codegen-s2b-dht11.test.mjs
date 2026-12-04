@@ -195,7 +195,9 @@ function ejecutar(mainCpp, { busPin = 4, pulsoMinimoUs = 18_000 } = {}) {
 // ════════════════════════════════════════════════════════════════════════════════════
 
 test("A1 el registro canónico tiene los dos protocolos; el DHT11 llega a dht11_leer y nunca a am2302_", () => {
-  assert.deepEqual(Object.keys(BACKENDS_DE_PROTOCOLO), ["bus-unico-am2302", "bus-unico-dht11"])
+  // Sólo los dos buses de un cable: el registro suma otras familias (pulso-eco) y eso lo fija
+  // `codegen-pulso-eco.test.mjs`. Acá se afirmaba la lista completa y cada backend nuevo lo rompía.
+  assert.deepEqual(Object.keys(BACKENDS_DE_PROTOCOLO).filter((p) => p.startsWith("bus-unico-")), ["bus-unico-am2302", "bus-unico-dht11"])
   assert.equal(BACKENDS_DE_PROTOCOLO["bus-unico-dht11"].funcion, "dht11_leer")
   assert.equal(prefijoDeProtocolo("bus-unico-dht11"), "dht11")
   const cpp = mainDe(opsDht11(MAYOR_30))

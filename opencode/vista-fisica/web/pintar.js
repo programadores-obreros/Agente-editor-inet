@@ -297,6 +297,18 @@ function pintarPiezaEnZona(doc, contenedor, instruccion, elementosPorEntidad, gr
   pieza.appendChild(nombre)
 
   if (instruccion.agrupadoCon) {
+    // CK-HCSR04: un ancla puede traer MÁS de una pieza (las dos resistencias de un divisor). La
+    // segunda no abre otro grupo: entra a la fila del que abrió la primera. Antes de esto cada
+    // pieza abría el suyo y la última pisaba a la anterior en `gruposPendientes`, que quedaba
+    // dibujada lejos de su ancla. La explicación se muestra una vez si es la misma.
+    const abierto = gruposPendientes.get(instruccion.agrupadoCon)
+    if (abierto) {
+      abierto.fila.appendChild(pieza)
+      abierto.nombres.push(instruccion.nombre)
+      if (instruccion.explicacion && instruccion.explicacion !== abierto.explicacion) abierto.grupo.appendChild(crearExplicacion(doc, instruccion.entidad.id, `${instruccion.nombre}: ${instruccion.explicacion}`))
+      figurasPorEntidad.set(instruccion.entidad.id, abierto.grupo)
+      return elemento
+    }
     const grupo = crearFiguraDeZona(doc, instruccion.agrupadoCon, instruccion.agrupadoCon)
     grupo.setAttribute("aria-label", instruccion.nombre ?? "")
     grupo.setAttribute("data-grupo-fusion", "true")
@@ -307,7 +319,7 @@ function pintarPiezaEnZona(doc, contenedor, instruccion, elementosPorEntidad, gr
     if (instruccion.explicacion) grupo.appendChild(crearExplicacion(doc, instruccion.entidad.id, `${instruccion.nombre}: ${instruccion.explicacion}`))
     contenedor.appendChild(grupo)
     figurasPorEntidad.set(instruccion.entidad.id, grupo)
-    gruposPendientes.set(instruccion.agrupadoCon, { grupo, fila, nombres: [instruccion.nombre] })
+    gruposPendientes.set(instruccion.agrupadoCon, { grupo, fila, nombres: [instruccion.nombre], explicacion: instruccion.explicacion ?? null })
     return elemento
   }
 
@@ -371,6 +383,13 @@ function pintarElemento(doc, contenedor, instruccion, elementosPorEntidad, grupo
   // izquierda); el ancla llega después en el plan y se agrega a esta MISMA fila (ver
   // más abajo). El grupo no tiene rótulo todavía: lo pone el ancla, con SU rol.
   if (instruccion.agrupadoCon) {
+    // CK-HCSR04: la segunda pieza del mismo ancla entra a la fila ya abierta (ver
+    // `pintarPiezaEnZona`).
+    const abierto = gruposPendientes.get(instruccion.agrupadoCon)
+    if (abierto) {
+      abierto.fila.appendChild(elemento)
+      return elemento
+    }
     const grupo = doc.createElement("figure")
     grupo.setAttribute("data-entidad-tipo", "componente")
     grupo.setAttribute("data-entidad-id", instruccion.agrupadoCon)

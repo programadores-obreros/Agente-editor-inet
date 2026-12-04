@@ -111,4 +111,41 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "Addendum CK-CG2 (2026-10-12, observación del revisor externo, no forma parte del texto aprobado): el manual V1.3 indica un intervalo de lectura " +
       "estrictamente mayor que 2 s («> 2 s»); Component Knowledge declara periodoMinimo = 3 s para cumplirlo con margen (nucleo/catalogo-datos.ts::LECTURA_DHT11).",
   }),
+  // CK-HCSR04: aprobada por Alejandro Palestrini (humano) el 2026-12-02, con el texto literal de abajo
+  // (§9 de HCSR04-ELECTRICAL-REVIEW.md, Design Gate HC-SR04, sha256 fab10ef5…2c10). Vale para ESTE par
+  // y ESTE modelo, nada más: el módulo ultrasónico HC-SR04 clásico de 5 V y cuatro patas sobre ESP32
+  // DevKit V1. No cubre el UNO ni las variantes de 3,3 V (HC-SR04-33, HC-SR04P, RCWL-1601). Deudas:
+  // HCSR04-ECHO-01 (la tensión de Echo es inferida), HCSR04-TRIG-01 (disparo con 3,3 V respaldado por un
+  // solo manual), HCSR04-ECO-AUSENTE-01, HCSR04-FUENTE-01 (fuentes de revendedores) y HCSR04-DIVISOR-01
+  // (el divisor no se verifica físicamente). El último párrafo («Addendum CK-HCSR04 …») NO es parte del
+  // texto aprobado: deja a la vista dos precisiones, sin alterar el texto aprobado.
+  Object.freeze({
+    tipo: "hcsr04",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-HCSR04, HC-SR04 clásico de 5 V en ESP32 DevKit V1, 2026-12-02)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::HCSR04. Modelo pedagógico aprobado en Tecnia Bot: módulo ultrasónico HC-SR04 clásico de 5 V, " +
+      "representado mediante VCC, Trig, Echo y GND en ESP32 DevKit V1. No cubre las variantes de 3,3 V ni el Arduino UNO. " +
+      "VCC al riel de 5 V de la placa (VIN, con la placa alimentada por USB), nunca a 3V3: los manuales declaran 5 V DC " +
+      "(4,5–5,5 V) y 15 mA de consumo en trabajo (AccuDIY, HC-SR04 Manual, 2011; Cytron, HC-SR04 User's Manual V1.0, 2013). " +
+      "Trig es entrada del módulo: el ESP32 lo maneja con una salida digital, pulso en alto de más de 10 µs; el nivel alto aceptado " +
+      "es TTL, mayor a 2,4 V (un solo manual: AccuDIY), así que requiere un GPIO con salida digital; GPIO34–39 no son válidos para Trig. " +
+      "Echo es salida del módulo: un pulso en alto cuyo ancho es proporcional a la distancia. Ningún manual consultado da su tensión; " +
+      "se asume igual a la de alimentación (5 V) como criterio conservador. El GPIO del ESP32 tolera 3,6 V como máximo " +
+      "(Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3; ESP-FAQ hardware design), así que Echo NO se conecta directo: " +
+      "va por un divisor de 1 kΩ (entre Echo y el GPIO) y 2 kΩ (entre el GPIO y GND), que lo deja en 3,33 V (calculado), " +
+      "por encima del mínimo que el ESP32 lee como alto (0,75 × VDD = 2,475 V, Tabla 5-3). " +
+      "Tecnia Bot exige el divisor en el proyecto pero no verifica que esté montado ni sus valores (deuda HCSR04-DIVISOR-01). " +
+      "Rango declarado: 2–400 cm, resolución 0,3 cm; intervalo entre mediciones mayor a 60 ms (AccuDIY, nota 2). " +
+      "Pendiente de medir en una pieza real: la tensión de Echo (HCSR04-ECHO-01), que el módulo dispare con 3,3 V en Trig " +
+      "(HCSR04-TRIG-01) y qué hace Echo cuando no vuelve eco (HCSR04-ECO-AUSENTE-01). " +
+      "Fuentes: AccuDIY HC-SR04 Manual (sha256 1e6cf815d40d4fb8aa84697c5f4d2392390e2b9ec55f40d55186eea5e6c75690), " +
+      "Cytron HC-SR04 User's Manual V1.0 (sha256 450a9f7b5cdaadfb8dce6f1f5b51ebe825c40976fb798afb85cd1d7c9019c510), " +
+      "HC-SR04-33 Datasheet alojado por SparkFun, sólo para delimitar la variante excluida (sha256 7048abf099668b896ec4694900db9bf45e3f6ce5db45898e571fc6bce6dfc314), " +
+      "Espressif ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf). " +
+      "Addendum CK-HCSR04 (2026-12-02, no forma parte del texto aprobado): el manual indica un intervalo estrictamente mayor que 60 ms; " +
+      "Component Knowledge declara periodoMinimo = 0,1 s para cumplirlo con margen (nucleo/catalogo-datos.ts::HCSR04). " +
+      "Con VCC en el máximo declarado por Cytron (5,5 V) el divisor deja 3,67 V, 0,07 V por encima de los 3,6 V: el dueño lo aceptó " +
+      "como límite declarado el 2026-12-02 (Design Gate HC-SR04, P-4), porque la placa alimenta el módulo desde el USB (5 V nominales).",
+  }),
 ])

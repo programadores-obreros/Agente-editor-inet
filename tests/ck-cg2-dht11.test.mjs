@@ -116,7 +116,9 @@ test("CAT-3 unidades ofrecidas: °C y °F para la temperatura (conversión decla
 })
 
 test("CAT-4 el protocolo del DHT11 es OTRO registro, separado del AM2302, en la misma familia (L3)", () => {
-  assert.deepEqual(Object.keys(PROTOCOLOS_DE_LECTURA).sort(), ["bus-unico-am2302", "bus-unico-dht11"])
+  // CK-HCSR04 sumó `pulso-eco` (otra familia). Lo que este test protege es que el DHT11 tenga SU
+  // registro, separado del AM2302: la lista completa se fija para que un protocolo no entre solo.
+  assert.deepEqual(Object.keys(PROTOCOLOS_DE_LECTURA).sort(), ["bus-unico-am2302", "bus-unico-dht11", "pulso-eco"])
   assert.deepEqual(PROTOCOLOS_DE_LECTURA["bus-unico-dht11"], { familia: "bus-unico" })
   assert.ok(Object.isFrozen(PROTOCOLOS_DE_LECTURA))
   assert.equal(K.lecturaDeCapacidad("dht22", "temperatura").protocolo, "bus-unico-am2302", "el DHT22 no cambió de protocolo")
@@ -126,11 +128,12 @@ test("CAT-5 identidad: 2.4.0 con hash nuevo fijado; la anterior (2.3.0, CK-CG1) 
   const { proyeccionSemanticaCatalogo, canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
   const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
   const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
-  assert.equal(K.catalogo.version, "2.4.0")
-  assert.equal(CATALOGO_FIJADO.version, "2.4.0")
+  // Este test afirmaba los literales "2.4.0" y la identidad anterior "2.3.0": dejaron de ser
+  // ciertos cuando CK-HCSR04 subió el catálogo a 2.5.0 (riesgo R-12 del Design Gate DHT11). Ahora
+  // lee la fixture, que es la única fuente de la identidad vigente; lo que sigue protegiendo es lo
+  // suyo: que quitar el dht11 o su protocolo cambia el hash.
+  assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.equal(CATALOGO_FIJADO.anterior.version, "2.3.0")
-  assert.equal(CATALOGO_FIJADO.anterior.hash, "b20d038cc39779213f902ca313d7e4e35a40fae8a66d9f21dadeb7285b19c901")
   const datos = { version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }
   assert.equal(sha256Hex(canonicalizarCatalogo(datos)), K.catalogo.hash)
   const sinDht11 = { ...datos, componentes: COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "dht11") }

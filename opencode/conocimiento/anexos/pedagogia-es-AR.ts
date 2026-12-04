@@ -20,6 +20,8 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   interruptor: "Interruptor",
   // CK-CG2: el módulo DFRobot Gravity de 3 cables, no el chip pelado de 4 patas.
   dht11: "DHT11 (módulo Gravity)",
+  // CK-HCSR04: el módulo clásico de 5 V y cuatro patas, no las variantes de 3,3 V.
+  hcsr04: "Sensor ultrasónico HC-SR04",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -37,6 +39,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // CK-CG2: mide lo mismo que el DHT22, con menos precisión (±2 °C) y sin decimales; lee cada
   // 3 s y entrega la medición anterior, así que el LED tarda unos segundos en reaccionar.
   dht11: ["sensor digital", "temperatura", "humedad", "lectura lenta"],
+  // CK-HCSR04: mide cuánto tarda en volver un sonido que no escuchamos. Trabaja con 5 V, y por eso
+  // su respuesta (Echo) no puede ir directo a una placa de 3,3 V: va por un divisor de tensión.
+  hcsr04: ["sensor digital", "distancia", "ultrasonido", "eco", "divisor de tensión"],
 }
 
 /**
@@ -52,6 +57,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
+  // CK-HCSR04: los nombres de la serigrafía, con lo que hace cada pata.
+  hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como
@@ -190,6 +197,8 @@ export function textoDeLeyendaDePotencia(rol: "alimentacion" | "tierra", etiquet
  */
 export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   "resistencia-serie": "Protege al {componente} limitando la corriente.",
+  // CK-HCSR04: las dos resistencias del divisor. La frase vale para las dos.
+  "adaptacion-nivel": "Baja la tensión que entrega el {componente} para no dañar la placa (divisor de tensión).",
 }
 
 export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
@@ -227,6 +236,7 @@ export const ETIQUETA_DE_ESTADO_OBJETIVO: Readonly<Record<string, string>> = {
 export const ETIQUETA_DE_CAPACIDAD: Readonly<Record<string, string>> = {
   temperatura: "temperatura",
   humedad: "humedad relativa",
+  distancia: "distancia",
 }
 
 export function etiquetaDeCapacidad(capacidad: string): string | undefined {
@@ -278,6 +288,10 @@ export const TEXTOS_DE_AL_INICIAR = {
    * pin el programa también escribe (le pide la lectura y después escucha). «Lectura» es la
    * palabra que ya usa la regla («Mientras la lectura de…»). */
   bus: "{pieza} en {pin}: entrada, para pedirle la lectura",
+  /** CK-HCSR04: el pin por el que el programa le pide la medición a un sensor que responde por
+   * OTRO pin (el Trig del ultrasónico). Texto PROPUESTO, pendiente de aprobación del dueño: sin
+   * él, la ventana no podía mostrar «al iniciar» de ningún programa con ultrasónico. */
+  disparo: "{pieza} en {pin}: salida, para pedirle la medición",
   /** Un pin que el programa maneja; `{reposo}` es cómo queda hasta que una regla diga otra cosa.
    * Va entre comillas, como palabra de la lista de la regla: así no hay que concordarla con el
    * género de la pieza («Bomba …: salida, arranca apagado» quedaría mal). */

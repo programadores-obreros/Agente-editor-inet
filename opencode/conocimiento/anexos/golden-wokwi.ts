@@ -26,6 +26,10 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   "wokwi-resistor": ["1", "2"],
   "wokwi-slide-switch": ["1", "2", "3"],
   "wokwi-dht22": ["VCC", "SDA", "NC", "GND"],
+  // CK-HCSR04: el `pinInfo` de la clase en el bundle vendorizado (sha256 4f860e90…a06d, leído el
+  // 2026-12-02; evidencia: ~/tecnia-bot-docs/hcsr04-design-gate/evidencia/pininfo-wokwi-hc-sr04.txt)
+  // = docs/wokwi-pinout-dump.md:81.
+  "wokwi-hc-sr04": ["VCC", "TRIG", "ECHO", "GND"],
   // CK-CG2: pieza PROPIA (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), no
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).

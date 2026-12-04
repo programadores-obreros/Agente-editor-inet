@@ -86,10 +86,17 @@ export const MECANISMOS_DE_LECTURA = congelarProfundo(["protocolo"] as const)
  *   suma de control, no dos enteros de 16 bits ×0,1 (Aosong, DHT11 Product Manual V1.3,
  *   2017-03-31, comunicación serie y tabla 10). Nombra el formato del chip, no la pieza del
  *   catálogo: cualquier pieza que hable este formato declara este id.
+ * - `pulso-eco` (CK-HCSR04): la medición NO llega por una trama de bits. El microcontrolador
+ *   dispara por un terminal (un pulso en alto de más de 10 µs) y la pieza responde por OTRO
+ *   terminal con un pulso en alto cuyo ANCHO es la medición: el tiempo de ida y vuelta del
+ *   sonido (AccuDIY, HC-SR04 Manual, 2011; Cytron, HC-SR04 User's Manual V1.0, 2013, §5.0). Es
+ *   otra familia, no un bus de un cable: usa dos terminales con sentido fijo
+ *   (`LecturaDeCapacidad.terminalDeDisparo` + `terminal`).
  */
 export const PROTOCOLOS_DE_LECTURA = congelarProfundo({
   "bus-unico-am2302": { familia: "bus-unico" },
   "bus-unico-dht11": { familia: "bus-unico" },
+  "pulso-eco": { familia: "pulso-eco" },
 } as const satisfies Record<string, { readonly familia: string }>)
 
 /** Clase funcional de un componente. */

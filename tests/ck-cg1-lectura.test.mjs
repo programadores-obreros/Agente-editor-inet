@@ -146,11 +146,16 @@ test("5/6 el contrato no contiene C++, Arduino, librerías ni lib_deps", () => {
 
 test("7 el hash refleja el conocimiento nuevo: fijado, y la lectura y el registro de protocolos son semántica", () => {
   // CK-CG2: la versión literal ("2.3.0") pasó a la fixture; este test protege que el hash ACTIVO sea
-  // el fijado y que la identidad anterior (CK-CG1, 2.3.0) siga registrada como `anterior`.
+  // el fijado y que haya una identidad anterior registrada como `anterior`.
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.notEqual(K.catalogo.hash, CATALOGO_FIJADO.anterior.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.3.0", hash: "b20d038cc39779213f902ca313d7e4e35a40fae8a66d9f21dadeb7285b19c901" })
+  // Acá se afirmaba que `anterior` era literalmente 2.3.0 (CK-CG1). Eso valió mientras el catálogo
+  // activo fue 2.4.0; con CK-HCSR04 (2.5.0) la anterior pasó a ser 2.4.0 y el literal quedó falso.
+  // Lo que el test protege no era el número: es que haya UNA identidad anterior registrada, bien
+  // formada y distinta de la activa (el test genérico de recarga la usa).
+  assert.notEqual(CATALOGO_FIJADO.anterior.version, CATALOGO_FIJADO.version)
+  assert.match(CATALOGO_FIJADO.anterior.hash, /^[0-9a-f]{64}$/)
   const datos = { version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }
   const proyeccion = proyeccionSemanticaCatalogo(datos)
   assert.deepEqual(proyeccion.protocolosDeLectura, PROTOCOLOS_DE_LECTURA)

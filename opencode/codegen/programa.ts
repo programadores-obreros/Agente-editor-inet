@@ -100,7 +100,8 @@ export interface RangoDeLineas {
 
 /** Una cosa que `setup` hace con UN pin. `reposo` (la acción en que arranca) sólo va en una salida. */
 export interface PasoDeInicio {
-  readonly papel: "entrada" | "bus" | "salida"
+  /** `disparo` (pulso-eco): el pin por el que el programa le pide la medición a un sensor que responde por OTRO pin. */
+  readonly papel: "entrada" | "bus" | "disparo" | "salida"
   readonly componente: string
   readonly pin: string
   readonly reposo?: string
@@ -197,10 +198,12 @@ interface BusPlan {
   readonly protocolo: string
   readonly backend: BackendDeProtocolo
   readonly pin: PinPlan
+  /** El pin del terminal de disparo, si el protocolo se dispara por otro terminal. */
+  readonly pinDeDisparo?: PinPlan
   readonly esperaMs: number
   readonly periodoMs: number
   /** Los tiempos tal como los declara Component Knowledge, en segundos (para el comentario del programa). */
-  readonly declarado: { readonly espera: number; readonly periodo: number }
+  readonly declarado: { readonly espera: number | null; readonly periodo: number }
 }
 
 /** Lectura por protocolo (Slice 2): un campo de los datos del bus; puede ser inválida. */
@@ -284,13 +287,15 @@ export type LecturaResuelta =
   | {
       readonly kind: "protocolo"
       readonly terminal: string
+      /** El terminal por el que se dispara la lectura, si el protocolo usa uno aparte. */
+      readonly terminalDeDisparo?: string
       readonly protocolo: string
       readonly backend: BackendDeProtocolo
       readonly campo: CampoDeProtocolo
       readonly esperaMs: number
       readonly periodoMs: number
       /** Los tiempos tal como los declara Component Knowledge (para los datos de un error). */
-      readonly tiempos: { readonly esperaTrasEncendido: Cantidad; readonly periodoMinimo: Cantidad }
+      readonly tiempos: { readonly esperaTrasEncendido: Cantidad | null; readonly periodoMinimo: Cantidad }
     }
 
 /**
@@ -320,15 +325,31 @@ export function resolverLectura(
   const terminal = sensor.terminales.find((t) => t.id === declarada.terminal)
   if (!terminal || !terminal.asignable || terminal.electrica !== backend.terminal.electrica || terminal.direccion !== backend.terminal.direccion)
     return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "terminal", terminal: declarada.terminal })
+  // El disparo: el backend lo necesita si y sólo si Component Knowledge lo declara. Un driver de
+  // un pin con un disparo declarado (o al revés) no se genera: falla cerrado. Alcanza con la forma
+  // eléctrica y la dirección: un terminal digital siempre va a un pin, y no puede ser el mismo de
+  // la lectura porque el backend pide direcciones distintas para cada uno (dos condiciones más
+  // acá no podrían fallar nunca: la verificación por mutación las mostró como adorno).
+  const disparo = declarada.terminalDeDisparo === undefined ? undefined : sensor.terminales.find((t) => t.id === declarada.terminalDeDisparo)
+  const disparoCoherente = backend.disparo
+    ? disparo !== undefined && disparo.electrica === backend.disparo.electrica && disparo.direccion === backend.disparo.direccion
+    : declarada.terminalDeDisparo === undefined
+  if (!disparoCoherente) return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "disparo", terminalDeDisparo: declarada.terminalDeDisparo ?? null })
   const ucum = capacidad.unidad === undefined ? undefined : conocimiento.unidad(capacidad.unidad)
   const campo = ucum?.ok ? backend.campos.find((c) => c.magnitud === capacidad.magnitud && c.ucum === ucum.valor.ucum) : undefined
   if (!campo) return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "campo", magnitud: capacidad.magnitud ?? null, unidad: capacidad.unidad ?? null })
-  const esperaMs = milisegundos(conocimiento, declarada.esperaTrasEncendido)
+  // La espera tras el encendido puede faltar sólo si el backend dice que su protocolo no la
+  // necesita: entonces el primer intento es inmediato. Si está declarada, se respeta siempre.
+  const sinEspera = declarada.esperaTrasEncendido === undefined && backend.esperaTrasEncendidoOpcional === true
+  const esperaMs = sinEspera ? 0 : milisegundos(conocimiento, declarada.esperaTrasEncendido)
   const periodoMs = milisegundos(conocimiento, declarada.periodoMinimo)
-  if (esperaMs === undefined || periodoMs === undefined || !declarada.esperaTrasEncendido || !declarada.periodoMinimo)
+  if (esperaMs === undefined || periodoMs === undefined || !declarada.periodoMinimo || (!declarada.esperaTrasEncendido && !sinEspera))
     return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "tiempos", esperaTrasEncendido: declarada.esperaTrasEncendido ?? null, periodoMinimo: declarada.periodoMinimo ?? null })
-  const tiempos = { esperaTrasEncendido: declarada.esperaTrasEncendido, periodoMinimo: declarada.periodoMinimo }
-  return { ok: true, valor: { kind: "protocolo", terminal: terminal.id, protocolo: declarada.protocolo, backend, campo, esperaMs, periodoMs, tiempos } }
+  const tiempos = { esperaTrasEncendido: declarada.esperaTrasEncendido ?? null, periodoMinimo: declarada.periodoMinimo }
+  return {
+    ok: true,
+    valor: { kind: "protocolo", terminal: terminal.id, ...(backend.disparo && disparo ? { terminalDeDisparo: disparo.id } : {}), protocolo: declarada.protocolo, backend, campo, esperaMs, periodoMs, tiempos },
+  }
 }
 
 /** Paso 3, escritura: la acción tiene complemento declarado (su reposo) y la topología da un nivel para las dos. */
@@ -428,8 +449,12 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
         const clave = claveBus(sensor.id, r.terminal, r.protocolo)
         let bus = buses.get(clave)
         if (!bus) {
-          const declarado = { espera: r.tiempos.esperaTrasEncendido.valor, periodo: r.tiempos.periodoMinimo.valor }
-          bus = { componente: sensor.id, terminal: r.terminal, protocolo: r.protocolo, backend: r.backend, pin, esperaMs: r.esperaMs, periodoMs: r.periodoMs, declarado }
+          // `espera: null` = Component Knowledge no la declara (y el backend lo permite): 0 ms.
+          const declarado = { espera: r.tiempos.esperaTrasEncendido?.valor ?? null, periodo: r.tiempos.periodoMinimo.valor }
+          const pinDeDisparo = r.terminalDeDisparo === undefined ? undefined : pinDe(sensor, r.terminalDeDisparo, placa)
+          if (r.terminalDeDisparo !== undefined && !pinDeDisparo)
+            return falla("CODEGEN_PIN_NO_DERIVABLE", { componente: sensor.id, terminal: r.terminalDeDisparo, pin: sensor.pines[r.terminalDeDisparo] ?? null, placa: placa.id })
+          bus = { componente: sensor.id, terminal: r.terminal, protocolo: r.protocolo, backend: r.backend, pin, ...(pinDeDisparo ? { pinDeDisparo } : {}), esperaMs: r.esperaMs, periodoMs: r.periodoMs, declarado }
           buses.set(clave, bus)
         } else if (bus.esperaMs !== r.esperaMs || bus.periodoMs !== r.periodoMs) {
           // Dos capacidades del mismo bus con tiempos distintos: no hay un único horario que cumpla ambas.
@@ -492,6 +517,8 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
 const OPERADORES: Readonly<Record<Comparador, string>> = Object.freeze({ ">": ">", "<": "<", ">=": ">=", "<=": "<=" })
 const NIVELES: Readonly<Record<NivelDigital, string>> = Object.freeze({ HIGH: "HIGH", LOW: "LOW" })
 const MODOS_DE_PIN: Readonly<Record<Lectura["modo"], string>> = Object.freeze({ INPUT_PULLUP: "INPUT_PULLUP" })
+/** Modos que un backend puede pedir para el pin de su lectura en reposo (`BackendDeProtocolo.reposoDelPin`). */
+const MODOS_DE_REPOSO: Readonly<Record<string, string>> = Object.freeze({ INPUT: "INPUT" })
 
 const compararBuses = (a: BusPlan, b: BusPlan) => compararPorComponente(a, b) || (a.protocolo < b.protocolo ? -1 : a.protocolo > b.protocolo ? 1 : 0)
 
@@ -508,7 +535,8 @@ function renderizarMain(
   const buses = [...busesSinOrden].sort(compararBuses)
   const salidas = [...salidasSinOrden].sort((a, b) => compararIdsLocales(a.actuador, b.actuador))
   const pinesPorClave = new Map<string, PinPlan>()
-  for (const p of [...lecturas.map((l) => l.pin), ...salidas.map((s) => s.pin)]) pinesPorClave.set(`${p.componente}\u0000${p.terminal}`, p)
+  const pinesDeDisparo = buses.flatMap((b) => (b.pinDeDisparo ? [b.pinDeDisparo] : []))
+  for (const p of [...lecturas.map((l) => l.pin), ...pinesDeDisparo, ...salidas.map((s) => s.pin)]) pinesPorClave.set(`${p.componente}\u0000${p.terminal}`, p)
   const pines = [...pinesPorClave.values()].sort(compararPorComponente)
   const drivers = [...new Map(buses.map((b) => [b.protocolo, b.backend] as const)).entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
@@ -579,7 +607,9 @@ function renderizarMain(
     for (const linea of backend.driver) l.push(lineaDeBackend(linea, `backend[${protocolo}].driver`))
   }
   for (const b of buses) {
-    const detalle = comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: protocolo ${texto(b.protocolo, "protocolo")}. Component Knowledge: espera tras el encendido ${numero(b.declarado.espera, "esperaTrasEncendido")} s, periodo minimo ${numero(b.declarado.periodo, "periodoMinimo")} s.`
+    const detalle = b.declarado.espera === null
+      ? comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: protocolo ${texto(b.protocolo, "protocolo")}. Component Knowledge: espera tras el encendido no declarada (0 s), periodo minimo ${numero(b.declarado.periodo, "periodoMinimo")} s.`
+      : comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: protocolo ${texto(b.protocolo, "protocolo")}. Component Knowledge: espera tras el encendido ${numero(b.declarado.espera, "esperaTrasEncendido")} s, periodo minimo ${numero(b.declarado.periodo, "periodoMinimo")} s.`
     l.push(cpp``)
     l.push(cpp`${detalle}`)
     l.push(cpp`static const uint32_t ${esperaDeBus(b)} = ${entero(b.esperaMs, "esperaTrasEncendido (ms)", { max: UINT32_MAX })};`)
@@ -606,8 +636,16 @@ function renderizarMain(
     pasos.push({ papel: "entrada", componente: lectura.pin.componente, pin: lectura.pin.pin, lineas: { desde: l.length, hasta: l.length } })
   }
   for (const b of buses) {
-    l.push(cpp`  pinMode(${constanteDePin(b.pin)}, INPUT_PULLUP);  ${comentario`${texto(b.protocolo, "protocolo")}: bus suelto (en reposo queda en alto)`}`)
+    const reposo = b.backend.reposoDelPin
+    if (reposo) l.push(cpp`  pinMode(${constanteDePin(b.pin)}, ${palabra(reposo.modo, MODOS_DE_REPOSO, "backend.reposoDelPin.modo")});  ${comentario`${texto(b.protocolo, "protocolo")}: ${texto(reposo.comentario, "backend.reposoDelPin.comentario")}`}`)
+    else l.push(cpp`  pinMode(${constanteDePin(b.pin)}, INPUT_PULLUP);  ${comentario`${texto(b.protocolo, "protocolo")}: bus suelto (en reposo queda en alto)`}`)
     pasos.push({ papel: "bus", componente: b.pin.componente, pin: b.pin.pin, lineas: { desde: l.length, hasta: l.length } })
+    if (b.pinDeDisparo) {
+      l.push(cpp`  pinMode(${constanteDePin(b.pinDeDisparo)}, OUTPUT);`)
+      const desde = l.length
+      l.push(cpp`  digitalWrite(${constanteDePin(b.pinDeDisparo)}, LOW);  ${comentario`${texto(b.protocolo, "protocolo")}: el disparo arranca en bajo`}`)
+      pasos.push({ papel: "disparo", componente: b.pinDeDisparo.componente, pin: b.pinDeDisparo.pin, lineas: { desde, hasta: l.length } })
+    }
   }
   for (const s of salidas) {
     l.push(cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);`)
@@ -626,7 +664,8 @@ function renderizarMain(
     l.push(cpp`  if (${intentadaDeBus(b)} ? ahora - ${ultimoIntentoDeBus(b)} >= ${periodoDeBus(b)} : ahora >= ${esperaDeBus(b)}) {`)
     l.push(cpp`    ${intentadaDeBus(b)} = true;`)
     l.push(cpp`    ${ultimoIntentoDeBus(b)} = ahora;`)
-    l.push(cpp`    ${validezDeBus(b)} = ${nombres.deBackend(b.backend.funcion, "backend.funcion")}(${constanteDePin(b.pin)}, ${datosDeBus(b)});`)
+    if (b.pinDeDisparo) l.push(cpp`    ${validezDeBus(b)} = ${nombres.deBackend(b.backend.funcion, "backend.funcion")}(${constanteDePin(b.pin)}, ${constanteDePin(b.pinDeDisparo)}, ${datosDeBus(b)});`)
+    else l.push(cpp`    ${validezDeBus(b)} = ${nombres.deBackend(b.backend.funcion, "backend.funcion")}(${constanteDePin(b.pin)}, ${datosDeBus(b)});`)
     l.push(cpp`  }`)
   }
   for (const lectura of lecturas) {
