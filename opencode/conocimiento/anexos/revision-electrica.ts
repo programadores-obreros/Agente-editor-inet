@@ -34,6 +34,34 @@ export const REVISIONES_DE_PLACA: readonly RevisionDePlaca[] = Object.freeze([
     revisadoPor: FREEZE,
     evidencia: "nucleo/placas.ts (pines, restricciones y terminales de potencia contra circuito.ts:624-667 y docs/wokwi-pinout-dump.md)",
   }),
+  // U-2: aprobada por Alejandro Palestrini (humano) el 2026-12-04, con el texto literal de abajo
+  // (Design Gate UNO, §3.1). Vale para el Arduino UNO R3 ORIGINAL; un clon no queda cubierto sin
+  // mirarlo (el alias `arduino uno clon` de `nucleo/placas.ts` apunta a esta misma placa: decisión
+  // abierta). La oración de D0, D1 y D13 se corrigió ANTES de entrar: la del diseño decía «avisa si
+  // se eligen a mano», y con una salida en D13 el motor no avisa (`nucleo/catalogo.ts`, U-1); el
+  // dueño aprobó la redacción de abajo el mismo día. `tests/uno-revision-basica.test.mjs` ata esa
+  // oración a lo que el motor hace. Deudas: UNO-PLACA-01 (no se probó en una placa real) y
+  // UNO-RIEL-01 (la corriente real por el jack no tiene dato).
+  Object.freeze({
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-2, Arduino UNO R3 original, 2026-12-04)",
+    evidencia:
+      "nucleo/placas.ts::PLACA_ARDUINO_UNO. Vale para el Arduino UNO R3 original (SKU A000066, esquemático UNO-TH_Rev3e); un clon puede " +
+      "diferir en el chip USB, los reguladores, el fusible y el LED de D13, y no queda cubierto sin mirarlo. " +
+      "Lógica a 5 V: un pin lee alto desde 3,0 V y bajo hasta 1,5 V, y tolera como máximo VCC + 0,5 V (Microchip, ATmega48A/PA/88A/PA/168A/PA/328/P " +
+      "Data Sheet DS40002061B, §29.1 y Tabla 30-1). Corriente por pin: 20 mA garantizados, 40 mA de máximo absoluto; no más de 150 mA entre " +
+      "D0–D4 y A0–A5, no más de 150 mA entre D5–D13, y 200 mA de máximo absoluto para todo el chip (ídem). " +
+      "Alimentación por USB: sin regular, a través de un fusible que sostiene 0,5 A a 23 °C y 0,44 A a 40 °C (esquemático, F1 MF-MSMF050-2; " +
+      "Bourns, MF-MSMF Series). Por el jack: 7 a 12 V recomendados, 20 V de máximo absoluto (Arduino, UNO R3 User Manual, §2.2); la corriente " +
+      "que entrega el regulador de 5 V la limita el calor y no tiene número oficial. El pin 3V3 entrega 50 mA como máximo (Arduino, Full Pinout A000066). " +
+      "D0 y D1 son el puerto serie del USB y D13 lleva el LED de la placa y es SCK: Tecnia Bot no los ofrece en el reparto automático. " +
+      "Si se eligen a mano, avisa siempre en D0 y D1, y en D13 sólo cuando lo que se conecta es una entrada; como salida D13 funciona igual. " +
+      "D10–D13 son SPI; A4 y A5 son I2C. PWM en D3, D5, D6, D9, D10 y D11, a 490 Hz (980 Hz en D5 y D6): no sirve como señal de servo. " +
+      "Pull-up interno de 20 a 50 kΩ en todos los pines. " +
+      "Entradas analógicas A0–A5 de 10 bits, referidas a la alimentación. Memoria: 32 256 bytes de programa y 2 048 de RAM (ArduinoCore-avr, boards.txt). " +
+      "Sin dato: el consumo propio de la placa (el manual lo deja en blanco) y la corriente real por el jack (deuda UNO-RIEL-01). " +
+      "No se probó en una placa real (deuda UNO-PLACA-01).",
+  }),
 ])
 
 export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.freeze([
@@ -172,5 +200,56 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "queda por medir. Pulso que se repite cada 20 ms, de 1,0 ms (0°) a 2,0 ms (180°), con 1,5 ms en el centro (Kjell; la hoja sin " +
       "firma «SG90 9 g Micro Servo» da los mismos valores como aproximados). El recorrido real está en conflicto: TowerPro responde " +
       "que sus servos comunes hacen de 0 a 150° salvo indicación; con este rango de pulsos «180°» puede quedar corto, y no se midió.",
+  }),
+  // U-2: los cuatro pares de abajo los aprobó Alejandro Palestrini (humano) el 2026-12-04, con el
+  // texto literal (Design Gate UNO, §3.2). Valen para ESTOS pares y ESTOS modelos sobre el Arduino
+  // UNO R3 original, nada más: no cubren el ultrasónico, los DHT ni el servo en el UNO (cada uno
+  // es otro corte). Deudas: UNO-LED-SUMA-01 (el tope de 8 LED se declara y nadie lo cuenta),
+  // UNO-SHIELD-01 (un LED directo en la tira de un shield no tiene resistencia), UNO-PLACA-01 (no
+  // se probó en una placa real).
+  Object.freeze({
+    tipo: "led",
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-2, LED con resistencia en Arduino UNO R3, 2026-12-04)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::LED. Modelo aprobado: LED suelto de 5 mm con una resistencia de 220 Ω en serie, entre un pin digital y GND. " +
+      "A 5 V la corriente es de unos 14 mA con un LED rojo (1,9 V típicos), 13 mA con uno verde y 8 mA con uno azul (calculado; Kingbright " +
+      "WP7113ID, WP7113SGC y WP7113QBC/D como piezas representativas: el LED del kit no está identificado). Queda por debajo de los 20 mA " +
+      "que el pin garantiza y de los 40 mA de máximo absoluto (Microchip DS40002061B, §29.1 y Tabla 30-1). " +
+      "Sin la resistencia el pin no limita la corriente: no se conecta nunca un LED directo. " +
+      "Límite declarado: no más de 8 LED encendidos a la vez (unos 113 mA con LED rojos, calculado), para no acercarse a los 150 mA por grupo de pines " +
+      "ni a los 200 mA del chip. Tecnia Bot no cuenta los LED ni lo impide (deuda UNO-LED-SUMA-01). " +
+      "No cubre un LED enchufado directo en una tira G/V/S de un shield: ahí no hay resistencia (deuda UNO-SHIELD-01).",
+  }),
+  Object.freeze({
+    tipo: "resistencia",
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-2, 2026-12-04)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::RESISTENCIA (puente sin polaridad). En el UNO disipa unos 44 mW en serie con un LED (calculado, 220 Ω a 14 mA); " +
+      "la potencia nominal de las resistencias del kit no tiene fuente.",
+  }),
+  Object.freeze({
+    tipo: "pulsador",
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-2, pulsador en Arduino UNO R3, 2026-12-04)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::PULSADOR. Modelo aprobado: pulsador mecánico de contacto seco; una pata a un pin digital con pull-up interno " +
+      "(20 a 50 kΩ, Microchip DS40002061B, Tabla 30-1) y la otra a GND, sin resistencia externa. Suelto → el pin queda en alto; apretado → en bajo. " +
+      "Corriente por el contacto: 0,10 a 0,25 mA (calculado). Todos los pines del UNO tienen pull-up interno. " +
+      "D0 y D1 (puerto serie del USB) y D13 (LED de la placa: en placas sin seguidor el pull-up no alcanza a levantar el pin; Arduino, Digital Pins) " +
+      "quedan fuera del reparto automático; si se eligen a mano, Tecnia Bot avisa y no lo impide. " +
+      "No cubre un módulo pulsador de tres patas con resistencia propia: es otra pieza y puede dar la lógica al revés.",
+  }),
+  Object.freeze({
+    tipo: "interruptor",
+    placa: "arduino-uno",
+    revisadoPor: "revisión humana de Alejandro Palestrini (U-2, interruptor en Arduino UNO R3, 2026-12-04)",
+    evidencia:
+      "nucleo/catalogo-datos.ts::INTERRUPTOR. Modelo aprobado: interruptor mecánico pasivo de estado mantenido, contacto seco; senal a un pin digital " +
+      "con pull-up interno (20 a 50 kΩ, Microchip DS40002061B, Tabla 30-1) y gnd a GND; abierto → pin en ALTO, cerrado → pin a GND; " +
+      "estadoBooleano verdadero = contacto cerrado. Corriente de contacto 0,10 a 0,25 mA (calculada). " +
+      "D0, D1 y D13 quedan fuera del reparto automático; si se eligen a mano, Tecnia Bot avisa y no lo impide. " +
+      "No vale para un módulo con alimentación propia o salida activa.",
   }),
 ])

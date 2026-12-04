@@ -63,11 +63,19 @@
 // `construirCatalogoMinimoReal()` (`sha256Hex(canonicalizarCatalogo(...))`) sobre los datos, y
 // antes de tocarlos se comprobó que la misma cuenta daba el hash fijado de la 2.7.0; no se copió
 // de un test en rojo.
+//
+// U-2 (Arduino UNO, 2026-12-04): con la revisión eléctrica HUMANA de la placa (Alejandro
+// Palestrini, Arduino UNO R3 original) `arduino-uno` entra a `oficiales` como resultado DERIVADO
+// de la admisión. La revisión no es identidad semántica: versión y hash NO cambian (siguen en
+// 2.8.0), igual que cuando entró el interruptor. Los pares revisados para el UNO en ese corte
+// (led, resistencia, pulsador, interruptor) no agregan ids a la lista: esas piezas ya eran
+// oficiales por su par con el ESP32. La línea de arriba («el UNO sigue SIN ser oficial») describe
+// el estado al cerrar U-1 y se deja como historia.
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.8.0",
   hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130",
   componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia", "servo-sg90"]),
-  oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
+  oficiales: Object.freeze(["arduino-uno", "dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.7.0", hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf" }),
 })
