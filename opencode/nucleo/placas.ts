@@ -36,8 +36,13 @@ export type Banco = "GPIO" | "D" | "A"
  * CK-CG1 reabrió el enum con evidencia: `strappingVddSdio` = el nivel del pin al reset elige
  * la tensión de la flash (Espressif, ESP32 Series Datasheet v5.3, §3.2). Revisión humana del
  * 2026-10-06 (R4).
+ *
+ * U-1 (Arduino UNO) lo reabrió otra vez: `ledDePlaca` = el pin tiene conectado el LED que la
+ * placa trae soldado (el «L» del UNO, en D13). Como salida anda igual; como entrada puede leer
+ * mal. Evidencia: esquemático UNO-TH_Rev3e y Arduino, «Digital Pins» («harder to use as a
+ * digital input»). Reabrir el enum es decisión del dueño, PENDIENTE de confirmar.
  */
-export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio"
+export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca"
 
 /** Capacidades eléctricas del pin. `touch` se DIFIERE (ningún proyecto lo usa hoy). */
 export interface Capacidades {
@@ -263,8 +268,14 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
 // Datos — Arduino UNO
 // ════════════════════════════════════════════════════════════════════════════════════
 
-// circuito.ts:358
-const UNO_POOL_DIGITAL: readonly number[] = [2, 4, 7, 8, 12, 3, 5, 6, 9, 10, 11, 13, 0, 1]
+// U-1: D13, D0 y D1 NO entran al reparto automático. `circuito.ts` (legacy congelado) los sigue
+// ofreciendo, últimos de su lista; acá el bot ya no los elige solo. Siguen existiendo y se pueden
+// elegir a mano. El orden de esta lista no importa: sólo marca `recomendado`.
+const UNO_POOL_DIGITAL: readonly number[] = [2, 4, 7, 8, 12, 3, 5, 6, 9, 10, 11]
+// D0 = RX y D1 = TX: el puerto serie que comparte el cable USB (esquemático UNO-TH_Rev3e).
+const UNO_UART_USB: readonly number[] = [0, 1]
+// D13: el LED «L» de la placa.
+const UNO_LED_DE_PLACA: readonly number[] = [13]
 // circuito.ts:362
 const UNO_POOL_PWM: readonly number[] = [3, 5, 6, 9, 10, 11]
 // circuito.ts:365
@@ -278,11 +289,11 @@ function crearPinUnoDigital(n: number): RegistroPin {
     numero: n,
     etiquetas: [`D${n}`],
     capacidades: { entradaDigital: true, salidaDigital: true, pwm, adc: false, touch: false },
-    // B_board_design.md §3: el UNO no tiene NINGUNA restricción real hoy (sin flash, sin
-    // strapping, sin solo-entrada — skills/placas/SKILL.md:133) — enum vacío, no
-    // inventado: sirve para probar que `restricciones` es "vacío por dato", no un campo
-    // con default fantasma.
-    restricciones: [],
+    // El UNO no tiene flash reservada, ni strapping, ni pines de sólo entrada
+    // (skills/placas/SKILL.md:133). Sí tiene tres pines con algo conectado en la placa (U-1):
+    // D0 y D1 van al puerto serie del USB, D13 al LED «L». Los otros once quedan con la lista
+    // vacía por dato, no por un default fantasma.
+    restricciones: [...(UNO_UART_USB.includes(n) ? ["uartUsb" as const] : []), ...(UNO_LED_DE_PLACA.includes(n) ? ["ledDePlaca" as const] : [])],
     enPoolAutomatico: { digital: UNO_POOL_DIGITAL.includes(n), analogico: false },
   }
 }

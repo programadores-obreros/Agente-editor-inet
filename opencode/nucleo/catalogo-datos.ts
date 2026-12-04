@@ -399,4 +399,11 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // `servo-sg90` declara `pulso-de-posicion`. Cambio MENOR, mismo criterio que 2.3.0: ninguna pieza
 // anterior declara el campo nuevo; el hash cambia para todos porque el registro entra al hash.
 // Los proyectos 2.6.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.7.0"
+// 2.8.0 — U-1 (Arduino UNO): D0 y D1 llevan `uartUsb` (el puerto serie del USB), D13 lleva la
+// restricción nueva `ledDePlaca` y los tres salen del reparto automático. No se suma ni se quita
+// ninguna pieza. Cambio MENOR, mismo criterio que 2.3.0: cambia el significado de una placa
+// existente (un proyecto en UNO con algo en D0, D1 o con una entrada en D13 pasa a mostrar un
+// aviso, sin dejar de estar listo); `restricciones` y `enPoolAutomatico` entran al hash. El ESP32
+// no cambia. Los proyectos 2.7.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith`
+// no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.8.0"

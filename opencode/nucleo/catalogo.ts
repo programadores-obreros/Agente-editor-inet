@@ -686,15 +686,19 @@ export function asignarPin(terminal: Terminal, pin: RegistroPin): Motivo | null 
  *   excepción por pin (`severidadStrapping`, abajo).
  * - `uartUsb` → `warning` (D7, H-6=B): interfiere con la carga del programa y el
  *   Monitor Serie (`circuito.ts:348-351`), nunca impide seguir editando.
+ * - `ledDePlaca` → `warning` (U-1, igual que `uartUsb`): el LED que la placa trae en ese pin
+ *   puede hacer que una entrada lea mal; nunca impide seguir editando. Sólo se emite para un
+ *   terminal que NO es una salida (ver `evaluarRestriccionesPin`).
  *
  * `soloEntrada` NO tiene entrada acá: a diferencia de las otras tres, nunca dispara
  * un motivo por sí sola (un pin solo-entrada es perfecto para una analógica, ej. el
  * `ntc`) — sólo en combinación con `Terminal.requierePullUpInterno`, más abajo.
  */
-const SEVERIDAD_POR_RESTRICCION: Readonly<Record<"flashReservado" | "strapping" | "uartUsb", "info" | "warning" | "blocking">> = {
+const SEVERIDAD_POR_RESTRICCION: Readonly<Record<"flashReservado" | "strapping" | "uartUsb" | "ledDePlaca", "info" | "warning" | "blocking">> = {
   flashReservado: "blocking",
   strapping: "info",
   uartUsb: "warning",
+  ledDePlaca: "warning",
 }
 
 /**
@@ -717,6 +721,7 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  * RECARGABLE para los proyectos que ya existen con estos pines).
  *
  * Terminal-aware por construcción, nunca por `if GPIO<n>`:
+ * - `ledDePlaca` (U-1) SÍ depende del terminal: sólo avisa si el terminal no es una salida.
  * - `flashReservado`/`strapping`/`uartUsb` sólo miran `pin.restricciones` — aplican
  *   igual a cualquier terminal (LED, pulsador), porque `RegistroPin.capacidades`
  *   (`entradaDigital`) ya es `true` en esos pines (`placas.ts::crearPinEsp32`): el
@@ -762,6 +767,19 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       // `datos` se limita a la evidencia de `circuito.ts:348-351`: la carga del
       // programa y el Monitor Serie, nunca más de lo que el repo respalda.
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "uartUsb" satisfies Restriccion, impacto: "carga del programa y Monitor Serie" },
+    })
+  }
+
+  // U-1: el LED que la placa trae en el pin carga la línea. A una SALIDA no le cambia nada (el
+  // LED de la placa prende a la par); a un terminal que lee (entrada o bidireccional) le puede
+  // falsear el nivel. Terminal-aware por dato: `direccion` del terminal × restricción del pin.
+  if (terminal.direccion !== "salida" && pin.restricciones.includes("ledDePlaca")) {
+    motivos.push({
+      codigo: "PIN_LED_DE_PLACA",
+      categoria: "tecnica",
+      severidad: SEVERIDAD_POR_RESTRICCION.ledDePlaca,
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id, restriccion: "ledDePlaca" satisfies Restriccion },
     })
   }
 

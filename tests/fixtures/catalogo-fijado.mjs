@@ -55,10 +55,19 @@
 // El hash se calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de
 // un test en rojo.
 
+// 2.8.0 — U-1 (Arduino UNO): D0 y D1 llevan `uartUsb`, D13 lleva la restricción nueva
+// `ledDePlaca` y los tres salen del reparto automático (`restricciones` y `enPoolAutomatico`
+// entran al hash). Cambio menor que cambia el significado de una placa existente; el ESP32 no
+// cambia. Las listas de abajo no cambian: no se suma ninguna pieza y el UNO sigue SIN ser oficial
+// (su revisión eléctrica es otro corte). `anterior` pasa a ser 2.7.0. El hash se calculó con
+// `construirCatalogoMinimoReal()` (`sha256Hex(canonicalizarCatalogo(...))`) sobre los datos, y
+// antes de tocarlos se comprobó que la misma cuenta daba el hash fijado de la 2.7.0; no se copió
+// de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.7.0",
-  hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf",
+  version: "2.8.0",
+  hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130",
   componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia", "servo-sg90"]),
   oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.6.0", hash: "ad771af2c3ff15389965d14a2f21170ac9e8b1270dbcc2cd5c4c8c360bc2f9c7" }),
+  anterior: Object.freeze({ version: "2.7.0", hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf" }),
 })
