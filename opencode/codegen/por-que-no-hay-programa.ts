@@ -100,6 +100,32 @@ function piezaSenalada(datos: Readonly<Record<string, unknown>>, { proyecto, con
   return tipo === undefined ? undefined : conocimiento.nombre("componente", tipo)
 }
 
+const esListaDeTextos = (x: unknown): x is readonly string[] => Array.isArray(x) && x.every((p) => typeof p === "string" && p.length > 0)
+
+/** «D9», «D9 o D10», «D9, D10 o D11». */
+const enumerarConO = (pines: readonly string[]): string => (pines.length <= 1 ? (pines[0] ?? "") : `${pines.slice(0, -1).join(", ")} o ${pines[pines.length - 1]}`)
+
+/**
+ * U-5a: la pieza está en un pin por el que la placa no puede sacar su señal. Texto PROPUESTO,
+ * pendiente de aprobación del dueño (DESIGN-GATE-UNO §4.3 y §7.2); el código estructurado es la
+ * verdad. A diferencia de los otros, acá el arreglo está en manos del alumno: mover un cable. Por
+ * eso no dice «todavía no sabe» ni cierra con «el montaje sigue valiendo» (un cable cambia).
+ *
+ * La pieza y los pines salen de `datos` y de Component Knowledge: acá no hay ninguno escrito. Si
+ * falta alguno, o si la placa no declara ningún pin que sirva, no se inventa una indicación: se
+ * dice lo mismo que cuando la pieza no se sabe manejar.
+ */
+function explicarPinSinTemporizador(datos: Readonly<Record<string, unknown>>, contexto: ContextoDeLaExplicacion): string {
+  const pieza = piezaSenalada(datos, contexto)
+  if (pieza === undefined) return TODAVIA_NO_SE_SABE_PROGRAMAR
+  const { pin, pinesValidos } = datos
+  if (typeof pin !== "string" || pin.length === 0 || !esListaDeTextos(pinesValidos) || pinesValidos.length === 0) {
+    return `${INICIO} esta versión de Tecnia Bot todavía no sabe manejar «${pieza}» como lo pide la regla. ${SIGUE_VALIENDO}`
+  }
+  const aDonde = pinesValidos.length === 1 ? "Pasalo a ese pin." : "Pasalo a alguno de esos pines."
+  return `${INICIO} en esta placa el ${pieza} sólo se puede manejar desde ${enumerarConO(pinesValidos)}, y está conectado a ${pin}. ${aDonde} Las demás piezas y las reglas no cambian.`
+}
+
 /**
  * La explicación, en palabras, de por qué `generarPrograma` no devolvió un programa.
  * Sin `contexto` (no se sabe qué proyecto es) sólo distingue «no está listo» de «no se sabe
@@ -133,6 +159,8 @@ export function porQueNoHayPrograma(error: ErrorCodegen, contexto?: ContextoDeLa
       const pieza = piezaSenalada(datos, contexto)
       return pieza === undefined ? TODAVIA_NO_SE_SABE_PROGRAMAR : `${INICIO} esta versión de Tecnia Bot todavía no sabe manejar «${pieza}» como lo pide la regla. ${SIGUE_VALIENDO}`
     }
+    case "CODEGEN_PIN_SIN_TEMPORIZADOR":
+      return explicarPinSinTemporizador(datos, contexto)
     case "CODEGEN_PIN_NO_DERIVABLE":
       return PIN_QUE_NO_SE_PUEDE_USAR
     default:

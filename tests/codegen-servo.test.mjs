@@ -145,10 +145,17 @@ test("DAT-3 la admisión rechaza una escritura incoherente con la pieza, y acept
   assert.ok(sinAncho.problemas.some((p) => p.includes("no tiene ancho")), `${sinAncho.problemas}`)
 })
 
-test("DAT-4 el temporizador es un dato de la placa: lo declara el ESP32, no el UNO, y el backend usa uno declarado", () => {
+// Hasta el corte U-5a este test afirmaba que el UNO NO declaraba temporizadores
+// (`temporizadores === undefined`): era cierto entonces, y era la razón por la que un servo en UNO
+// no tenía backend. Con U-5a el UNO declara el suyo (y por qué pines sale), así que la afirmación
+// se reescribió a propósito. Lo que sigue protegiendo: cada placa declara SU temporizador y el
+// backend del ESP32 es el del ESP32. El detalle del UNO está en `codegen-servo-uno.test.mjs`.
+test("DAT-4 el temporizador es un dato de la placa: cada placa declara el suyo, y el backend del ESP32 usa el que declara el ESP32", () => {
   assert.deepEqual(K.placa(ESP32).backends.platformio.temporizadores, ["ledc-arduino-2"])
-  assert.equal(K.placa(UNO).backends.platformio.temporizadores, undefined)
+  assert.equal(K.placa(ESP32).backends.platformio.salidasDeTemporizador, undefined, "el LEDC sale por cualquier pin: el ESP32 no declara salidas")
+  assert.deepEqual(K.placa(UNO).backends.platformio.temporizadores, ["timer1-icr-16mhz"])
   assert.equal(BACKEND.temporizador, "ledc-arduino-2")
+  assert.equal(BACKEND.salidas, "cualquiera")
   assert.equal(backendDeEscritura(BACKENDS_DE_ESCRITURA, PROTOCOLO, ["ledc-arduino-2"]), BACKEND)
   assert.equal(backendDeEscritura(BACKENDS_DE_ESCRITURA, PROTOCOLO, []), undefined)
   assert.equal(backendDeEscritura(BACKENDS_DE_ESCRITURA, PROTOCOLO, ["otro-temporizador"]), undefined)
@@ -330,14 +337,22 @@ test("FAL-1 sin backend para la placa no hay programa: ni con el registro vacío
     assert.deepEqual(r.error.datos, { comportamiento: "beh-2", componente: "cmp-1", tipo: SERVO, protocolo: PROTOCOLO, placa: ESP32 })
     assert.equal("archivos" in r, false)
   }
-  // La placa que no declara el temporizador (hoy, el UNO) no tiene backend aunque el registro esté entero.
-  const enUno = resolverEscritura(servoDelCatalogo, "mover", contexto(UNO))
-  assert.equal(enUno.ok, false)
-  assert.deepEqual(enUno.falla, { codigo: "CODEGEN_ESCRITURA_SIN_BACKEND", datos: { tipo: SERVO, protocolo: PROTOCOLO, placa: UNO } })
+  // Una placa que no declara ningún temporizador no tiene backend aunque el registro esté entero.
+  // Hasta U-5a esa placa era el UNO real (`contexto(UNO)`); desde U-5a el UNO declara el suyo y
+  // ahí la escritura SÍ resuelve (ver `codegen-servo-uno.test.mjs`). Para seguir probando la
+  // rama, se le saca el dato a la placa: el caso es el mismo, la placa de ejemplo ya no existe.
+  const { temporizadores: _t, salidasDeTemporizador: _s, ...sinTemporizadores } = K.placa(UNO).backends.platformio
+  const placaSinTemporizador = { ...K.placa(UNO), backends: { platformio: sinTemporizadores } }
+  for (const placa of [placaSinTemporizador, { ...placaSinTemporizador, backends: { platformio: { ...sinTemporizadores, temporizadores: [] } } }]) {
+    const sinTemporizador = resolverEscritura(servoDelCatalogo, "mover", { conocimiento: K, placa })
+    assert.equal(sinTemporizador.ok, false)
+    assert.deepEqual(sinTemporizador.falla, { codigo: "CODEGEN_ESCRITURA_SIN_BACKEND", datos: { tipo: SERVO, protocolo: PROTOCOLO, placa: UNO } })
+    // Nunca cae a la escritura por nivel: una pieza que declara protocolo no se maneja con HIGH/LOW.
+    assert.notEqual(sinTemporizador.falla.codigo, "CODEGEN_SIN_ESCRITURA")
+  }
+  assert.equal(resolverEscritura(servoDelCatalogo, "mover", contexto(UNO)).ok, true, "control: con su temporizador declarado, en el UNO resuelve")
   const sinPlaca = resolverEscritura(servoDelCatalogo, "mover")
   assert.deepEqual(sinPlaca.falla, { codigo: "CODEGEN_ESCRITURA_SIN_BACKEND", datos: { tipo: SERVO, protocolo: PROTOCOLO, placa: null } })
-  // Nunca cae a la escritura por nivel: una pieza que declara protocolo no se maneja con HIGH/LOW.
-  assert.notEqual(enUno.falla.codigo, "CODEGEN_SIN_ESCRITURA")
 })
 
 test("FAL-2 si el dato y el backend no están de acuerdo, no hay programa y la causa lo dice", () => {
