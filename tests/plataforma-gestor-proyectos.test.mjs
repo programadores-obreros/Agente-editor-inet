@@ -220,6 +220,11 @@ test("guardar por primera vez: crea el proyecto con el circuito tal cual y deja 
   const { gestor, pedidos, dirDatos } = armar(t, { respuestas: [{ status: 200, cuerpo: { version: 1 } }] })
   const texto = await gestor.guardar({ nombre: "  Semáforo de la esquina " })
   assert.match(texto, /^Guardé el proyecto «Semáforo de la esquina» en la cuenta\. La plataforma lo confirmó\./)
+  // La web de la etapa 3 tiene notas, no archivos adjuntos (eso es una etapa posterior de
+  // la plataforma). El texto prometía «notas y archivos» y el modelo se lo repetía al
+  // docente: se vio en el primer recorrido real en OpenCode (3/12/2026).
+  assert.match(texto, /notas/)
+  assert.ok(!/archivo/i.test(texto), "no se promete adjuntar archivos: la plataforma todavía no lo tiene")
   assert.equal(pedidos.length, 1)
   const id = pedidos[0].ruta.match(/^PUT \/proyectos\/([A-Za-z0-9_-]{22})$/)?.[1]
   assert.ok(id, pedidos[0].ruta)
@@ -487,6 +492,11 @@ test("listar: nombra cada proyecto con su fecha y su compu, y marca el de esta c
   assert.match(texto, new RegExp(`1\\. Semáforo — es el que está abierto en esta carpeta\\n   Guardado el <fecha ${FECHA}> desde la compu «NOTEBOOK»\\. \\[id: ${ID}\\]`))
   assert.match(texto, new RegExp(`2\\. Alarma\\n   Guardado el <fecha ${FECHA - 5}> desde otra compu \\(sin nombre\\)\\. \\[id: ${OTRO_ID}\\]`))
   assert.match(texto, /NO se lo muestres al docente/)
+  // La web de la etapa 3 tiene notas, no archivos adjuntos (eso es una etapa posterior de
+  // la plataforma). El texto prometía «notas y archivos» y el modelo se lo repetía al
+  // docente: se vio en el primer recorrido real en OpenCode (3/12/2026).
+  assert.match(texto, /notas/)
+  assert.ok(!/archivo/i.test(texto), "no se promete adjuntar archivos: la plataforma todavía no lo tiene")
 })
 
 test("listar: sin nada anotado en la carpeta, ninguno figura como abierto", async (t) => {

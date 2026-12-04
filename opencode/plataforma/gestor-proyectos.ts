@@ -324,7 +324,7 @@ export function crearGestor(deps: DependenciasGestor): {
     return (
       `«Mis proyectos guardados» (${lista.proyectos.length} de ${lista.tope}), el más nuevo primero:\n\n${renglones.join("\n")}${sobreElDeAca}\n\n` +
       `El texto entre corchetes es el id de cada proyecto: usalo para renombrar o mandar a la papelera, pero NO se lo muestres al docente. ` +
-      `Las notas y los archivos de cada proyecto se ven y se editan en la plataforma, no acá.`
+      `Las notas de cada proyecto se ven y se editan en la plataforma, no acá.`
     )
   }
 
@@ -393,7 +393,7 @@ export function crearGestor(deps: DependenciasGestor): {
       if (escrito.estado !== "anotado") {
         return `Guardé el proyecto «${r.nombre}» en la cuenta. ${como}${otroNombre} PERO no pude anotarlo en esta carpeta (${escrito.ruta}): si lo volvés a guardar desde acá, va a pedir nombre y quedaría como otro proyecto. Avisale al docente.`
       }
-      return `Guardé el proyecto «${r.nombre}» en la cuenta. ${como}${otroNombre} Ya aparece en «Mis proyectos guardados» de la plataforma, donde se le pueden agregar notas y archivos.`
+      return `Guardé el proyecto «${r.nombre}» en la cuenta. ${como}${otroNombre} Ya aparece en «Mis proyectos guardados» de la plataforma, donde se le pueden agregar notas.`
     }
 
     // En estos casos se sabe que NO quedó guardado con este id: lo pendiente se quita.
