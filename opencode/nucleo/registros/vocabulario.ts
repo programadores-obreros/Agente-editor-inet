@@ -118,6 +118,22 @@ export const PROTOCOLOS_DE_ESCRITURA = congelarProfundo({
 } as const satisfies Record<string, { readonly familia: string }>)
 
 /**
+ * Escritura por nivel (N1): CÓMO recibe una pieza el estado de una acción
+ * (`catalogo.ts::EscrituraDeAccion`). `protocolo` = la pieza entiende un protocolo de
+ * PROTOCOLOS_DE_ESCRITURA; `nivel` = la pieza mira el nivel de un terminal, y ELLA declara qué
+ * nivel es cada acción. Una pieza sin `escritura` sigue por la derivación de topología (un LED).
+ *
+ * Estos dos registros no entran al hash por sí solos: entra la `escritura` de la pieza que los usa.
+ */
+export const MECANISMOS_DE_ESCRITURA = congelarProfundo(["protocolo", "nivel"] as const)
+
+/**
+ * Escritura por nivel (N1): los dos niveles lógicos de un terminal digital. Es el dato eléctrico
+ * de la pieza, en palabras; cómo se escribe en un programa lo decide cada backend.
+ */
+export const NIVELES_LOGICOS = congelarProfundo(["alto", "bajo"] as const)
+
+/**
  * CK-SERVO: avisos que una pieza puede declarar sobre sí misma. Un aviso NO bloquea: es un hecho
  * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
  * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel

@@ -19,9 +19,9 @@
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
 import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
-import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR } from "../nucleo/catalogo.ts"
+import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
-import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
+import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
 import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "./anexos/pedagogia-es-AR.ts"
 import { PINES_VERIFICADOS_WOKWI } from "./anexos/golden-wokwi.ts"
@@ -282,30 +282,61 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
     fallaSemantica(`maximoPorProyecto no es un entero positivo (${String(componente.maximoPorProyecto)})`)
   }
   for (const a of componente.avisos ?? []) if (!(AVISOS_DE_COMPONENTE as readonly string[]).includes(a)) fallaSemantica(`aviso desconocido "${a}"`)
-  // Codegen servo: la escritura declarada tiene que ser coherente con la pieza. El terminal es una
-  // salida digital asignable que puede generar la señal; el protocolo está registrado; los tres
-  // tiempos son válidos y están en orden (pulso mínimo < pulso máximo < período); y cada acción
-  // tiene su valor en una propiedad, todas sobre el MISMO rango (el pulso es lineal sobre uno solo).
+  // La escritura declarada tiene que ser coherente con la pieza, y lo que se le exige depende del
+  // mecanismo (`MECANISMOS_DE_ESCRITURA`). Un mecanismo que no está en el registro no se revisa
+  // como ninguno de los dos: falla y listo.
+  //
+  // Codegen servo, `protocolo`: el terminal es una salida digital asignable que puede generar la
+  // señal; el protocolo está registrado; los tres tiempos son válidos y están en orden (pulso
+  // mínimo < pulso máximo < período); y cada acción tiene su valor en una propiedad, todas sobre
+  // el MISMO rango (el pulso es lineal sobre uno solo).
+  //
+  // Escritura por nivel (N1), `nivel`: el terminal es una salida digital asignable (no hace falta
+  // PWM: es un nivel, no una señal); `nivelDe` nombra exactamente las acciones de la pieza, cada
+  // una con un nivel del registro; y una acción y su complemento llevan niveles OPUESTOS. Esto
+  // último es lo que impide una pieza que «encendida» y «apagada» escriban lo mismo, y una acción
+  // sin complemento no tendría nivel de reposo: tampoco pasa.
   const escritura = componente.escritura
   if (escritura !== undefined) {
     const terminal = componente.terminales.find((t) => t.id === escritura.terminal)
-    if (!terminal || !terminal.asignable || terminal.electrica !== "digital" || terminal.direccion !== "salida" || terminal.requierePwm !== true) {
-      fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable con PWM`)
+    const esSalidaDigital = terminal !== undefined && terminal.asignable && terminal.electrica === "digital" && terminal.direccion === "salida"
+    const mecanismo: string = escritura.mecanismo
+    if (!(MECANISMOS_DE_ESCRITURA as readonly string[]).includes(mecanismo)) fallaSemantica(`escritura: mecanismo desconocido "${String(mecanismo)}"`)
+    else if (escritura.mecanismo === "nivel") {
+      if (!esSalidaDigital) fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable`)
+      const declarado: unknown = escritura.nivelDe
+      const nivelDe: Readonly<Record<string, unknown>> = typeof declarado === "object" && declarado !== null && !Array.isArray(declarado) ? (declarado as Record<string, unknown>) : {}
+      if (nivelDe !== declarado) fallaSemantica("escritura: nivelDe no dice el nivel de cada acción")
+      const acciones = componente.acciones ?? []
+      if (acciones.length === 0) fallaSemantica("escritura: la pieza no ofrece ninguna acción a la que darle un nivel")
+      for (const a of acciones) if (!Object.hasOwn(nivelDe, a)) fallaSemantica(`escritura: la acción "${a}" no tiene un nivel declarado`)
+      for (const [a, nivel] of Object.entries(nivelDe)) {
+        if (!acciones.includes(a)) fallaSemantica(`escritura: nivelDe nombra una acción que la pieza no ofrece ("${a}")`)
+        if (!(NIVELES_LOGICOS as readonly unknown[]).includes(nivel)) fallaSemantica(`escritura: la acción "${a}" tiene un nivel desconocido "${String(nivel)}"`)
+      }
+      for (const a of acciones) {
+        const complemento = complementoDeAccion(componente, a)
+        if (complemento === undefined) fallaSemantica(`escritura: la acción "${a}" no tiene complemento entre las de la pieza: no habría nivel de reposo`)
+        else if (nivelDe[a] === nivelDe[complemento]) fallaSemantica(`escritura: la acción "${a}" y su complemento "${complemento}" no tienen niveles opuestos`)
+      }
+    } else {
+      if (!esSalidaDigital || terminal.requierePwm !== true) {
+        fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable con PWM`)
+      }
+      if (!Object.hasOwn(PROTOCOLOS_DE_ESCRITURA, escritura.protocolo)) fallaSemantica(`escritura: protocolo desconocido "${escritura.protocolo}"`)
+      const tiempos = [escritura.pulsoEnMinimo, escritura.pulsoEnMaximo, escritura.periodo]
+      const tiemposValidos = tiempos.every((c) => esCantidadValida(c) && c.magnitud === "tiempo" && c.unidad === tiempos[0]?.unidad && c.valor > 0)
+      if (!tiemposValidos || !(escritura.pulsoEnMinimo.valor < escritura.pulsoEnMaximo.valor && escritura.pulsoEnMaximo.valor < escritura.periodo.valor)) {
+        fallaSemantica("escritura: los tiempos no son válidos o no están en orden (pulso mínimo < pulso máximo < período)")
+      }
+      const conValor = (componente.propiedades ?? []).filter((p) => p.estadoDe !== undefined)
+      for (const a of componente.acciones ?? []) if (!conValor.some((p) => p.estadoDe === a)) fallaSemantica(`escritura: la acción "${a}" no tiene una propiedad que le dé su valor`)
+      const [primera, ...resto] = conValor
+      if (primera && resto.some((p) => p.magnitud !== primera.magnitud || p.unidad !== primera.unidad || p.rango?.min?.valor !== primera.rango?.min?.valor || p.rango?.max?.valor !== primera.rango?.max?.valor)) {
+        fallaSemantica("escritura: las propiedades de las acciones no comparten magnitud, unidad y rango")
+      }
+      if (primera && !(primera.rango?.min?.valor < primera.rango?.max?.valor)) fallaSemantica("escritura: el rango de las propiedades no tiene ancho")
     }
-    if (escritura.mecanismo !== "protocolo") fallaSemantica(`escritura: mecanismo desconocido "${String(escritura.mecanismo)}"`)
-    if (!Object.hasOwn(PROTOCOLOS_DE_ESCRITURA, escritura.protocolo)) fallaSemantica(`escritura: protocolo desconocido "${escritura.protocolo}"`)
-    const tiempos = [escritura.pulsoEnMinimo, escritura.pulsoEnMaximo, escritura.periodo]
-    const tiemposValidos = tiempos.every((c) => esCantidadValida(c) && c.magnitud === "tiempo" && c.unidad === tiempos[0]?.unidad && c.valor > 0)
-    if (!tiemposValidos || !(escritura.pulsoEnMinimo.valor < escritura.pulsoEnMaximo.valor && escritura.pulsoEnMaximo.valor < escritura.periodo.valor)) {
-      fallaSemantica("escritura: los tiempos no son válidos o no están en orden (pulso mínimo < pulso máximo < período)")
-    }
-    const conValor = (componente.propiedades ?? []).filter((p) => p.estadoDe !== undefined)
-    for (const a of componente.acciones ?? []) if (!conValor.some((p) => p.estadoDe === a)) fallaSemantica(`escritura: la acción "${a}" no tiene una propiedad que le dé su valor`)
-    const [primera, ...resto] = conValor
-    if (primera && resto.some((p) => p.magnitud !== primera.magnitud || p.unidad !== primera.unidad || p.rango?.min?.valor !== primera.rango?.min?.valor || p.rango?.max?.valor !== primera.rango?.max?.valor)) {
-      fallaSemantica("escritura: las propiedades de las acciones no comparten magnitud, unidad y rango")
-    }
-    if (primera && !(primera.rango?.min?.valor < primera.rango?.max?.valor)) fallaSemantica("escritura: el rango de las propiedades no tiene ancho")
   }
   const placasCompatibles = componente.compatibilidades?.placas ?? []
   for (const p of placasCompatibles) if (!conocimiento.placa(p)) fallaSemantica(`compatibilidad con placa inexistente "${p}"`)
