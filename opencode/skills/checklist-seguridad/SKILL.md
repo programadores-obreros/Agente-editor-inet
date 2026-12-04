@@ -28,7 +28,7 @@ Antes de dar corriente, estas cuatro tienen que estar respondidas. No se asumen:
 1. **¿Está desenchufado AHORA?** Nada del lado de 220V se toca con el circuito enchufado. Ni para "acomodar un cable".
 2. **¿Lo cableó un adulto?** El alumno arma el lado de baja tensión (la placa, el módulo relé por el lado de 5V). El lado de red lo hace el docente.
 3. **¿No hay cobre a la vista del lado de red?** Ni bornera abierta, ni cable pelado, ni ficha a medio armar. Aislado y cerrado.
-4. **¿El relé aguanta la carga?** Mirá lo impreso en el módulo (un SRD-05VDC-SL-C típico dice 10A/250VAC) contra lo que vas a enchufar. Un calefactor de 2000W tira ~9A: está al borde. Si no te da el número, no lo enchufes.
+4. **¿El relé aguanta la carga?** No alcanza con lo impreso en el relé: el relecito azul de placa (SRD-05VDC-SL-C) suele decir 10A, pero su hoja de datos da 7 A para 240 V de alterna, y menos todavía si la carga es un motor. Tomá 7 A como techo: unos 1500 W a 220V. Un calefactor de 2000W tira ~9A: no va con ese relé, hace falta un contactor o un relé del amperaje correcto. Si no sabés cuánto consume lo que vas a enchufar, no lo enchufes.
 
 **Y la regla que no cambia nunca:** el micro **NO toca los 220V jamás**. El micro maneja el relé por el lado de 5V, y el relé es el único que conmuta la red. Si en el dibujo hay un cable que va del GPIO a algo enchufado, está mal y no se prende.
 
