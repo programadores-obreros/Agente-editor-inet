@@ -40,7 +40,7 @@ export type Banco = "GPIO" | "D" | "A"
  * U-1 (Arduino UNO) lo reabrió otra vez: `ledDePlaca` = el pin tiene conectado el LED que la
  * placa trae soldado (el «L» del UNO, en D13). Como salida anda igual; como entrada puede leer
  * mal. Evidencia: esquemático UNO-TH_Rev3e y Arduino, «Digital Pins» («harder to use as a
- * digital input»). Reabrir el enum es decisión del dueño, PENDIENTE de confirmar.
+ * digital input»). Reabierto con el visto bueno del dueño del 2026-12-04.
  */
 export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca"
 
