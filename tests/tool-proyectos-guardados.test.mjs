@@ -216,6 +216,14 @@ test("el agente tiene permiso para el tool, y el prompt dice cuándo usarlo y su
   for (const pieza of ["`proyectos-guardados`", "No lo ofrezcas", "`confirmar`", "`pisar`", "`comoNuevo`", 'Nunca digas "lo borré"', "Nunca mandes `confirmar` en la primera llamada", "Nunca mandes `pisar` en la primera llamada"]) {
     assert.ok(seccion.includes(pieza), `la sección no dice: ${pieza}`)
   }
+  // RESTAURAR NO ES DEL BOT, Y NO SE ADIVINA. El 4/12/2026, en la notebook real con la 0.6.0: el
+  // docente mandó un proyecto a la papelera desde el chat, lo restauró desde la web y pidió la
+  // lista. El tool contestó bien (el proyecto estaba de nuevo). El modelo, que no sabía de la
+  // restauración, inventó dos causas («puede que la lista no excluya lo que está en la papelera,
+  // o que tarde en refrescarse») y ofreció «sacarlo de la papelera», acción que el tool no tiene.
+  for (const pieza of ["lo restauró desde la plataforma", "No supongas otra causa", "Restaurar no se hace desde Tecnia Bot"]) {
+    assert.ok(seccion.includes(pieza), `la sección no dice: ${pieza}`)
+  }
   // Las acciones del prompt son las del tool: si se agrega una, que alguien decida qué decirle al modelo.
   const fuente = readFileSync(join(REPO, "opencode/tool/proyectos-guardados.ts"), "utf8")
   assert.match(fuente, /\.enum\(\["listar", "guardar", "abrir", "renombrar", "papelera"\]\)/)
