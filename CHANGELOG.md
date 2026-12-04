@@ -4,6 +4,10 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+### Arreglado
+
+- **La guía de seguridad decía que un calefactor de 2000 W estaba «al borde» para el relé de placa. Está pasado.** El relecito azul (SRD-05VDC-SL-C) suele tener impreso 10A, pero su hoja de datos da 7 A para 240 V de alterna, y el calefactor tira unos 9. Ahora la guía toma 7 A como techo (unos 1500 W) y dice que para un calefactor hace falta un contactor. La hoja que se leyó es una copia alojada por un tercero, no la del fabricante: por eso el número elegido es el más prudente. Tecnia Bot no arma circuitos con relé por su cuenta; esto es lo que contesta cuando le preguntan.
+
 ### Interno
 
 - **El antivirus de Windows puede marcar el instalador de la 0.5.0 como si fuera un virus. No lo es.** Pasa porque el instalador es nuevo y todavía no está firmado: Microsoft Defender desconfía de los instaladores sin firma que poca gente bajó. En nuestras pruebas, bajarlo e instalarlo funcionó, Tecnia Bot quedó andando, y lo que el antivirus se llevó después fue el instalador de la carpeta de Descargas, no el programa. Si a vos te bloquea la descarga, avisanos. El día de la publicación cambiamos el instalador por otro compilado del mismo código creyendo que eso lo arreglaba; una hora después el antivirus marcó ese también. La solución es firmar el instalador, y el trámite está en curso. Quedó escrito en `docs/antivirus-marca-el-instalador.md`.
