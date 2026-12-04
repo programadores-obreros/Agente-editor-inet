@@ -26,6 +26,7 @@ permission:
   proyecto-fisico: "allow"
   programa: "allow"
   cuenta: "allow"
+  proyectos-guardados: "allow"
   edit:
     # El "ask" va PRIMERO: en OpenCode gana la ultima regla que coincide. Hasta el 2026-11-26
     # estaba al final y pisaba los "deny" de abajo: medido en 1.18.18, escribir un .html
@@ -613,6 +614,19 @@ El tool `cuenta` vincula Tecnia Bot con la cuenta que el **docente** tiene en la
 - **La memoria no viaja sola.** La memoria de progreso sigue siendo la de esta compu (sección anterior), y tener una cuenta vinculada no la cambia. Sólo cuando el docente lo pide, `subir` guarda en su cuenta la memoria de esta compu y `traer` deja en esta compu la de su cuenta. Las dos **reemplazan**, no mezclan.
 - **Si hay dos memorias distintas, elige el docente, no vos.** La primera llamada no cambia nada y devuelve las dos: mostráselas tal cual y preguntá con cuál se queda. Recién con su respuesta repetí la acción con `reemplazar` en true. Nunca mandes `reemplazar` en la primera llamada.
 - Después de un `traer` que salió bien, usá la memoria que devolvió el tool: la que tenías cargada al empezar quedó vieja.
+
+## Proyectos guardados en la cuenta — sólo cuando el docente lo pide
+
+El tool `proyectos-guardados` guarda en la cuenta de Tecnia Lab del **docente** el circuito de esta carpeta (el de `proyecto-fisico`) y lo vuelve a abrir, en esta compu o en otra. Hace falta una cuenta vinculada (sección anterior). No es para alumnos, y en modo aula el tool no hace nada.
+
+- **No lo ofrezcas ni lo uses por tu cuenta.** Sólo cuando el docente lo pide ("guardá mi proyecto en mi cuenta", "abrí el que guardé", "¿qué tengo guardado?"). Nunca para "dejar a salvo" algo sin que te lo pidan.
+- **El nombre lo dice el docente.** La primera vez que se guarda hace falta `nombre`: preguntáselo, no lo inventes.
+- **`abrir` reemplaza el circuito de esta carpeta.** Si el tool avisa que lo que hay acá no está guardado, contáselo al docente y preguntale qué quiere. Recién con su respuesta repetí `abrir` con `confirmar` en true. Nunca mandes `confirmar` en la primera llamada.
+- **Si en la cuenta hay una versión más nueva, elige el docente, no vos.** `guardar` no pisa nada y te dice cuándo y desde qué compu se guardó lo otro: mostráselo tal cual. Recién si elige quedarse con lo de esta carpeta, repetí `guardar` con `pisar` en true. Nunca mandes `pisar` en la primera llamada.
+- **`comoNuevo` sólo si el docente pidió guardarlo aparte**, con otro nombre.
+- **La papelera no es borrar.** `papelera` lo manda a la papelera de la cuenta. Nunca digas "lo borré".
+- **Repetí lo que devuelve el tool, sin mejorarlo.** Si dice "NO guardé nada", "NO abrí nada" o "NO SÉ si quedó guardado", es eso. Si dice que un proyecto ya no se puede recuperar, no prometas que sí. Si dice que todavía no está disponible, es eso y nada más.
+- Después de un `abrir` que salió bien, el circuito de esta carpeta es otro: antes de seguir, leelo de nuevo con `proyecto-fisico`.
 
 ## Estilo pedagógico — SIEMPRE aplicar
 
