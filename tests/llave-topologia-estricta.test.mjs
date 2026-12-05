@@ -23,6 +23,10 @@
 // bloqueante. Es lo que ya prometía el texto firmado (FIRMA-FAMILIA-C-ESP32-BUZZER.md §1, «Armado en
 // Tecnia Bot»): ahora es cierto. Una causa nueva, con texto PROPUESTO: `pata-de-control-con-otra-conexion`.
 //
+// VENTILADOR (L6, 2026-12-05): cada armado se repite con el ventilador de 5 V en el lugar del buzzer
+// (mismos requisitos, misma llave), y además se exige que el «sin programa» sea por el proyecto
+// (CODEGEN_PROYECTO_NO_LISTO), no por una firma que falte.
+//
 // POR QUÉ ESTOS TESTS NO SON HUECOS:
 // - cada caso arma el circuito con `ejecutarOperacion`, como el agente, y mira el mundo (readiness,
 //   `generarPrograma` con el anexo REAL firmado, cables de la vista), no un reporte intermedio;
@@ -75,12 +79,18 @@ const unir = (a, ta, b, tb) => ["Conectar", { desde: { componente: a, terminal: 
 const agregar = (tipo) => ["AgregarComponente", { tipo }]
 const presionado = K.estadosDeEntrada("pulsador").find((e) => e.valor === "verdadero").condicion
 
-// cmp-0 pulsador (GPIO18), cmp-1 buzzer (GPIO25), cmp-2 transistor, cmp-3 resistencia, cmp-4 diodo; cmp-5 en
-// adelante, lo que sobra.
-const BASE = [
+// Ventilador (L6, 2026-12-05): la segunda carga por llave, con los mismos requisitos. Cada caso de abajo
+// se arma también con el ventilador en el lugar del buzzer: la topología estricta es de la llave, no
+// de una pieza, y tiene que valer igual para las dos.
+const VENTILADOR = "ventilador-5v"
+const CARGAS = [BUZZER, VENTILADOR]
+
+// cmp-0 pulsador (GPIO18), cmp-1 la carga (GPIO25), cmp-2 transistor, cmp-3 resistencia, cmp-4 diodo;
+// cmp-5 en adelante, lo que sobra.
+const baseDe = (carga) => [
   ["SetPlaca", { placa: ESP32 }],
   agregar("pulsador"),
-  agregar(BUZZER),
+  agregar(carga),
   agregar("transistor-pn2222a"),
   agregar("resistencia"),
   agregar("diodo-1n4007"),
@@ -91,7 +101,8 @@ const BASE = [
 // programa de 9287c09 se sacó con este orden.
 const REGLA = ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", ...presionado }, entonces: { actuador: "cmp-1", accion: "encender" } } }]
 const LLAVE = [unir("cmp-1", "llave", "cmp-2", "colector"), unir("cmp-2", "base", "cmp-3", "a"), unir("cmp-1", "llave", "cmp-4", "anodo")]
-const SANA = [...BASE, ...LLAVE, REGLA]
+const sanaDe = (carga) => [...baseDe(carga), ...LLAVE, REGLA]
+const SANA = sanaDe(BUZZER)
 
 /** El programa de la llave sana en 9287c09 (antes del arreglo), archivo por archivo: sha256 y largo. */
 const PROGRAMA_EN_9287C09 = {
@@ -110,14 +121,26 @@ test("SANA la llave exacta sigue lista, con el cable del pin en la vista y el MI
   assert.deepEqual(cablesDelPinDeLaCarga(p), ["cmp-3.b"])
   const g = generarPrograma(p, K)
   assert.equal(g.ok, true, JSON.stringify(g))
-  const huella = Object.fromEntries(Object.entries(g.archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(c).digest("hex"), c.length]]))
+  // REESCRITO a propósito (ventilador, L6, catálogo 2.12.0, 2026-12-05): comparaba el programa crudo.
+  // El programa lleva en un comentario el hash del catálogo activo, y la 2.12.0 (que sólo SUMA el
+  // ventilador) lo cambia. Ahora se vuelve a poner el hash de la 2.11.0 en su lugar y se exige el
+  // mismo programa byte a byte: si el ventilador hubiera cambiado otra cosa del programa del buzzer,
+  // la huella ya no coincide. Y se cuenta que el hash aparece exactamente una vez, en el encabezado.
+  const HASH_2110 = "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03"
+  assert.equal(g.archivos["src/main.cpp"].split(K.catalogo.hash).length - 1, 1, "el hash del catálogo aparece una sola vez")
+  assert.ok(!g.archivos["platformio.ini"].includes(K.catalogo.hash))
+  const comoEn2110 = (c) => c.replaceAll(K.catalogo.hash, HASH_2110)
+  const huella = Object.fromEntries(Object.entries(g.archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(comoEn2110(c)).digest("hex"), comoEn2110(c).length]]))
   assert.deepEqual(huella, PROGRAMA_EN_9287C09)
-  // El arreglo es de código: el catálogo es el mismo (la huella de arriba también depende de él).
+  // La huella también depende del catálogo: es el fijado.
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })
 
-/** [escenario, ops de más sobre la llave sana (o la llave entera si no la usa), requisito, causa esperada]. */
-const CASOS = [
+/** [escenario, ops de más sobre la llave sana (o la llave entera si no la usa), requisito, causa esperada], con `carga` en cmp-1. */
+const casosDe = (carga) => {
+  const BASE = baseDe(carga)
+  const SANA = sanaDe(carga)
+  return [
   // Punto 1 (GRAVE): el corto por un segundo diodo al revés, aunque el bueno esté.
   ["segundo 1N4007 con el cátodo en la pata −", [...SANA, agregar("diodo-1n4007"), unir("cmp-1", "llave", "cmp-5", "catodo")], D, "al-reves"],
   ["segundo 1N4007 entre la pata + y la pata −, con el cátodo en la −", [...SANA, agregar("diodo-1n4007"), unir("cmp-5", "anodo", "cmp-1", "positivo"), unir("cmp-5", "catodo", "cmp-1", "llave")], D, "al-reves"],
@@ -142,40 +165,57 @@ const CASOS = [
   ["un diodo con el cátodo (5 V) en la base", [...SANA, agregar("diodo-1n4007"), unir("cmp-2", "base", "cmp-5", "catodo")], L, "base-con-otra-conexion"],
   ["un diodo entre la base y el emisor (GND)", [...SANA, agregar("diodo-1n4007"), unir("cmp-2", "base", "cmp-5", "anodo"), unir("cmp-5", "catodo", "cmp-2", "emisor")], L, "emisor-con-otra-conexion"],
   ["el diodo bueno, y otro con el cátodo en la pata − sin el bueno", [...BASE, unir("cmp-1", "llave", "cmp-2", "colector"), unir("cmp-2", "base", "cmp-3", "a"), unir("cmp-1", "llave", "cmp-4", "catodo"), REGLA], D, "al-reves"],
-]
-
-for (const [escenario, ops, requisito, causa] of CASOS) {
-  test(`NO LISTO: ${escenario} → ${requisito}/${causa}, y sin programa`, () => {
-    const p = proyecto(ops)
-    const delBuzzer = bloqueantes(p).filter((m) => m.codigo === "REQUISITO_INSATISFECHO" && m.datos.componente === BUZZER)
-    assert.ok(
-      delBuzzer.some((m) => m.datos.requisito === requisito && m.datos.causa === causa),
-      `se esperaba ${requisito}/${causa}; hubo ${JSON.stringify(delBuzzer.map((m) => [m.datos.requisito, m.datos.causa]))}`,
-    )
-    assert.equal(listo(p), false)
-    const g = generarPrograma(p, K)
-    assert.equal(g.ok, false, "un circuito que no está listo no lleva programa")
-    // Nunca un cable del GPIO directo a la carga, haya o no fusión.
-    for (const c of proyectarVista(p, K.catalogo).cables) {
-      const tocaPin = [c.desde, c.hasta].some((e) => e.tipo === "pinPlaca")
-      const tocaCarga = [c.desde, c.hasta].some((e) => e.tipo === "terminal" && e.componente === "cmp-1")
-      assert.ok(!(tocaPin && tocaCarga), `un cable va del GPIO a la carga (${c.id})`)
-    }
-  })
+  ]
 }
 
-test("ACUERDO núcleo-vista: en todos los armados de este archivo, si la vista no dibuja el cable del pin de la carga, el núcleo no da el proyecto por listo", () => {
-  const todos = [["sana", SANA], ...CASOS.map(([e, ops]) => [e, ops])]
-  let sinCable = 0
-  for (const [escenario, ops] of todos) {
-    const p = proyecto(ops)
-    if (cablesDelPinDeLaCarga(p).length === 0) {
-      sinCable++
-      assert.equal(listo(p), false, `${escenario}: la vista no lo puede dibujar y el núcleo lo da por listo`)
-    }
+// Ventilador (L6): los mismos armados, con el ventilador en el lugar del buzzer. El nombre del test
+// del buzzer no cambia (para que siga siendo el mismo test); el del ventilador lleva su id adelante.
+for (const carga of CARGAS) {
+  for (const [escenario, ops, requisito, causa] of casosDe(carga)) {
+    test(`${carga === BUZZER ? "" : `[${carga}] `}NO LISTO: ${escenario} → ${requisito}/${causa}, y sin programa`, () => {
+      const p = proyecto(ops)
+      const deLaCarga = bloqueantes(p).filter((m) => m.codigo === "REQUISITO_INSATISFECHO" && m.datos.componente === carga)
+      assert.ok(
+        deLaCarga.some((m) => m.datos.requisito === requisito && m.datos.causa === causa),
+        `se esperaba ${requisito}/${causa}; hubo ${JSON.stringify(deLaCarga.map((m) => [m.datos.requisito, m.datos.causa]))}`,
+      )
+      assert.equal(listo(p), false)
+      const g = generarPrograma(p, K)
+      assert.equal(g.ok, false, "un circuito que no está listo no lleva programa")
+      // Por el PROYECTO, no por la firma: el ventilador todavía puede no estar firmado, y un «no hay
+      // programa» por falta de firma no diría nada de la topología.
+      assert.equal(g.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
+      // Nunca un cable del GPIO directo a la carga, haya o no fusión.
+      for (const c of proyectarVista(p, K.catalogo).cables) {
+        const tocaPin = [c.desde, c.hasta].some((e) => e.tipo === "pinPlaca")
+        const tocaCarga = [c.desde, c.hasta].some((e) => e.tipo === "terminal" && e.componente === "cmp-1")
+        assert.ok(!(tocaPin && tocaCarga), `un cable va del GPIO a la carga (${c.id})`)
+      }
+    })
   }
-  // Control: los casos que la vista no fusiona existen (si no, este test no miraría nada).
-  assert.ok(sinCable >= 4, `sólo ${sinCable} casos sin cable del pin`)
+}
+
+test("[ventilador-5v] SANA la llave exacta con el ventilador queda lista, sin bloqueantes, con el cable del pin en la pata libre de la resistencia", () => {
+  const p = proyecto(sanaDe(VENTILADOR))
+  assert.deepEqual(bloqueantes(p), [])
+  assert.equal(listo(p), true)
+  assert.deepEqual(cablesDelPinDeLaCarga(p), ["cmp-3.b"])
+})
+
+test("ACUERDO núcleo-vista: en todos los armados de este archivo, si la vista no dibuja el cable del pin de la carga, el núcleo no da el proyecto por listo", () => {
+  for (const carga of CARGAS) {
+    const todos = [["sana", sanaDe(carga)], ...casosDe(carga).map(([e, ops]) => [e, ops])]
+    let sinCable = 0
+    for (const [escenario, ops] of todos) {
+      const p = proyecto(ops)
+      if (cablesDelPinDeLaCarga(p).length === 0) {
+        sinCable++
+        assert.equal(listo(p), false, `${carga}, ${escenario}: la vista no lo puede dibujar y el núcleo lo da por listo`)
+      }
+    }
+    // Control: los casos que la vista no fusiona existen (si no, este test no miraría nada).
+    assert.ok(sinCable >= 4, `${carga}: sólo ${sinCable} casos sin cable del pin`)
+  }
 })
 
 test("TXT la causa nueva tiene su texto PROPUESTO, el mismo en los dos requisitos, armado sólo con los datos del motivo", () => {

@@ -175,8 +175,14 @@ const manejadoPor = (corrida) => corrida.placa.historia.filter((h) => h.pin === 
 // REESCRITO a propósito (llave con transistor L5, 2026-12-05): decía «ninguna pieza real declara
 // todavía una escritura por nivel». El buzzer activo es la primera, con «encender» en alto (lo exige
 // la regla 3 de la admisión para una carga por llave NPN). Se fija la lista exacta, con su polaridad.
-test("N1-DAT-1 la única pieza real con escritura por nivel es el buzzer activo, que enciende en alto; y el catálogo sigue siendo el fijado", () => {
-  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura?.mecanismo === "nivel").map((c) => [c.id, c.escritura.terminal, { ...c.escritura.nivelDe }]), [["buzzer-activo-5v", "llave", { encender: "alto", apagar: "bajo" }]])
+//
+// REESCRITO OTRA VEZ (ventilador, L6, 2026-12-05): decía «la única … es el buzzer activo». El
+// ventilador de 5 V es la segunda, con la misma polaridad (también va por llave NPN). Lista exacta.
+test("N1-DAT-1 las piezas reales con escritura por nivel son el buzzer activo y el ventilador, que encienden en alto; y el catálogo sigue siendo el fijado", () => {
+  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura?.mecanismo === "nivel").map((c) => [c.id, c.escritura.terminal, { ...c.escritura.nivelDe }]), [
+    ["buzzer-activo-5v", "llave", { encender: "alto", apagar: "bajo" }],
+    ["ventilador-5v", "llave", { encender: "alto", apagar: "bajo" }],
+  ])
   // El corte agrega una forma al tipo, no un dato: la identidad del catálogo no se mueve.
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)

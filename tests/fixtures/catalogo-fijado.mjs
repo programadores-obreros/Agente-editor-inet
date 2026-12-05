@@ -114,14 +114,23 @@
 //   admisión, como anunciaban los renglones de L2 y L5 (que quedan como historia). La revisión no es
 //   identidad semántica: versión y hash NO cambian (siguen en 2.11.0, 48f2cca3…aa03).
 
+// 2.12.0 — Ventilador de 5 V (corte L6 de la llave con transistor; decisión del dueño del 2026-12-04:
+// suelto, con la misma llave y diodo obligatorio). Se suma `ventilador-5v`. `componentesShippeados`
+// lo suma; `oficiales` NO cambia (sin revisión eléctrica firmada en este corte). `anterior` pasa a ser
+// 2.11.0 y `sumaSobreAnterior` queda sólo con el ventilador (la restricción y las tres piezas de la
+// 2.11.0 ya están en `anterior`). El hash se calculó con `canonicalizarCatalogo` sobre los datos, y la
+// misma cuenta sin el ventilador dio exactamente el hash fijado de la 2.11.0 (48f2cca3…aa03); no se
+// copió de un test en rojo. Ojo: la rama del potenciómetro también fija una 2.12.0, con otro hash;
+// se resuelve al integrar.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.11.0",
-  hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03",
-  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
+  version: "2.12.0",
+  hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
+  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
-  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
+  anterior: Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" }),
   // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
   // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
   // cada corte de la rama que cambia el hash, nunca se borra un renglón sin cambiar `anterior`.
-  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"]) }),
+  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze([]), componentes: Object.freeze(["ventilador-5v"]) }),
 })

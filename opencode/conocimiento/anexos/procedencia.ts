@@ -44,13 +44,19 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // 2026-12-05, DISENO-LLAVE-TRANSISTOR.md §5: «dibujo propio nuevo … en piezas-tecnia.js con su
   // asset de procedencia»). Esa aprobación NO es haber mirado los dos dibujos: el dueño todavía no
   // los vio en un navegador. Si eso cambia la lectura de `revisadoPor`, se decide aparte.
+  //
+  // Ventilador (L6, 2026-12-05): el archivo suma `pb-ventilador`, porque ni el bundle ni la vista
+  // física tienen un ventilador (el `pb-motor` del circuito legado es un motor con escobillas, que la
+  // fila C7 no cubre, y la vista no carga ese archivo). Es el dibujo propio mínimo que el diseño
+  // preveía para L6 (DISENO-LLAVE-TRANSISTOR.md §6: «`pb-motor` verificado o `pb-ventilador`»).
+  // `revisadoPor` NO se amplió: el dueño no aprobó ni vio este dibujo; queda pendiente de su mirada.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05)",
-      sha256: "5af6265778cfd9f59240bab29845131c2ffa14e393f9101f0cca60682135873b",
+      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05) + ventilador L6 (2026-12-05)",
+      sha256: "639aa83a49f2caeb0ef2eeeaf2b69a32abc23cc57c8ec4c489a1a7159c8e0e64",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
     revisadoPor:

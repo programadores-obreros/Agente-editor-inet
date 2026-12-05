@@ -384,8 +384,16 @@ test("6. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
   assert.deepEqual(g.componentes.find((c) => c.tipo === BUZZER).acciones.map((a) => [a.accion, a.generableEn]), [["encender", [ESP32]], ["apagar", [ESP32]]])
 })
 
-test("6b. las revisiones no tocan la identidad del catálogo: es la fijada (2.11.0, el hash de L5)", () => {
+// REESCRITO a propósito (ventilador, L6, catálogo 2.12.0, 2026-12-05): fijaba el hash activo en el de
+// L5 (2.11.0). El catálogo subió a 2.12.0 porque se sumó una PIEZA (el ventilador), no por las firmas.
+// Lo que protege sigue igual: las revisiones no son identidad. El catálogo activo es el fijado, y sin
+// el ventilador da exacto el hash de L5, el mismo con el que se firmaron estos tres pares.
+test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, y sin el ventilador (L6) es exacto el hash de L5 (2.11.0)", async () => {
+  const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+  const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.equal(K.catalogo.hash, "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
+  const hashDe = (componentes) => createHash("sha256").update(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }), "utf8").digest("hex")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ventilador-5v")), "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
 })

@@ -35,6 +35,8 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "diodo-1n4007": "Diodo 1N4007",
   // Buzzer (L5): PROPUESTO. «activo» = suena solo con tensión, no hace falta mandarle un tono.
   "buzzer-activo-5v": "Buzzer activo",
+  // Ventilador (L6): PROPUESTO. Masculino, por la frase de la regla («Mientras el …»).
+  "ventilador-5v": "Ventilador de 5 V",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -70,6 +72,8 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   "diodo-1n4007": ["diodo de rueda libre", "polaridad"],
   // Buzzer (L5): PROPUESTOS. Suena mientras tiene tensión; la placa lo prende con una llave.
   "buzzer-activo-5v": ["salida digital", "llave con transistor", "sonido"],
+  // Ventilador (L6): PROPUESTOS. Gira mientras tiene tensión; la placa lo prende con una llave.
+  "ventilador-5v": ["salida digital", "llave con transistor", "motor"],
 }
 
 /**
@@ -100,6 +104,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   "diodo-1n4007": { anodo: "ánodo", catodo: "cátodo (la raya, a 5 V)" },
   // Buzzer (L5): PROPUESTOS. La pata + es la más larga y suele venir marcada con «+».
   "buzzer-activo-5v": { positivo: "pata + (5 V)", llave: "pata − (a la llave)" },
+  // Ventilador (L6): PROPUESTOS. No trae patas sino dos cables, que se reconocen por el color.
+  "ventilador-5v": { positivo: "cable rojo (+, a 5 V)", llave: "cable negro (−, a la llave)" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como

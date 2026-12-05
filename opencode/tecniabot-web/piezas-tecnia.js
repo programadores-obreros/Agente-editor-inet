@@ -131,4 +131,41 @@
     { name: 'A', x: 4, y: 15, signals: [] },
     { name: 'K', x: 86, y: 15, signals: [] },
   ]);
+
+  // --- Ventilador axial de 5 V, dos cables -------------------------------------
+  // Llave con transistor, corte L6. El bundle de Wokwi no trae ventilador; el
+  // `pb-motor` del circuito legado dibuja un motor de continua con escobillas, que
+  // la revisión del ventilador (fila C7) deja afuera, y además la vista física no
+  // lo carga. Dibujo mínimo: el marco cuadrado de 40 mm visto de frente, la boca
+  // circular con el cubo y cuatro aspas, y los dos cables abajo: el rojo (+) a la
+  // izquierda y el negro (−) a la derecha, como los describe la hoja de referencia
+  // (Same Sky CFM-4010V-058-206: rojo +Vin, negro −Vin). Esquemático, no a escala.
+  // Sin señales de alimentación: el + va a 5 V por un dato del catálogo, y el −
+  // no va a masa sino al colector de la llave.
+  definir('pb-ventilador', () => `
+    <svg width="80" height="104" viewBox="0 0 80 104" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="4" width="72" height="72" rx="6" fill="#2b2b2b"/>
+      <circle cx="11" cy="11" r="2.5" fill="#dfe6ee"/>
+      <circle cx="69" cy="11" r="2.5" fill="#dfe6ee"/>
+      <circle cx="11" cy="69" r="2.5" fill="#dfe6ee"/>
+      <circle cx="69" cy="69" r="2.5" fill="#dfe6ee"/>
+      <circle cx="40" cy="40" r="31" fill="#4a4a4a"/>
+      <ellipse cx="40" cy="25" rx="7" ry="13" fill="#8a8a8a"/>
+      <ellipse cx="40" cy="55" rx="7" ry="13" fill="#8a8a8a"/>
+      <ellipse cx="25" cy="40" rx="13" ry="7" fill="#8a8a8a"/>
+      <ellipse cx="55" cy="40" rx="13" ry="7" fill="#8a8a8a"/>
+      <circle cx="40" cy="40" r="9" fill="#1c1c1c"/>
+      <text x="40" y="42.5" font-size="6" fill="#eee" text-anchor="middle" font-family="sans-serif">5 V</text>
+      <rect x="31" y="76" width="2" height="14" fill="#c0392b"/>
+      <rect x="47" y="76" width="2" height="14" fill="#1c1c1c"/>
+      <circle cx="32" cy="92" r="3" fill="#c0392b"/>
+      <circle cx="48" cy="92" r="3" fill="#1c1c1c"/>
+      <text x="32" y="103" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">+</text>
+      <text x="48" y="103" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">−</text>
+    </svg>`, [
+    // La punta de cada cable: el <circle cy="92"> de x = 32 (rojo, +) y 48
+    // (negro, −), con su signo debajo (<text> + / −).
+    { name: '+', x: 32, y: 92, signals: [] },
+    { name: '-', x: 48, y: 92, signals: [] },
+  ]);
 })();
