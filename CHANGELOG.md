@@ -4,14 +4,35 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-05
+
+**Tecnia Bot ahora guarda las últimas 10 versiones de cada proyecto en tu cuenta: le preguntás «¿qué versiones tiene?» y volvés a la que quieras sin perder ninguna. Y al empezar a charlar te avisa si desde otra compu guardaste algo más nuevo.**
+
+### Si ya tenés instalada una versión anterior
+
+Bajá este instalador y corrélo encima: no hace falta desinstalar. Tu perfil, tu memoria, tu cuenta vinculada y tus proyectos guardados se conservan.
+
 ### Nuevo
 
-- **Volver a una versión anterior de un proyecto guardado.** Pedile a Tecnia Bot «¿qué versiones tiene mi proyecto?» y te muestra las anteriores (se guardan las últimas 10), con la fecha, la compu desde donde se guardó y qué tenía cada una. Elegís una y se la pedís: la abre en la carpeta y la guarda en la cuenta como una versión nueva. No se pierde nada: lo que había pasa al historial. Antes de reemplazar el circuito de la carpeta tiene los mismos cuidados que abrir un proyecto: si lo de la carpeta no está guardado, avisa y pregunta, y deja una copia. Necesita que la plataforma Tecnia Lab tenga publicado el historial; los proyectos guardados antes de eso no tienen versiones anteriores a esa fecha. **Todavía no se probó contra la plataforma real:** sólo contra una simulada y contra la de prueba.
-- **Al empezar a charlar, Tecnia Bot te avisa si en tu cuenta hay una versión más nueva del proyecto de esta carpeta.** Pasa cuando guardaste cambios desde otra compu: antes te enterabas recién al guardar, con un conflicto. Sólo avisa; si querés la versión de la cuenta, se la pedís. Si no hay cuenta vinculada, no hay conexión o la plataforma tarda, no dice nada.
+- **Volver a una versión anterior de un proyecto guardado.** Pedile a Tecnia Bot «¿qué versiones anteriores tiene mi proyecto?» y te muestra las que hay (se guardan las últimas 10), la más nueva primero, con la fecha, la compu desde donde se guardó y qué tenía cada una. Elegís una y le decís «volvé a la versión 3»: la abre en la carpeta y la guarda en la cuenta como una versión nueva. No se pierde nada: la que había pasa al historial. Antes de reemplazar el circuito de la carpeta tiene los mismos cuidados que al abrir un proyecto: si lo de la carpeta no está guardado, avisa y pregunta, y deja una copia de seguridad en la compu. La versión la elegís vos: el bot no elige por su cuenta.
+- **Al empezar a charlar, Tecnia Bot te avisa si en tu cuenta hay una versión más nueva del proyecto de esta carpeta.** Pasa cuando guardaste cambios desde otra compu: antes te enterabas recién al guardar, con un conflicto. Te dice cuándo y desde qué compu se guardó, y nada más: no trae ni cambia nada. Si querés la versión de la cuenta, se la pedís. Lo dice una sola vez, en su primera respuesta. Si no hay cuenta vinculada, no hay conexión o la plataforma tarda más de 5 segundos, no dice nada.
 
 ### Arreglado
 
-- **Tecnia Bot ya no inventa por qué un proyecto volvió de la papelera.** Si mandabas un proyecto a la papelera desde el chat, lo recuperabas desde la plataforma y le pedías la lista, el bot lo mostraba bien pero suponía una causa falsa («puede que la lista tarde en refrescarse») y ofrecía sacarlo de la papelera, cosa que no sabe hacer. Ahora dice lo que pasó: lo restauraste desde la plataforma. Se vio el 4 de diciembre de 2026 probando la 0.6.0 en una notebook real. La lista y la plataforma estaban bien: lo que fallaba era la explicación.
+- **Tecnia Bot ya no inventa por qué un proyecto volvió de la papelera.** Si mandabas un proyecto a la papelera desde el chat, lo recuperabas desde la plataforma y le pedías la lista, el bot lo mostraba bien pero suponía una causa falsa («puede que la lista tarde en refrescarse») y ofrecía sacarlo de la papelera, cosa que no sabe hacer. Ahora dice lo que pasó: lo restauraste desde la plataforma. Se vio el 4 de diciembre de 2026 probando la 0.6.0 en una notebook real.
+
+### Qué se probó y qué no
+
+- **El historial y el aviso se probaron conversando con Tecnia Bot, en nuestras máquinas, contra una plataforma de prueba con el mismo código que la publicada** (5 de diciembre de 2026): ver las versiones, volver a la 1 sin perder la que había, y el aviso en una charla nueva desde otra compu, sin repetirlo en el mensaje siguiente. Esa prueba encontró dos detalles de redacción que se corrigieron antes de publicar.
+- **Todavía no se probó en una notebook real contra la plataforma de verdad.** Es la próxima prueba.
+- **El historial no es retroactivo.** Empieza con el primer guardado después del 5 de diciembre de 2026 a las 15 h: ese guardado conserva la versión que reemplaza, y las anteriores a ésa no están.
+- **El historial no se ve en la plataforma web**, a propósito: se mira y se usa desde Tecnia Bot.
+
+### Interno
+
+- **El conflicto que el bot arma después de releer el proyecto ahora trae el nombre y el resumen**, igual que el que manda la plataforma. Hoy el bot no los muestra; lo encontró la prueba contra la plataforma de prueba.
+- **Si el modelo llama a la herramienta de proyectos sin el campo de la acción, la respuesta le dice cuál falta.** En la prueba el modelo lo escribió en inglés y se quedó repitiendo el mismo error.
+- **Pruebas del historial contra la plataforma de prueba** (`tests/plataforma-historial-integracion.test.mjs`), que se corren aparte con la plataforma levantada.
 
 ## [0.6.0] — 2026-12-04
 
