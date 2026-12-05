@@ -13,8 +13,12 @@
 //   `pb-motor` legado es un motor con escobillas que la vista no carga): «+» = cable rojo, «-» = negro.
 // - El tope de 110 mA en marcha de la fila C7 NO es dato de la pieza: el catálogo no tiene dónde
 //   declarar una corriente y Tecnia Bot no suma corrientes. Lo fija CAT-3 (ninguna corriente declarada).
-// - Sin revisión eléctrica FIRMADA no hay programa: este corte no toca `revision-electrica.ts`. Los
-//   tests de programa inyectan una revisión de PRUEBA, como hizo `ck-buzzer` en L5.
+// - Sin revisión eléctrica FIRMADA no hay programa. En el corte L6 los tests de programa inyectaban una
+//   revisión de PRUEBA, como hizo `ck-buzzer` en L5.
+// - REESCRITO a propósito (firma de la fila C7, 2026-12-05): el dueño firmó el par (ventilador-5v,
+//   esp32-devkit-v1) y entró a `revision-electrica.ts`. ADM-1, VAL-1 y GEN-1 usan ahora el anexo REAL
+//   (sin revisión de prueba); GEN-0 pasa a ser «sin SU par no genera» (sacándole el par al anexo real).
+//   El texto firmado y su sha256 los fija `familia-c-revision.test.mjs`.
 //
 // Mutaciones que este archivo atrapa: ver el commit del corte.
 //
@@ -51,10 +55,10 @@ const BUZZER = "buzzer-activo-5v"
 // La identidad de la 2.11.0 (L5, con el buzzer y sus firmas), literal.
 const HASH_2110 = "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03"
 
-/** El anexo real MÁS una revisión de PRUEBA (no firmada) para el ventilador en el ESP32. */
-const conRevisionDePrueba = () => ({
+/** El anexo real SIN el par firmado del ventilador en el ESP32 (lo demás, igual). */
+const sinSuPar = () => ({
   placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: VENTILADOR, placa: ESP32, revisadoPor: "revisión de prueba del test ck-ventilador", evidencia: "inyectada en el test, no firmada" }],
+  componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === VENTILADOR && r.placa === ESP32)),
 })
 
 function proyecto(opsEnOrdenDeLectura) {
@@ -148,15 +152,19 @@ test("CAT-3 el tope de 110 mA no es un dato de la pieza: ninguna pieza declara u
 // Admisión
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ADM-1 con el anexo REAL al ventilador sólo le falta lo eléctrico: dibujo, anclas, procedencia, pedagogía y acciones admitidos", () => {
-  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === VENTILADOR), [], "este corte no agrega revisiones: la firma es del dueño")
+// REESCRITO a propósito (firma C7): antes pedía que no hubiera revisión y que sólo faltara lo eléctrico.
+test("ADM-1 con el anexo REAL el ventilador queda admitido en ESP32 por la firma de la fila C7; sin ese par, lo único que falta es lo eléctrico", () => {
+  const revisiones = REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === VENTILADOR)
+  assert.deepEqual(revisiones.map((r) => [r.placa, r.revisadoPor]), [[ESP32, "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Ventilador de 5 V en ESP32 DevKit V1, 2026-12-05)"]])
   const informe = admitirComponente(K, VENTILADOR)
-  assert.deepEqual({ ...informe.flags, representacion: { ...informe.flags.representacion } }, { semantico: true, electrico: false, representacion: { wokwi: true }, pedagogia: true, procedencia: true, acciones: true })
-  assert.deepEqual(informe.problemas, ["electrico: sin revisión eléctrica humana"])
-  assert.equal(informe.officiallySupported, false)
-  assert.ok(!CATALOGO_FIJADO.oficiales.includes(VENTILADOR))
-  // Con una revisión (de prueba) en el par, queda admitido: lo único que faltaba era eso.
-  assert.equal(admitirComponente(K, VENTILADOR, conRevisionDePrueba()).officiallySupported, true)
+  assert.deepEqual({ ...informe.flags, representacion: { ...informe.flags.representacion } }, { semantico: true, electrico: true, representacion: { wokwi: true }, pedagogia: true, procedencia: true, acciones: true })
+  assert.deepEqual(informe.problemas, [])
+  assert.equal(informe.officiallySupported, true)
+  assert.ok(CATALOGO_FIJADO.oficiales.includes(VENTILADOR))
+  // Es ESE par el que lo sostiene: sin él, se cae por lo eléctrico y sólo por eso.
+  const sinFirma = admitirComponente(K, VENTILADOR, sinSuPar())
+  assert.equal(sinFirma.officiallySupported, false)
+  assert.deepEqual(sinFirma.problemas, ["electrico: sin revisión eléctrica humana"])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -174,7 +182,7 @@ test("VAL-1 sin llave o sin diodo el ventilador bloquea: directo al pin, con la 
   assert.deepEqual(causas(sinLlave), [["llave-transistor", "sin-llave"]])
   for (const [nombre, p] of [["directo", directo], ["sin diodo", sinDiodo], ["sin llave", sinLlave]]) {
     assert.equal(listo(p), false, nombre)
-    const r = generarPrograma(p, K, { revisiones: conRevisionDePrueba() })
+    const r = generarPrograma(p, K)
     assert.equal(r.ok, false, nombre)
     assert.equal(r.error.codigo, "CODEGEN_PROYECTO_NO_LISTO", `${nombre}: por el proyecto, no por la firma`)
   }
@@ -184,18 +192,21 @@ test("VAL-1 sin llave o sin diodo el ventilador bloquea: directo al pin, con la 
 // Programa
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-0 SIN firma NO hay programa: con el anexo real, el ejemplo bien armado y listo da CODEGEN_NO_ADMITIDO sólo por el ventilador", () => {
+// REESCRITO a propósito (firma C7): antes usaba el anexo real tal cual, que todavía no tenía el par.
+test("GEN-0 SIN su par NO hay programa: el anexo real sin la fila C7 da, para el ejemplo bien armado y listo, CODEGEN_NO_ADMITIDO sólo por el ventilador", () => {
   const p = ejemplo()
   assert.equal(listo(p), true, "control: el proyecto está listo; lo único que falta es la firma")
-  const r = generarPrograma(p, K)
+  assert.equal(generarPrograma(p, K).ok, true, "control: con el anexo real sí genera")
+  const r = generarPrograma(p, K, { revisiones: sinSuPar() })
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
   assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
   assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id), [VENTILADOR], "el transistor y el diodo ya están firmados (C5, C6)")
 })
 
-test("GEN-1 con una revisión de PRUEBA: el ventilador arranca apagado con el BAJO escrito ANTES de pinMode, gira con la base en ALTO, y el programa nunca usa PWM", () => {
-  const r = generarPrograma(ejemplo(), K, { revisiones: conRevisionDePrueba() })
+// REESCRITO a propósito (firma C7): antes inyectaba una revisión de PRUEBA; ahora es el anexo REAL.
+test("GEN-1 con el anexo REAL: el ventilador arranca apagado con el BAJO escrito ANTES de pinMode, gira con la base en ALTO, y el programa nunca usa PWM", () => {
+  const r = generarPrograma(ejemplo(), K)
   assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
   assert.equal(r.environment, ESP32)
   const l = lineasDe(r)

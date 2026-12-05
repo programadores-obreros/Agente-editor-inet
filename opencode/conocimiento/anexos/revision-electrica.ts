@@ -589,4 +589,63 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "Fuentes (archivo, sha256): 1n4007-onsemi.pdf 403a8acc154cb3da70fcfd9724e918ab99ecc6f635cdb03560391b505711d141. " +
       "Veredicto de la fila: FIRMABLE. La hoja es del fabricante.",
   }),
+  // CK-FAMILIA-C, fila C7 (ventilador de 5 V suelto): la firmó Alejandro Palestrini (humano) el
+  // 2026-12-05 («sí al merge del LED con CI verde, sí al texto, y firmo la analógica y el
+  // ventilador»), sobre FIRMA-FAMILIA-C-ESP32-VENTILADOR.md (catalogo-30/revisiones, sha256
+  // 193a14dc…e734, verificado contra DECISIONES-HUMANAS-2026-12-04.md antes de escribir): sólo la
+  // fila de §a, literal. El texto base es el que ya estaba firmado (`BASE_FAMILIA_C_LLAVE`, sin
+  // cambios). Firmó también, en la misma frase, el tope de 110 mA en marcha y la prueba de rotor
+  // trabado (lápiz, 5 s como máximo) en la sesión. Vale para ESTE par sobre ESP32 DevKit V1, nada
+  // más. El tope de 110 mA vive acá, en el texto: el catálogo no tiene dónde declarar una corriente
+  // y Tecnia Bot no suma corrientes. Condiciones de la firma: ventilador del aula de 5 V, de dos
+  // cables y ≤ 110 mA en marcha (rótulo o medición); en la prueba, con el ventilador girando,
+  // VIN ≥ 4,3 V y colector-emisor ≤ 0,8 V, y que arranque sin reiniciar la placa. Nada se probó en
+  // una placa: la prueba es el ventilador en GPIO26 sobre el montaje de la familia A.
+  // `tests/familia-c-revision.test.mjs` fija el sha256 del texto y sus fragmentos clave.
+  Object.freeze({
+    tipo: "ventilador-5v",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Ventilador de 5 V en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_C_LLAVE +
+      " Fila C7, Ventilador de 5 V suelto. Modelo exacto aprobado y qué no cubre: Ventilador axial de 5 V, 40 × 40 × 10 mm, motor de continua sin " +
+      "escobillas de 4 polos, dos cables (rojo +, negro −), con protección de rotor trabado y rearranque automático (hoja de referencia: Same Sky " +
+      "CFM-4010V-058-206, versión sin señales). Vale sólo para prender y apagar: la hoja prohíbe variar la velocidad cortando la alimentación o la " +
+      "masa con PWM — EXTRAÍDO; con la llave sólo se escribe ALTO o BAJO (texto base). No cubre ventiladores que tomen más de 110 mA en marcha (por " +
+      "ejemplo el Same Sky CFM-4010-03, de 0,24 A máx., ni un «cooler» rotulado 0,2 A), los de 12 V, los de 3 o 4 cables usados con su señal de " +
+      "velocidad o de PWM, los motores de continua con escobillas (motorreductores, motores sueltos) ni el ventilador en módulo con plaquita. " +
+      "Alimentación: VIN (5 V) → cable rojo (+) del ventilador; cable negro (−) al colector. Corriente que toma de VIN: 109 mA máx. en marcha (a 5 " +
+      "V, 25 °C, después de 10 minutos) y 0,55 W máx. — EXTRAÍDO (Same Sky); contra 1,0 A del PN2222A: el 11 % — CALCULADO. Al arrancar y con el " +
+      "rotor trabado: NO ENCONTRADO (la hoja describe el corte por rotor trabado sin dar corriente ni tiempos); se mide en la prueba " +
+      "(C7-ARRANQUE-01). Por el puerto USB 2.0: el de alta potencia da 500 mA una vez configurado el dispositivo; sin configurar, o en un puerto de " +
+      "baja potencia, 100 mA — EXTRAÍDO (USB-IF). El ventilador solo usa el 22 % de 500 mA y pasa los 100 mA — CALCULADO; lo que consume la placa: " +
+      "NO ENCONTRADO. Tensión que admite la pieza (contra VIN menos la llave): funciona de 3,5 a 6 V y arranca con 3,5 V (columna típica) — " +
+      "EXTRAÍDO. Le llega VIN menos lo que cae en el transistor. A 109 mA la llave NO garantiza los 0,3 V de saturación: la hoja los da con base = " +
+      "colector/10 (150 mA con 15 mA de base) — EXTRAÍDO, y acá la relación colector/base es 14 con 7,6 mA y 25 con 4,4 mA — CALCULADO. Ganancia " +
+      "mínima de la hoja cerca de esa corriente: 50 (150 mA, 1 V entre colector y emisor) y 40 (500 mA, 10 V) — EXTRAÍDO; con 4,4 mA de base la " +
+      "llave sostiene al menos 176 mA — CALCULADO; que entre colector y emisor queden ≤ 1 V a 109 mA es INFERIDO de la ganancia de 50 a 150 mA. Con " +
+      "≤ 1 V hace falta VIN ≥ 4,5 V; con la caída medida ≤ 0,8 V alcanza VIN ≥ 4,3 V, el mismo piso de la fila C3 — CALCULADO. El transistor disipa " +
+      "≤ 1 V × 0,109 A ≈ 0,11 W contra 625 mW — CALCULADO. Cuánto da VIN por USB: el puerto de alta potencia da de 4,75 a 5,25 V (hasta 5,50 V por " +
+      "una enmienda) y uno de baja potencia desde 4,40 V; el cable puede perder hasta 125 mV en el + y otros 125 mV en GND — EXTRAÍDO (USB-IF); lo " +
+      "que cae en el diodo o fusible de la placa entre el USB y VIN: NO ENCONTRADO (FAMC-VIN-01). Nivel activo: encender = ALTO (gira); apagar = " +
+      "BAJO (se detiene). Pines no válidos de más: ninguno además de la base. Tiempos: cuánto tarda en llegar a régimen y en detenerse: NO " +
+      "ENCONTRADO; las 5800 RPM son a régimen, después de 10 minutos — EXTRAÍDO. Rango: no aplica (dos estados; sin control de velocidad). Límite " +
+      "por proyecto: uno (INFERIDO: no hay presupuesto de corriente en VIN). Diodo: obligatorio, por decisión del dueño (tanda 2, 2026-12-04: «el " +
+      "ventilador, obligatorio»): un 1N4007 con el ánodo en el cable negro (−, el que va al colector) y el cátodo (raya) en VIN. La hoja no lo pide " +
+      "ni lo prohíbe (NO ENCONTRADO); el ventilador trae su propio circuito de manejo (motor sin escobillas — EXTRAÍDO) y qué pico aparece en el " +
+      "colector al cortar: NO ENCONTRADO (C7-DIODO-01). Al cortar, el diodo lleva como mucho los 109 mA que traía el ventilador: el 11 % de su 1 A " +
+      "— CALCULADO. Riesgo físico (no eléctrico): la hélice gira a 5800 RPM (EXTRAÍDO): dedos, pelo y cables lejos; se apoya o se fija con la " +
+      "hélice libre. Polaridad: la hoja no declara protección contra conexión invertida y advierte que invertirla puede dar humo, fuego o la rotura " +
+      "— EXTRAÍDO; en el proyecto el + va a VIN por dato, pero en la protoboard nadie lo ve (C7-POLARIDAD-MESA-01). Deudas propias: " +
+      "C7-FABRICANTE-01 (el ventilador del aula no tiene hoja: se aprueba sólo si su rótulo dice 5 V, tiene dos cables y su consumo medido en " +
+      "marcha es ≤ 110 mA); C7-ARRANQUE-01 (corriente o caída de VIN al arrancar, y con el rotor trabado); C7-SATURACION-01 (colector-emisor con el " +
+      "ventilador girando ≤ 0,8 V); C7-DIODO-01 (mirar el colector al cortar); C7-POLARIDAD-MESA-01 (cable rojo a VIN en la protoboard). Fuentes " +
+      "(archivo, sha256): samesky-cfm-40v.pdf d100b1a1f0529d2ba9135418d2e61cadab8aadca74d977f0e263030d1adb4dee; pn2222a-onsemi.pdf " +
+      "f1eda8482f5f227f5c80c8ba750ae28ff2159139e268158bd656bc8f0db0a6d2; usbif-usb_20.pdf " +
+      "d39698a33486c399124af92bd02e4f978fd9a836b5cf4e52e6e4633eb1d89f61; usbif-ecn-vbus-max-limit.pdf " +
+      "9ea1f49b46f295e71e175d950ffaebd9edfd82f831787c40e74c2486d7773767; para comparar, samesky-cfm-40.pdf " +
+      "65e6f95daa4e84d1ac7a13a236983f4831800a3709e935e03f3772a6f5fdcaa5. Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el ventilador del aula " +
+      "sea de 5 V, de dos cables y tome ≤ 110 mA en marcha (rótulo o medición), y que la prueba en placa mida, con el ventilador girando, VIN ≥ 4,3 " +
+      "V y colector-emisor ≤ 0,8 V, y que arranque sin reiniciar la placa. Directo al pin: NO FIRMABLE.",
+  }),
 ])

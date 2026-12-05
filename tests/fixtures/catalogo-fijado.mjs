@@ -122,12 +122,16 @@
 // misma cuenta sin el ventilador dio exactamente el hash fijado de la 2.11.0 (48f2cca3…aa03); no se
 // copió de un test en rojo. Ojo: la rama del potenciómetro también fija una 2.12.0, con otro hash;
 // se resuelve al integrar.
+// - CK-FAMILIA-C, fila C7 (2026-12-05): el dueño firmó la revisión eléctrica HUMANA del par
+//   (ventilador-5v, esp32-devkit-v1). Entra a `oficiales` como resultado DERIVADO de la admisión, como
+//   anunciaba el renglón de arriba (que queda como historia). La revisión no es identidad semántica:
+//   versión y hash NO cambian (siguen en 2.12.0, 15967e9e…87ef).
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.12.0",
   hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
   componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
   anterior: Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" }),
   // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
   // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
