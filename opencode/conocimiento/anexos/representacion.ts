@@ -142,6 +142,32 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // de la clase en el bundle vendorizado (sha256 4f860e90…a06d) el 2026-12-02: VCC, TRIG, ECHO,
   // GND (= docs/wokwi-pinout-dump.md:81). Dibuja el módulo clásico de cuatro patas.
   hcsr04: "wokwi-hc-sr04",
+  // CK-SERVO: `wokwi-servo`, ya definido en el mismo bundle (sin asset nuevo). `pinInfo` leído de
+  // la clase en el bundle vendorizado el 2026-12-03: GND, V+, PWM (= docs/wokwi-pinout-dump.md:80).
+  "servo-sg90": "wokwi-servo",
+  // Familia A (contacto seco), sin asset nuevo:
+  // - `sensor-inclinacion` → `wokwi-tilt-switch`, ya definido en el bundle. OJO: dibuja el MÓDULO
+  //   de tres patas (`pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-04: GND, VCC,
+  //   OUT), no el SW-520D suelto de dos. Se usan OUT y GND; VCC queda sin conectar (presentación).
+  // - `final-de-carrera`, `reed` y `boya` no tienen dibujo propio en el bundle (01-LISTA-CANDIDATA
+  //   §1.5) y uno nuevo es más que dato. Se PRESTA el del pulsador (`wokwi-pushbutton`): es un
+  //   contacto normalmente abierto que se cierra mientras algo lo acciona, que es lo que las tres
+  //   modelan. El nombre de la pieza en la vista dice cuál es. Dibujo propio: pendiente.
+  "sensor-inclinacion": "wokwi-tilt-switch",
+  "final-de-carrera": "wokwi-pushbutton",
+  reed: "wokwi-pushbutton",
+  boya: "wokwi-pushbutton",
+  // Llave con transistor (L2): el bundle no trae transistor ni diodo (DISENO-LLAVE-TRANSISTOR.md §5).
+  // Son piezas PROPIAS (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), con su
+  // `pinInfo` leído en Chromium real (ver `golden-wokwi.ts`).
+  "transistor-pn2222a": "pb-transistor-npn",
+  "diodo-1n4007": "pb-diodo",
+  // Buzzer (L5): el `wokwi-buzzer` del bundle vendorizado.
+  "buzzer-activo-5v": "wokwi-buzzer",
+  // Ventilador (L6): el bundle no trae ventilador y el `pb-motor` legado es otra pieza (motor con
+  // escobillas) que la vista no carga. Pieza PROPIA mínima (`tecniabot-web/piezas-tecnia.js`, asset
+  // `tecnia-piezas-propias`), con su `pinInfo` leído en Chromium real (ver `golden-wokwi.ts`).
+  "ventilador-5v": "pb-ventilador",
 }
 
 /**
@@ -151,6 +177,11 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
  */
 export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-dht11": "tecnia-piezas-propias",
+  // Llave con transistor (L2): mismo archivo, mismo asset.
+  "pb-transistor-npn": "tecnia-piezas-propias",
+  "pb-diodo": "tecnia-piezas-propias",
+  // Ventilador (L6): mismo archivo, mismo asset.
+  "pb-ventilador": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -188,6 +219,23 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   dht11: { vcc: "VCC", senal: "DATA", gnd: "GND" },
   // CK-HCSR04: las cuatro patas del modelo van a las cuatro de la pieza, con el mismo nombre.
   hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
+  // CK-SERVO: los tres cables del modelo van a las tres patas de la pieza.
+  "servo-sg90": { vcc: "V+", senal: "PWM", gnd: "GND" },
+  // Familia A: el sensor de inclinación usa OUT y GND del módulo dibujado (VCC sin conectar); las
+  // otras tres, el mismo mapeo que el pulsador (un contacto a cada lado).
+  "sensor-inclinacion": { senal: "OUT", gnd: "GND" },
+  "final-de-carrera": { senal: "1.l", gnd: "2.l" },
+  reed: { senal: "1.l", gnd: "2.l" },
+  boya: { senal: "1.l", gnd: "2.l" },
+  // Llave con transistor (L2): cada pata del modelo, a la pata con la misma letra en el dibujo.
+  "transistor-pn2222a": { emisor: "E", base: "B", colector: "C" },
+  "diodo-1n4007": { anodo: "A", catodo: "K" },
+  // Buzzer (L5): en el bundle (sha256 4f860e90…a06d) el pin "1" es la pata de trazo negro (x 7,23 mm)
+  // y el "2" la de trazo rojo (x 9,77 mm): «2» = +, «1» = −. `pinInfo` leído en Chromium headless.
+  "buzzer-activo-5v": { positivo: "2", llave: "1" },
+  // Ventilador (L6): el cable rojo («+», a 5 V) y el negro («-», a la llave), con el nombre que
+  // publica el `pinInfo` de `pb-ventilador` leído en Chromium headless.
+  "ventilador-5v": { positivo: "+", llave: "-" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`
@@ -212,6 +260,10 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
  */
 export const ANCLAS_EQUIVALENTES_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   pulsador: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  // Familia A: las tres que prestan el dibujo del pulsador tienen sus mismos puntos unidos.
+  "final-de-carrera": { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  reed: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  boya: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
 }
 
 export const ATRIBUTOS_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {

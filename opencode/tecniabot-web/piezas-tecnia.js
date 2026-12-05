@@ -78,4 +78,94 @@
     { name: 'VCC', x: 45, y: 95, signals: [ALIM('VCC')] },
     { name: 'GND', x: 63, y: 95, signals: [ALIM('GND')] },
   ]);
+
+  // --- Transistor NPN PN2222A (TO-92) ---------------------------------------
+  // Llave con transistor, corte L2. Se dibuja de frente, con la cara plana a la
+  // vista y las patas hacia abajo, en el orden del PN2222A de onsemi: E, B, C de
+  // izquierda a derecha («TO-92 EBC», hoja de onsemi; sha256 f1eda848…a6d2). Otro
+  // modelo (BC547: C-B-E) tiene otro orden: por eso el rótulo de cada pata está
+  // dibujado debajo y la pieza lleva el aviso `patas-segun-modelo`. Dibujo
+  // esquemático, no a escala. Sin señales de alimentación: el emisor va a GND por
+  // un dato del catálogo, no por un borne de la pieza.
+  definir('pb-transistor-npn', () => `
+    <svg width="60" height="96" viewBox="0 0 60 96" xmlns="http://www.w3.org/2000/svg">
+      <path d="M10 46 V22 Q10 6 30 6 Q50 6 50 22 V46 Z" fill="#2b2b2b"/>
+      <text x="30" y="26" font-size="6.5" fill="#eee" text-anchor="middle" font-family="sans-serif">PN2222A</text>
+      <text x="30" y="36" font-size="6" fill="#bbb" text-anchor="middle" font-family="sans-serif">NPN</text>
+      <rect x="15" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <rect x="29" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <rect x="43" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <circle cx="16" cy="84" r="3" fill="#b0b0b0"/>
+      <circle cx="30" cy="84" r="3" fill="#b0b0b0"/>
+      <circle cx="44" cy="84" r="3" fill="#b0b0b0"/>
+      <text x="16" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">E</text>
+      <text x="30" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">B</text>
+      <text x="44" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">C</text>
+    </svg>`, [
+    // La punta de cada pata: el <circle cy="84"> de x = 16 / 30 / 44, y la letra
+    // debajo (<text> E / B / C). El orden es el de la hoja del PN2222A.
+    { name: 'E', x: 16, y: 84, signals: [] },
+    { name: 'B', x: 30, y: 84, signals: [] },
+    { name: 'C', x: 44, y: 84, signals: [] },
+  ]);
+
+  // --- Diodo 1N4007 ------------------------------------------------------------
+  // Llave con transistor, corte L2. Cuerpo negro con la raya gris del lado del
+  // cátodo (a la derecha), como se marca el 1N4007 (hoja de onsemi, sha256
+  // 403a8acc…d141). Patas axiales: A (ánodo) a la izquierda, K (cátodo) a la
+  // derecha. Dibujo esquemático, no a escala.
+  definir('pb-diodo', () => `
+    <svg width="90" height="40" viewBox="0 0 90 40" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="14" width="22" height="2" fill="#9e9e9e"/>
+      <rect x="64" y="14" width="22" height="2" fill="#9e9e9e"/>
+      <rect x="26" y="8" width="38" height="14" rx="3" fill="#1c1c1c"/>
+      <rect x="54" y="8" width="5" height="14" fill="#c9c9c9"/>
+      <text x="39" y="17.5" font-size="6" fill="#eee" text-anchor="middle" font-family="sans-serif">1N4007</text>
+      <circle cx="4" cy="15" r="3" fill="#b0b0b0"/>
+      <circle cx="86" cy="15" r="3" fill="#b0b0b0"/>
+      <text x="6" y="34" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">A</text>
+      <text x="84" y="34" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">K</text>
+    </svg>`, [
+    // Las puntas de las patas: <circle cy="15"> de x = 4 (ánodo) y 86 (cátodo,
+    // del lado de la raya).
+    { name: 'A', x: 4, y: 15, signals: [] },
+    { name: 'K', x: 86, y: 15, signals: [] },
+  ]);
+
+  // --- Ventilador axial de 5 V, dos cables -------------------------------------
+  // Llave con transistor, corte L6. El bundle de Wokwi no trae ventilador; el
+  // `pb-motor` del circuito legado dibuja un motor de continua con escobillas, que
+  // la revisión del ventilador (fila C7) deja afuera, y además la vista física no
+  // lo carga. Dibujo mínimo: el marco cuadrado de 40 mm visto de frente, la boca
+  // circular con el cubo y cuatro aspas, y los dos cables abajo: el rojo (+) a la
+  // izquierda y el negro (−) a la derecha, como los describe la hoja de referencia
+  // (Same Sky CFM-4010V-058-206: rojo +Vin, negro −Vin). Esquemático, no a escala.
+  // Sin señales de alimentación: el + va a 5 V por un dato del catálogo, y el −
+  // no va a masa sino al colector de la llave.
+  definir('pb-ventilador', () => `
+    <svg width="80" height="104" viewBox="0 0 80 104" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="4" width="72" height="72" rx="6" fill="#2b2b2b"/>
+      <circle cx="11" cy="11" r="2.5" fill="#dfe6ee"/>
+      <circle cx="69" cy="11" r="2.5" fill="#dfe6ee"/>
+      <circle cx="11" cy="69" r="2.5" fill="#dfe6ee"/>
+      <circle cx="69" cy="69" r="2.5" fill="#dfe6ee"/>
+      <circle cx="40" cy="40" r="31" fill="#4a4a4a"/>
+      <ellipse cx="40" cy="25" rx="7" ry="13" fill="#8a8a8a"/>
+      <ellipse cx="40" cy="55" rx="7" ry="13" fill="#8a8a8a"/>
+      <ellipse cx="25" cy="40" rx="13" ry="7" fill="#8a8a8a"/>
+      <ellipse cx="55" cy="40" rx="13" ry="7" fill="#8a8a8a"/>
+      <circle cx="40" cy="40" r="9" fill="#1c1c1c"/>
+      <text x="40" y="42.5" font-size="6" fill="#eee" text-anchor="middle" font-family="sans-serif">5 V</text>
+      <rect x="31" y="76" width="2" height="14" fill="#c0392b"/>
+      <rect x="47" y="76" width="2" height="14" fill="#1c1c1c"/>
+      <circle cx="32" cy="92" r="3" fill="#c0392b"/>
+      <circle cx="48" cy="92" r="3" fill="#1c1c1c"/>
+      <text x="32" y="103" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">+</text>
+      <text x="48" y="103" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">−</text>
+    </svg>`, [
+    // La punta de cada cable: el <circle cy="92"> de x = 32 (rojo, +) y 48
+    // (negro, −), con su signo debajo (<text> + / −).
+    { name: '+', x: 32, y: 92, signals: [] },
+    { name: '-', x: 48, y: 92, signals: [] },
+  ]);
 })();

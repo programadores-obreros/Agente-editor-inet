@@ -194,15 +194,31 @@ test("compatibilidad-con-placas-actuales: mismos pools por banco que circuito.ts
     assert.ok(pin.restricciones.includes("uartUsb"), `GPIO${n} debe estar marcado uartUsb`)
   }
 
-  // UNO: mismos pools (por banco D/A), tomados de PLACAS.uno para no copiar los
-  // literales de circuito.ts una segunda vez.
+  // UNO: los pools se toman de PLACAS.uno para no copiar los literales de circuito.ts una
+  // segunda vez.
+  //
+  // POR QUÉ EL DIGITAL YA NO ES IGUAL (corte U-1). Hasta el catálogo 2.7.0 este test afirmaba
+  // que el pool digital del UNO era idéntico al de `circuito.ts`. Dejó de serlo a propósito:
+  // `circuito.ts` es legacy congelado y sigue ofreciendo D13, D0 y D1 (últimos de su lista, con
+  // una nota); el registro nuevo los saca del reparto automático porque D0 y D1 son el puerto
+  // serie del USB y D13 tiene el LED de la placa. La relación que se protege ahora es exacta en
+  // los dos sentidos: el pool nuevo es el de `circuito.ts` MENOS los pines digitales que llevan
+  // alguna restricción, y esos pines son D0, D1 y D13, ni uno más. Si alguien vuelve a meter uno
+  // en el pool, o saca del pool un pin sin marcarlo, esto se pone rojo.
   const unoReal = PLACAS.uno
   const poolDigitalUnoReal = unoReal.poolDigital.map((p) => p.n).sort((a, b) => a - b)
-  const poolDigitalUnoNuevo = uno()
-    .pines.filter((p) => p.banco === "D" && p.enPoolAutomatico.digital)
+  const digitalesUno = uno().pines.filter((p) => p.banco === "D")
+  const conRestriccionUno = digitalesUno.filter((p) => p.restricciones.length > 0).map((p) => p.numero).sort((a, b) => a - b)
+  assert.deepEqual(conRestriccionUno, [0, 1, 13], "los únicos digitales del UNO con restricción son D0, D1 y D13")
+  for (const n of conRestriccionUno) assert.ok(poolDigitalUnoReal.includes(n), `precondición: circuito.ts sigue ofreciendo D${n} (si dejó de hacerlo, este test compara contra nada)`)
+  const poolDigitalUnoNuevo = digitalesUno
+    .filter((p) => p.enPoolAutomatico.digital)
     .map((p) => p.numero)
     .sort((a, b) => a - b)
-  assert.deepEqual(poolDigitalUnoNuevo, poolDigitalUnoReal)
+  assert.deepEqual(
+    poolDigitalUnoNuevo,
+    poolDigitalUnoReal.filter((n) => !conRestriccionUno.includes(n)),
+  )
 
   const poolAnalogicoUnoReal = unoReal.poolAnalogico.map((p) => p.n).sort((a, b) => a - b)
   const poolAnalogicoUnoNuevo = uno()

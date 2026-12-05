@@ -483,13 +483,34 @@ test("7 CODEGEN_PROYECTO_NO_LISTO: se propaga con sus motivos y vacía la carpet
   assert.deepEqual(leerCarpeta(carpetaAbs(dir)), {}, "la carpeta derivada quedó vacía")
 })
 
-test("8 CODEGEN_NO_ADMITIDO: se propaga (UNO sin revisión eléctrica)", async () => {
+// POR QUÉ CAMBIÓ (U-2, 2026-12-04). Este test usaba al Arduino UNO como EJEMPLO de placa sin
+// revisión eléctrica y llamaba a la tool tal cual. Con el UNO revisado esa llamada genera y sigue
+// hasta PlatformIO, y la propagación de `CODEGEN_NO_ADMITIDO` se quedaba sin test. La tool no
+// acepta revisiones, pero sí el generador que usa (`DependenciasPrograma.generarPrograma`): se le
+// pasa el generador REAL con el anexo real menos las entradas del UNO. El rechazo sigue saliendo
+// del gate de verdad; lo único de prueba son las revisiones que se le sacan.
+test("8 CODEGEN_NO_ADMITIDO: se propaga (el UNO, con el anexo sin sus revisiones)", async () => {
+  const { REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
+  const sinElUno = {
+    placas: REVISIONES_DEL_ANEXO.placas.filter((r) => r.placa !== "arduino-uno"),
+    componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => r.placa !== "arduino-uno"),
+  }
+  assert.equal(sinElUno.placas.length, REVISIONES_DEL_ANEXO.placas.length - 1, "la precondición: el anexo trae la revisión del UNO y el filtro la saca")
+  const generarSinElUno = (proyecto, conocimiento) => generarPrograma(proyecto, conocimiento, { revisiones: sinElUno })
+  const cargar = async () => ({ obtenerServicioDeProyectoConVista, conocimiento: K, generarPrograma: generarSinElUno, porQueNoHayPrograma })
   const dir = await armar([...opsBase("arduino-uno", ["D2", "D3"]), reglaLed])
-  const r = await programa(dir, { accion: "compilar" })
+  const r = JSON.parse(await ejecutarPrograma({ accion: "compilar" }, { directory: dir }, cargar))
   assert.equal(r.codigo, "CODEGEN_NO_ADMITIDO")
   assert.equal(r.etapa, "generacion", "falla en generación: nunca llega a PlatformIO")
-  assert.deepEqual(r.datos, codegenDe(dir).error.datos)
+  const directo = generarSinElUno(servicioDe(dir).snapshot().proyecto, K)
+  assert.equal(directo.ok, false)
+  assert.deepEqual(r.datos, directo.error.datos)
+  assert.deepEqual(r.datos.noAdmitidos.map((x) => `${x.kind}:${x.id}`), ["placa:arduino-uno", "componente:led", "componente:pulsador", "componente:resistencia"])
   sinArchivosNiCpp(r)
+  // El control: el mismo proyecto, con el generador y el anexo de producción, ya no se rechaza en
+  // generación (para no depender de PlatformIO, se mira con `generar`).
+  const real = await programa(dir, { accion: "generar" })
+  assert.equal(real.ok, true, JSON.stringify(real))
 })
 
 test("9 CODEGEN_SIN_LECTURA: se propaga tal cual (conocimiento de prueba inyectado)", async () => {

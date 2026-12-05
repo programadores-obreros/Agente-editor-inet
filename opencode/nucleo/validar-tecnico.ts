@@ -36,8 +36,8 @@
 // `derivarReadiness`. Ver `docs/programacion-intencion/IR-SPEC.md` §6.12.
 
 import type { Proyecto, Componente } from "./ir.ts"
-import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, Unidad } from "./catalogo.ts"
-import { asignarPin, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
+import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, Unidad, PataVecina, PiezaDeLlave, VecindarioDeLlave } from "./catalogo.ts"
+import { asignarPin, evaluarPropiedades, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
 import type { Motivo } from "./motivos.ts"
 import { MAGNITUD_BOOLEANA, desenlaceDeCondicionBooleana } from "./estado-booleano.ts"
 
@@ -57,6 +57,7 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
 
   const pinesDePlaca = proyecto.placa ? catalogo.pinesDePlaca(proyecto.placa) : undefined
   const ocupacionPines = new Map<string, string>() // pinId → primer componente.id que lo tomó
+  const cantidadPorTipo = new Map<string, number>() // CK-SERVO: para `maximoPorProyecto`
 
   for (const componente of proyecto.componentes) {
     const compCatalogo = catalogo.obtenerComponente(componente.tipo)
@@ -127,10 +128,53 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
     // encadenado en serie al terminal, no sólo de lo conectado directo.
     const placaDelProyecto = proyecto.placa ? catalogo.placas.find((p) => p.id === proyecto.placa) : undefined
     const cadenaPorTerminal = resolverCadenaPorTerminal(proyecto, componente, compCatalogo, catalogo)
-    for (const m of evaluarRequisito(compCatalogo, conectadosPorTerminal, { placa: placaDelProyecto, cadenaPorTerminal })) {
+    // Llave con transistor (L3): quién toca qué alrededor de la pata de control de una carga.
+    const llavePorTerminal = resolverLlavePorTerminal(proyecto, componente, compCatalogo, catalogo)
+    for (const m of evaluarRequisito(compCatalogo, conectadosPorTerminal, { placa: placaDelProyecto, cadenaPorTerminal, llavePorTerminal })) {
       motivos.push(m.entidad ? m : { ...m, entidad: { tipo: "componente", id: componente.id } })
     }
     motivos.push(...requisitosSinPiezaPropia(proyecto, componente, compCatalogo, catalogo))
+
+    // CK-SERVO: las propiedades que el tipo declara (las dos posiciones de un servo). Por dato,
+    // nunca por id de componente. Una pieza sin `propiedades` declaradas no se mira.
+    for (const defecto of evaluarPropiedades(compCatalogo, componente.propiedades)) {
+      const declarada = compCatalogo.propiedades?.find((p) => p.id === defecto.propiedad)
+      motivos.push({
+        codigo: "PROPIEDAD_INVALIDA",
+        categoria: "componente",
+        severidad: "blocking",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, ...defecto, minimo: declarada?.rango.min.valor, maximo: declarada?.rango.max.valor, unidad: declarada?.unidad },
+      })
+    }
+
+    // CK-SERVO: límite declarado de piezas de un tipo. Las primeras `maximo` quedan sanas; el
+    // motivo va en cada una que sobra, para que la vista marque cuál hay que quitar.
+    const cantidad = (cantidadPorTipo.get(compCatalogo.id) ?? 0) + 1
+    cantidadPorTipo.set(compCatalogo.id, cantidad)
+    if (compCatalogo.maximoPorProyecto !== undefined && cantidad > compCatalogo.maximoPorProyecto) {
+      motivos.push({
+        codigo: "LIMITE_DE_PIEZAS_EXCEDIDO",
+        categoria: "componente",
+        severidad: "blocking",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, maximo: compCatalogo.maximoPorProyecto },
+      })
+    }
+
+    // CK-SERVO: lo que la pieza avisa de sí misma. No bloquea: el motor no puede comprobarlo.
+    for (const aviso of compCatalogo.avisos ?? []) {
+      motivos.push({
+        codigo: "AVISO_DE_COMPONENTE",
+        categoria: "componente",
+        severidad: "warning",
+        clasificacion: "representable",
+        entidad: { tipo: "componente", id: componente.id },
+        datos: { componente: compCatalogo.id, aviso },
+      })
+    }
   }
 
   // Phase 1.1 (hallazgo externo E1-03): capacidad/magnitud/unidad de cada
@@ -422,6 +466,76 @@ export function resolverCadenaPorTerminal(proyecto: Proyecto, componente: Compon
       actual = { componente: instancia.id, terminal: otra.id }
     }
     if (cadena.length > 0) resultado[terminal.id] = cadena
+  }
+  return resultado
+}
+
+/**
+ * Llave con transistor (L3): para cada terminal de `componente` donde pide `llave-transistor` o
+ * `diodo-de-rueda-libre`, el vecindario que necesita `evaluarRequisito` (que no camina la IR). No
+ * decide nada: junta quién toca la pata de la carga, y para cada pieza a uno o dos saltos (el
+ * transistor y el diodo, y lo que toca a sus patas, como la resistencia de base) quién toca cada una
+ * de sus patas, con el rol del catálogo. El recorrido de `resolverCadenaPorTerminal` no sirve acá: se
+ * corta donde llegan dos piezas (colector y diodo) y en una pieza de tres patas (el transistor), y
+ * cambiarlo cambiaría el significado de `adaptacion-nivel`.
+ */
+export function resolverLlavePorTerminal(proyecto: Proyecto, componente: Componente, compCatalogo: ComponenteCatalogo, catalogo: Pick<Catalogo, "obtenerComponente">): Readonly<Record<string, VecindarioDeLlave>> {
+  const terminales = [...new Set(compCatalogo.requisitos.filter((r) => (r.tipo === "llave-transistor" || r.tipo === "diodo-de-rueda-libre") && r.enTerminal !== undefined).map((r) => r.enTerminal as string))]
+  if (terminales.length === 0) return {}
+  const instancia = (id: string) => proyecto.componentes.find((c) => c.id === id)
+  const pataVecina = (extremo: { readonly componente: string; readonly terminal: string }): PataVecina | undefined => {
+    const otra = instancia(extremo.componente)
+    if (!otra) return undefined
+    const tipo = catalogo.obtenerComponente(otra.tipo)
+    return {
+      componente: otra.id,
+      tipo: otra.tipo,
+      terminal: extremo.terminal,
+      rol: tipo?.terminales.find((t) => t.id === extremo.terminal)?.rol,
+      pide: (tipo?.requisitos ?? []).filter((r) => r.enTerminal === extremo.terminal).map((r) => r.tipo),
+    }
+  }
+  /** Lo que toca a (pieza, terminal), sin contar a la pieza misma. */
+  const vecinos = (componenteId: string, terminalId: string): readonly PataVecina[] => {
+    const salida: PataVecina[] = []
+    for (const cx of proyecto.conexiones) {
+      for (const [aca, alla] of [[cx.desde, cx.hasta], [cx.hasta, cx.desde]] as const) {
+        if (aca.componente !== componenteId || aca.terminal !== terminalId || alla.componente === componenteId) continue
+        const v = pataVecina(alla)
+        if (v) salida.push(v)
+      }
+    }
+    return salida
+  }
+  const pieza = (id: string): PiezaDeLlave | undefined => {
+    const inst = instancia(id)
+    const tipo = inst ? catalogo.obtenerComponente(inst.tipo) : undefined
+    if (!inst || !tipo) return undefined
+    const patas: Record<string, { rol?: string; vecinos: readonly PataVecina[] }> = {}
+    for (const t of tipo.terminales) patas[t.id] = { rol: t.rol, vecinos: vecinos(id, t.id) }
+    const unidaConsigoMisma = proyecto.conexiones.some((cx) => cx.desde.componente === id && cx.hasta.componente === id && cx.desde.terminal !== cx.hasta.terminal)
+    return { tipo: inst.tipo, patas, unidaConsigoMisma }
+  }
+  const cantidadPorTipo: Record<string, number> = {}
+  for (const c of proyecto.componentes) cantidadPorTipo[c.tipo] = (cantidadPorTipo[c.tipo] ?? 0) + 1
+
+  const resultado: Record<string, VecindarioDeLlave> = {}
+  for (const terminal of terminales) {
+    const enTerminal = vecinos(componente.id, terminal)
+    const piezas: Record<string, PiezaDeLlave> = {}
+    const agregar = (id: string) => {
+      if (id === componente.id || Object.hasOwn(piezas, id)) return
+      const p = pieza(id)
+      if (p) piezas[id] = p
+    }
+    for (const v of enTerminal) agregar(v.componente)
+    for (const id of Object.keys(piezas)) {
+      for (const pata of Object.values(piezas[id]?.patas ?? {})) for (const v of pata.vecinos) agregar(v.componente)
+    }
+    const cargaUnidaConsigoMisma = proyecto.conexiones.some(
+      (cx) => cx.desde.componente === componente.id && cx.hasta.componente === componente.id && cx.desde.terminal !== cx.hasta.terminal && (cx.desde.terminal === terminal || cx.hasta.terminal === terminal),
+    )
+    resultado[terminal] = { carga: { componente: componente.id, terminal }, enTerminal, piezas, cantidadPorTipo, cargaUnidaConsigoMisma }
   }
   return resultado
 }

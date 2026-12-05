@@ -100,14 +100,20 @@ const BASE = [
 const SANO = [...BASE, unir("cmp-2", "a", "cmp-1", "anodo"), regla("cmp-1")]
 
 const PLATFORMIO_INI = ["b4ea2df4fc2401ec488b0254ff714176119e561447817a99631de64da7321fde", 197]
-/** [nombre, ops, programa en 1cb7aef (antes del arreglo): sha256 y largo de src/main.cpp]. */
+// Rama de integración para la prueba en placa (2026-12-05): el encabezado de src/main.cpp nombra el
+// hash del catálogo, y las cadenas de piezas lo cambian a propósito. Por eso la huella de main.cpp
+// se toma con ese hash reemplazado por «<catalogo>» (el mismo criterio que ck-ventilador y
+// programas-de-regresion). Los valores de abajo se sacaron así de una exportación de b891b05 (igual
+// a 1cb7aef en estos programas, con el catálogo 9a2746a6…41a9), no de un test en rojo. El largo
+// sigue siendo el del archivo real: los dos hashes tienen 64 caracteres.
+/** [nombre, ops, programa en 1cb7aef (antes del arreglo): sha256 de src/main.cpp sin el hash del catálogo, y su largo]. */
 const VALIDOS = [
-  ["un LED con su resistencia (la pata a en el ánodo)", SANO, ["a768b04384a389351813ee87918b6e47f4903eedd0f1bdaa8fa9df0adadb2660", 1112]],
-  ["un LED con su resistencia por la pata b, escrita desde el LED", [...BASE, unir("cmp-1", "anodo", "cmp-2", "b"), regla("cmp-1")], ["a768b04384a389351813ee87918b6e47f4903eedd0f1bdaa8fa9df0adadb2660", 1112]],
+  ["un LED con su resistencia (la pata a en el ánodo)", SANO, ["b4594e70a495c83b807387c0ec7fcc49d62743d2138143406dc5e4eb2dabe4dd", 1112]],
+  ["un LED con su resistencia por la pata b, escrita desde el LED", [...BASE, unir("cmp-1", "anodo", "cmp-2", "b"), regla("cmp-1")], ["b4594e70a495c83b807387c0ec7fcc49d62743d2138143406dc5e4eb2dabe4dd", 1112]],
   [
     "dos LEDs, cada uno con la suya",
     [...BASE, agregar("led"), agregar("resistencia"), ["AsignarPin", { componente: "cmp-3", terminal: "anodo", pin: "GPIO27" }], unir("cmp-2", "a", "cmp-1", "anodo"), unir("cmp-4", "a", "cmp-3", "anodo"), regla("cmp-1")],
-    ["7aabffcfd67e42963111c9310dc92eb7e28ebeefdf4e43be5ef8ede83af29f14", 1112],
+    ["10c018a1e4e9c5813b166dadff4e1353d41077ee70c3e2c7112db0e0fbe37f71", 1112],
   ],
 ]
 
@@ -128,9 +134,10 @@ for (const [nombre, ops, mainCpp] of VALIDOS) {
     assert.match(cablesDelPinDelLed(p)[0], /^cmp-[0-9]+\.[ab]$/)
     const g = generarPrograma(p, K)
     assert.equal(g.ok, true, JSON.stringify(g))
-    const huella = Object.fromEntries(Object.entries(g.archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(c).digest("hex"), c.length]]))
+    assert.equal(g.archivos["src/main.cpp"].split(K.catalogo.hash).length - 1, 1, "el hash del catálogo aparece una sola vez en main.cpp")
+    const huella = Object.fromEntries(Object.entries(g.archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(c.replaceAll(K.catalogo.hash, "<catalogo>")).digest("hex"), c.length]]))
     assert.deepEqual(huella, { "platformio.ini": PLATFORMIO_INI, "src/main.cpp": mainCpp })
-    // El arreglo es de código: el catálogo es el mismo (la huella también depende de él).
+    // El arreglo es de código: el catálogo del árbol es el fijado.
     assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   })
 }

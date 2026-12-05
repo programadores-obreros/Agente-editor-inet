@@ -33,6 +33,8 @@ export const UNIDADES = congelarProfundo({
   // CK-CG1: para restricciones de uso con tiempo (período mínimo entre lecturas, espera tras el
   // encendido). UCUM `s`.
   segundo: { ucum: "s", simbolo: "s" },
+  // CK-SERVO: la posición de un servo. UCUM `deg`.
+  grado: { ucum: "deg", simbolo: "°" },
 } as const)
 
 export type IdUnidad = keyof typeof UNIDADES
@@ -51,12 +53,18 @@ export const MAGNITUDES = congelarProfundo({
   resistencia: { unidades: ["ohm"] },
   tension: { unidades: ["volt"] },
   tiempo: { unidades: ["segundo"] },
+  angulo: { unidades: ["grado"] },
 } as const satisfies Record<string, { readonly unidades: readonly IdUnidad[] }>)
 
 export type IdMagnitud = keyof typeof MAGNITUDES
 
-/** Qué es una pata (dominio), no cómo se comporta eléctricamente. */
-export const ROLES_DE_TERMINAL = congelarProfundo(["alimentacion", "tierra", "senal", "anodo", "catodo"] as const)
+/**
+ * Qué es una pata (dominio), no cómo se comporta eléctricamente.
+ *
+ * Llave con transistor (L2): `base`, `colector` y `emisor` son las tres patas de un transistor
+ * bipolar. El evaluador de la llave busca las patas por estos roles, nunca por id de terminal.
+ */
+export const ROLES_DE_TERMINAL = congelarProfundo(["alimentacion", "tierra", "senal", "anodo", "catodo", "base", "colector", "emisor"] as const)
 
 /** Tipo eléctrico de un terminal. `riel-fijo` = no acepta un GPIO lógico (D-04). */
 export const ELECTRICAS = congelarProfundo(["digital", "analogica", "riel-fijo"] as const)
@@ -100,6 +108,47 @@ export const PROTOCOLOS_DE_LECTURA = congelarProfundo({
 } as const satisfies Record<string, { readonly familia: string }>)
 
 /** Clase funcional de un componente. */
+/**
+ * Codegen servo: protocolos por los que el microcontrolador le ESCRIBE un estado a una pieza
+ * (`catalogo.ts::EscrituraDeAccion`). Igual que los de lectura: es un hecho de la pieza (qué
+ * entiende), nunca una implementación. Un backend elige su driver por este id.
+ *
+ * - `pulso-de-posicion`: la pieza recibe por un terminal un pulso en alto que se repite con un
+ *   período fijo; el ANCHO del pulso es la posición pedida, lineal entre dos anchos que la pieza
+ *   declara (Kjell & Company, hoja del artículo 87897: «50 Hz / 20 ms square wave», 1 ms = 0°,
+ *   1,5 ms = 90°, 2 ms = 180°). Es el control de un servo de radiocontrol.
+ */
+export const PROTOCOLOS_DE_ESCRITURA = congelarProfundo({
+  "pulso-de-posicion": { familia: "pulso-de-posicion" },
+} as const satisfies Record<string, { readonly familia: string }>)
+
+/**
+ * Escritura por nivel (N1): CÓMO recibe una pieza el estado de una acción
+ * (`catalogo.ts::EscrituraDeAccion`). `protocolo` = la pieza entiende un protocolo de
+ * PROTOCOLOS_DE_ESCRITURA; `nivel` = la pieza mira el nivel de un terminal, y ELLA declara qué
+ * nivel es cada acción. Una pieza sin `escritura` sigue por la derivación de topología (un LED).
+ *
+ * Estos dos registros no entran al hash por sí solos: entra la `escritura` de la pieza que los usa.
+ */
+export const MECANISMOS_DE_ESCRITURA = congelarProfundo(["protocolo", "nivel"] as const)
+
+/**
+ * Escritura por nivel (N1): los dos niveles lógicos de un terminal digital. Es el dato eléctrico
+ * de la pieza, en palabras; cómo se escribe en un programa lo decide cada backend.
+ */
+export const NIVELES_LOGICOS = congelarProfundo(["alto", "bajo"] as const)
+
+/**
+ * CK-SERVO: avisos que una pieza puede declarar sobre sí misma. Un aviso NO bloquea: es un hecho
+ * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
+ * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel
+ *   de la placa del que se alimenta. Tecnia Bot no modela corriente, así que no lo calcula: avisa.
+ * - `patas-segun-modelo` (llave con transistor, L2): el orden físico de las patas depende del modelo
+ *   y del fabricante (el PN2222A de onsemi es E-B-C, el BC547 de onsemi es C-B-E). El motor no ve
+ *   qué pieza hay en la mesa: avisa que hay que leerlo antes de pincharla.
+ */
+export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada", "patas-segun-modelo"] as const)
+
 export const CLASES = congelarProfundo(["sensor", "actuador", "pasivo", "entrada"] as const)
 
 /** Unidades válidas para `magnitud`, o `[]` si la magnitud no está registrada. */

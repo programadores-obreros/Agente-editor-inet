@@ -42,9 +42,11 @@ const CON_PROTOCOLO = tiposConCapacidad("temperatura").find((t) => K.lecturaDeCa
 const SIN_MECANISMO = tiposConCapacidad("temperatura").find((t) => K.lecturaDeCapacidad(t, "temperatura") === undefined)
 
 const revisionesSin = (tipo) => ({ placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => r.tipo !== tipo) })
-const revisionesConPlaca = (placa) => ({
-  placas: [...REVISIONES_DEL_ANEXO.placas, { placa, revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }],
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, ...K.catalogo.componentes.map((c) => ({ tipo: c.id, placa, revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }))],
+/** El anexo real sin NADA de esa placa: ni su revisión ni la de sus pares (U-2). */
+const revisionesSinPlaca = (placa) => ({ placas: REVISIONES_DEL_ANEXO.placas.filter((r) => r.placa !== placa), componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => r.placa !== placa) })
+const revisionesConPlaca = (placa, base = REVISIONES_DEL_ANEXO) => ({
+  placas: [...base.placas, { placa, revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }],
+  componentes: [...base.componentes, ...K.catalogo.componentes.map((c) => ({ tipo: c.id, placa, revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }))],
 })
 
 /** Proyecto por las operaciones reales del Engine: sensor de temperatura + LED + resistencia en la placa. */
@@ -128,16 +130,46 @@ test("3 temperatura por protocolo: soportada por el backend del protocolo que de
   }
 })
 
+// POR QUÉ CAMBIÓ (U-2, 2026-12-04). Este test buscaba en el catálogo «una placa sin admisión» y
+// exigía que hubiera alguna: era el Arduino UNO. Con el UNO revisado ya no hay ninguna, y la
+// precondición lo ponía rojo (bien: no se quedó verde sin mirar nada). Ahora no depende de qué
+// placa esté sin revisar HOY: a cada placa del catálogo se le sacan sus revisiones del anexo real
+// (sólo la suya: sus pares quedan) y se mira que deje de aparecer. El control de arriba de cada vuelta
+// confirma que con el anexo entero sí aparecía, para que el «fuera de todo» no sea vacío.
 test("4 una placa sin revisión eléctrica no aparece como equivalente: admitida false con su problema, y fuera de todo generableEn", () => {
-  const g = generabilidad(K)
-  const noAdmitidas = g.placas.filter((p) => !p.admitida)
-  assert.ok(noAdmitidas.length > 0, "el catálogo tiene hoy una placa sin admisión")
-  for (const p of noAdmitidas) {
-    assert.ok(p.problemas.some((x) => /electrico/.test(x)), p.problemas.join(" | "))
+  const completo = generabilidad(K)
+  const admitidasHoy = completo.placas.filter((p) => p.admitida).map((p) => p.placa)
+  assert.ok(admitidasHoy.length > 0, "la precondición: hay placas admitidas a las que sacarles la revisión")
+  for (const placa of admitidasHoy) {
+    assert.ok(completo.componentes.some((c) => c.generableEn.includes(placa)), `la precondición: con el anexo entero algo es generable en ${placa}`)
+    // Sólo se saca la revisión de la PLACA; sus pares quedan. Si se sacaran también los pares, las
+    // piezas saldrían de `generableEn` por no tener par, y el test no diría nada de la placa
+    // ERA HUECO ASÍ: la primera reescritura de U-2 sacaba las dos cosas, y sacando
+    // `placasAdmitidas.includes(a.placa)` de `generabilidad.ts` seguía verde. Con los pares
+    // puestos, esa misma mutación lo pone rojo.
+    const g = generabilidad(K, { revisiones: { placas: REVISIONES_DEL_ANEXO.placas.filter((r) => r.placa !== placa), componentes: REVISIONES_DEL_ANEXO.componentes } })
+    assert.ok(g.componentes.some((c) => c.porPlaca.find((a) => a.placa === placa).admitido), `la precondición: en ${placa} quedan pares revisados`)
+    const p = g.placas.find((x) => x.placa === placa)
+    assert.equal(p.admitida, false, placa)
+    assert.deepEqual(p.problemas, ["electrico: sin revisión eléctrica humana"], placa)
     for (const c of g.componentes) {
-      assert.ok(!c.generableEn.includes(p.placa), `${c.tipo} en ${p.placa}`)
-      for (const k of [...c.capacidades, ...c.acciones]) assert.ok(!k.generableEn.includes(p.placa))
+      assert.ok(!c.generableEn.includes(placa), `${c.tipo} en ${placa}`)
+      for (const k of [...c.capacidades, ...c.acciones]) assert.ok(!k.generableEn.includes(placa))
     }
+    // Sacarle la revisión a una placa no toca a las demás.
+    for (const otra of admitidasHoy.filter((x) => x !== placa)) assert.equal(g.placas.find((x) => x.placa === otra).admitida, true, `${otra} sin ${placa}`)
+  }
+})
+
+// U-2: la revisión de la PLACA sola no alcanza. Con el anexo real, una pieza sin su par revisado
+// en una placa admitida queda fuera de `generableEn` de esa placa, aunque sea generable en otra.
+test("4b una placa admitida no vuelve generable a la pieza que no tiene su par revisado en ella", () => {
+  const g = generabilidad(K)
+  const casos = g.componentes.flatMap((c) => c.porPlaca.filter((a) => !a.admitido && g.placas.find((p) => p.placa === a.placa).admitida && c.generableEn.length > 0).map((a) => ({ c, a })))
+  assert.ok(casos.length > 0, "la precondición: hoy hay piezas generables en una placa y sin par revisado en otra placa admitida")
+  for (const { c, a } of casos) {
+    assert.ok(!c.generableEn.includes(a.placa), `${c.tipo} en ${a.placa}`)
+    assert.ok(a.problemas.some((x) => x.includes(`sin revisión eléctrica humana para la placa "${a.placa}"`)), `${c.tipo}: ${a.problemas.join(" | ")}`)
   }
 })
 
@@ -162,7 +194,7 @@ test("6 sin ids de placas, componentes ni protocolos escritos en la proyección 
   const fuente = sinComentarios(readFileSync(join(REPO, "opencode/codegen/generabilidad.ts"), "utf8"))
   for (const f of ["admitirPlaca(", "admisionDeTipoEnPlaca(", "resolverLectura(", "resolverEscritura("]) assert.ok(fuente.includes(f), f)
   const programa = sinComentarios(readFileSync(join(REPO, "opencode/codegen/programa.ts"), "utf8"))
-  for (const f of ["admisionDeTipoEnPlaca(conocimiento, tipo, placa.id, revisiones)", "resolverLectura(conocimiento, catSensor, capacidad, backends)", "resolverEscritura(catActuador, entonces.accion)"]) assert.ok(programa.includes(f), `generarPrograma usa ${f}`)
+  for (const f of ["admisionDeTipoEnPlaca(conocimiento, tipo, placa.id, revisiones)", "resolverLectura(conocimiento, catSensor, capacidad, backends)", "resolverEscritura(catActuador, entonces.accion, { conocimiento, placa, escrituras: opciones.escrituras })"]) assert.ok(programa.includes(f), `generarPrograma usa ${f}`)
 })
 
 test("6b equivalencia con el gate final: para cada (sensor de temperatura, placa), generableEn coincide con lo que hace generarPrograma", () => {
@@ -186,10 +218,19 @@ test("7 sin la revisión eléctrica humana del sensor, deja de ser generable (y 
   const sin = generabilidad(K, { revisiones: revisionesSin(CON_PROTOCOLO) })
   assert.deepEqual(capDe(sin, CON_PROTOCOLO, "temperatura").generableEn, [])
   assert.ok(deTipo(sin, CON_PROTOCOLO).porPlaca.every((a) => !a.admitido))
-  const noAdmitida = generabilidad(K).placas.find((p) => !p.admitida).placa
-  const con = generabilidad(K, { revisiones: revisionesConPlaca(noAdmitida) })
-  assert.equal(con.placas.find((p) => p.placa === noAdmitida).admitida, true)
-  assert.ok(capDe(con, CON_PROTOCOLO, "temperatura").generableEn.includes(noAdmitida))
+  // U-2 (2026-12-04): acá se tomaba «la placa no admitida del catálogo» (`find(...).placa`), que
+  // era el UNO; con el UNO revisado `find` daba `undefined` y el test tiraba un TypeError. Ahora
+  // la placa sin revisar se FABRICA sacándole sus revisiones al anexo real, para cada placa, y se
+  // mira que vuelva con revisiones de prueba puestas encima de ese anexo recortado.
+  for (const placa of PLACAS) {
+    const recortado = revisionesSinPlaca(placa)
+    const sinPlaca = generabilidad(K, { revisiones: recortado })
+    assert.equal(sinPlaca.placas.find((p) => p.placa === placa).admitida, false, placa)
+    assert.ok(!capDe(sinPlaca, CON_PROTOCOLO, "temperatura").generableEn.includes(placa), placa)
+    const con = generabilidad(K, { revisiones: revisionesConPlaca(placa, recortado) })
+    assert.equal(con.placas.find((p) => p.placa === placa).admitida, true, placa)
+    assert.ok(capDe(con, CON_PROTOCOLO, "temperatura").generableEn.includes(placa), placa)
+  }
 })
 
 test("8 sin el backend del protocolo, la lectura no está soportada (CODEGEN_PROTOCOLO_SIN_BACKEND) y nada que dependa de ella es generable", () => {

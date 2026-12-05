@@ -26,6 +26,7 @@
 
 import type { Proyecto, Componente, ComportamientoRegla } from "../nucleo/ir.ts"
 import type { Catalogo, Terminal, Requisito } from "../nucleo/catalogo.ts"
+import { piezaDeBase } from "../nucleo/catalogo.ts"
 import type { RegistroPin, Placa } from "../nucleo/placas.ts"
 import type { Motivo } from "../nucleo/motivos.ts"
 import { crearConocimiento, type ComponentKnowledge } from "../conocimiento/conocimiento.ts"
@@ -425,6 +426,119 @@ function resolverFusionesDivisor(proyecto: Proyecto, catalogo: Catalogo, termina
   return porAncla
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════
+// Llave con transistor (L4): la carga que va por una llave se dibuja con su llave
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Un terminal CON pin asignado que declara `llave-transistor` y las piezas que arman su llave en
+ * la IR: el transistor (colector ↔ terminal), la resistencia de base (una pata en la base, la otra
+ * libre: esa pata ES el pin, como en el LED) y, si hay uno claro, el diodo (ánodo ↔ terminal).
+ *
+ * En la IR el pin se asigna a la pata de control de la carga (la convención del repo), pero
+ * físicamente esa pata va al colector: el cable del pin sale de la pata LIBRE de la resistencia de
+ * base. Nunca del terminal de la carga: un cable del GPIO directo a la carga es justo lo que la llave
+ * viene a evitar (DISENO-LLAVE-TRANSISTOR.md §0.3 y §5).
+ */
+interface FusionLlave {
+  readonly componenteId: string
+  readonly terminalId: string
+  readonly transistorId: string
+  readonly colector: string
+  readonly base: string
+  readonly resistenciaId: string
+  readonly resistenciaEnBase: string
+  readonly resistenciaLibre: string
+  readonly conexionColectorId: string
+  readonly conexionBaseId: string
+  readonly ohmios: unknown
+  /** El diodo de rueda libre de la carga, si hay EXACTAMENTE uno con el ánodo en el terminal y nada más. */
+  readonly diodoId: string | null
+}
+
+/**
+ * Fail-closed, por dato y por ROL (nunca por id de pieza), igual que las otras fusiones. NINGUNA
+ * fusión si: el terminal no tiene pin; no hay EXACTAMENTE una `Conexion` entre el terminal y una
+ * instancia del transistor pedido, y por su colector; el transistor tiene otra conexión que no sea
+ * colector ↔ terminal y base ↔ resistencia (el emisor ya va a GND por dato); la resistencia no es
+ * del tipo pedido, no tiene dos patas o tiene otra conexión. Es la misma llave que el núcleo da por
+ * sana con una sola llave en la carga; con una forma más rara no se adivina cuál dibujar.
+ *
+ * SIN fusión no hay cable del pin (ver `proyectarVista`): el motivo del núcleo explica qué falta.
+ */
+function resolverFusionesLlave(proyecto: Proyecto, catalogo: Catalogo, terminalesDe: (componenteId: string) => Readonly<Record<string, TerminalVista>>): ReadonlyMap<string, FusionLlave> {
+  const porAncla = new Map<string, FusionLlave>()
+  const conexionesDe = (componenteId: string, terminalId?: string) =>
+    proyecto.conexiones.filter(
+      (cx) =>
+        (cx.desde.componente === componenteId && (terminalId === undefined || cx.desde.terminal === terminalId)) ||
+        (cx.hasta.componente === componenteId && (terminalId === undefined || cx.hasta.terminal === terminalId)),
+    )
+  const otroExtremo = (cx: Proyecto["conexiones"][number], componenteId: string) => (cx.desde.componente === componenteId ? cx.hasta : cx.desde)
+  const tipoDe = (id: string) => proyecto.componentes.find((c) => c.id === id)?.tipo
+  const rolDe = (id: string, terminal: string) => {
+    const tipo = tipoDe(id)
+    return tipo === undefined ? undefined : catalogo.obtenerComponente(tipo)?.terminales.find((t) => t.id === terminal)?.rol
+  }
+  for (const componente of proyecto.componentes) {
+    const compCatalogo = catalogo.obtenerComponente(componente.tipo)
+    if (!compCatalogo) continue
+    for (const req of compCatalogo.requisitos) {
+      if (req.tipo !== "llave-transistor" || req.enTerminal === undefined) continue
+      const terminalId = req.enTerminal
+      const terminalVista = terminalesDe(componente.id)[terminalId]
+      if (!terminalVista || terminalVista.estado !== "asignado") continue
+      const tipoTransistor = tipoEsperadoDeRequisito(req)
+      const deBase = piezaDeBase(req)
+      if (tipoTransistor === null || deBase.tipoComponente === undefined) continue
+
+      const delTerminal = conexionesDe(componente.id, terminalId)
+      const aTransistor = delTerminal.filter((cx) => { const o = otroExtremo(cx, componente.id); return o.componente !== componente.id && tipoDe(o.componente) === tipoTransistor })
+      const conexionColector = aTransistor.length === 1 ? aTransistor[0] : undefined
+      if (!conexionColector) continue
+      const enColector = otroExtremo(conexionColector, componente.id)
+      if (rolDe(enColector.componente, enColector.terminal) !== "colector") continue
+      const transistorId = enColector.componente
+
+      const delTransistor = conexionesDe(transistorId)
+      const otras = delTransistor.filter((cx) => cx.id !== conexionColector.id)
+      const conexionBase = otras.length === 1 ? otras[0] : undefined
+      if (!conexionBase) continue // una sola conexión además del colector: la de la base
+      const esDesde = conexionBase.desde.componente === transistorId
+      const pataDelTransistor = esDesde ? conexionBase.desde : conexionBase.hasta
+      const enResistencia = esDesde ? conexionBase.hasta : conexionBase.desde
+      if (enResistencia.componente === transistorId || rolDe(transistorId, pataDelTransistor.terminal) !== "base") continue
+      if (tipoDe(enResistencia.componente) !== deBase.tipoComponente) continue
+      const terminalesR = catalogo.obtenerComponente(deBase.tipoComponente)?.terminales ?? []
+      const libre = terminalesR.length === 2 ? terminalesR.find((t) => t.id !== enResistencia.terminal) : undefined
+      if (!libre || conexionesDe(enResistencia.componente).length !== 1) continue
+
+      // El diodo, sólo para agruparlo en el dibujo: su cable es una `Conexion` de la IR como cualquier
+      // otra. Sin un diodo claro la llave se dibuja igual (la falta la dice el motivo del núcleo).
+      const diodoReq = compCatalogo.requisitos.find((r) => r.tipo === "diodo-de-rueda-libre" && r.enTerminal === terminalId)
+      const tipoDiodo = diodoReq ? tipoEsperadoDeRequisito(diodoReq) : null
+      const diodos = tipoDiodo === null ? [] : delTerminal.map((cx) => otroExtremo(cx, componente.id)).filter((o) => tipoDe(o.componente) === tipoDiodo && rolDe(o.componente, o.terminal) === "anodo" && conexionesDe(o.componente).length === 1)
+      const diodoId = diodos.length === 1 ? (diodos[0]?.componente ?? null) : null
+
+      porAncla.set(claveAncla(componente.id, terminalId), {
+        componenteId: componente.id,
+        terminalId,
+        transistorId,
+        colector: enColector.terminal,
+        base: pataDelTransistor.terminal,
+        resistenciaId: enResistencia.componente,
+        resistenciaEnBase: enResistencia.terminal,
+        resistenciaLibre: libre.id,
+        conexionColectorId: conexionColector.id,
+        conexionBaseId: conexionBase.id,
+        ohmios: deBase.valor?.unidad === "ohm" ? deBase.valor.valor : undefined,
+        diodoId,
+      })
+    }
+  }
+  return porAncla
+}
+
 /**
  * Una pieza que existe por el REQUISITO de otra y que el dibujo funde con ella: la resistencia
  * en serie del LED (HD-W0-B) o cada una de las dos del divisor (CK-HCSR04). Es lo que consumen
@@ -437,12 +551,18 @@ interface PiezaAuxiliar {
   readonly ohmios: unknown
 }
 
-function piezasAuxiliares(fusionesSerie: ReadonlyMap<string, FusionSerie>, fusionesDivisor: ReadonlyMap<string, FusionDivisor>): readonly PiezaAuxiliar[] {
+function piezasAuxiliares(fusionesSerie: ReadonlyMap<string, FusionSerie>, fusionesDivisor: ReadonlyMap<string, FusionDivisor>, fusionesLlave: ReadonlyMap<string, FusionLlave> = new Map()): readonly PiezaAuxiliar[] {
   const lista: PiezaAuxiliar[] = []
   for (const f of fusionesSerie.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
   for (const f of fusionesDivisor.values()) {
     lista.push({ piezaId: f.serieId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosSerie })
     lista.push({ piezaId: f.masaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosMasa })
+  }
+  // Llave con transistor (L4): en el orden en que se lee desde el pin: resistencia, transistor, diodo.
+  for (const f of fusionesLlave.values()) {
+    lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: "llave-transistor", ohmios: f.ohmios })
+    lista.push({ piezaId: f.transistorId, anclaId: f.componenteId, requisito: "llave-transistor", ohmios: undefined })
+    if (f.diodoId !== null) lista.push({ piezaId: f.diodoId, anclaId: f.componenteId, requisito: "diodo-de-rueda-libre", ohmios: undefined })
   }
   return lista
 }
@@ -552,7 +672,9 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   const sinCableDelPin = anclasConPiezaSinFusion(proyecto, catalogo, terminalesDe, fusionesSerie)
   // CK-HCSR04: lo mismo para el divisor de un terminal con `adaptacion-nivel`.
   const fusionesDivisor = resolverFusionesDivisor(proyecto, catalogo, terminalesDe)
-  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor)
+  // Llave con transistor (L4): la carga que va por una llave, con su llave.
+  const fusionesLlave = resolverFusionesLlave(proyecto, catalogo, terminalesDe)
+  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor, fusionesLlave)
 
   // Corrección pedagógica del orquestador (diseño §2, "si visualmente sigue
   // pareciendo colgante → FAIL, aunque los tests estén en verde", verificado real en
@@ -608,10 +730,22 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
         // CK-HCSR04: con divisor, el pin sale del PUNTO MEDIO (la pata libre de la pieza en
         // serie), nunca del terminal: ese cable directo es justo lo que el divisor evita.
         const divisor = fusionesDivisor.get(claveAncla(componente.id, terminalId))
-        const hastaPin = divisor ? extremo(divisor.serieId, divisor.serieLibre) : fusion ? extremo(fusion.resistenciaId, fusion.terminalLibre) : extremoTerminal
+        // Llave con transistor (L4): con llave, el pin sale de la pata libre de la resistencia de base.
+        // Un terminal que PIDE llave y no la tiene sana no lleva cable del pin: dibujarlo iría del GPIO
+        // directo a la carga, que es lo que la llave evita. Lo que falta lo dice el motivo del núcleo.
+        const llave = fusionesLlave.get(claveAncla(componente.id, terminalId))
+        const pideLlave = catalogo.obtenerComponente(componente.tipo)?.requisitos.some((r) => r.tipo === "llave-transistor" && r.enTerminal === terminalId) ?? false
+        if (pideLlave && !llave) continue
         // Fix del 2026-12-05: con una resistencia en la IR que no fusiona, nunca el GPIO directo al terminal.
         if (!divisor && sinCableDelPin.has(claveAncla(componente.id, terminalId))) continue
+        const hastaPin = llave ? extremo(llave.resistenciaId, llave.resistenciaLibre) : divisor ? extremo(divisor.serieId, divisor.serieLibre) : fusion ? extremo(fusion.resistenciaId, fusion.terminalLibre) : extremoTerminal
         cables.push({ id: `cable-pin-${componente.id}-${terminalId}`, desde: extremoPin, hasta: hastaPin, camino })
+        if (llave) {
+          cables.push({ id: `cable-conexion-${llave.conexionBaseId}`, desde: extremo(llave.resistenciaId, llave.resistenciaEnBase), hasta: extremo(llave.transistorId, llave.base), camino })
+          cables.push({ id: `cable-conexion-${llave.conexionColectorId}`, desde: extremo(llave.transistorId, llave.colector), hasta: extremo(llave.componenteId, llave.terminalId), camino })
+          conexionesFusionadasEmitidas.add(llave.conexionBaseId)
+          conexionesFusionadasEmitidas.add(llave.conexionColectorId)
+        }
         if (divisor) {
           cables.push({ id: `cable-conexion-${divisor.conexionSerieId}`, desde: extremo(divisor.serieId, divisor.serieConectado), hasta: extremo(divisor.componenteId, divisor.terminalId), camino })
           cables.push({ id: `cable-conexion-${divisor.conexionMasaId}`, desde: extremo(divisor.serieId, divisor.serieLibre), hasta: extremo(divisor.masaId, divisor.masaConectado), camino })
@@ -812,6 +946,21 @@ function proyectarReglas(proyecto: Proyecto, catalogo: Catalogo, componentes: re
   const etiquetaDe = (id: string): string => componentes.find((c) => c.id === id)?.nombre ?? "componente que ya no existe"
   const ref = (id: string): ReferenciaVista => ({ id, etiqueta: etiquetaDe(id) })
   const tipoDe = (id: string | undefined): string | undefined => (id === undefined ? undefined : proyecto.componentes.find((c) => c.id === id)?.tipo)
+  /**
+   * CK-SERVO: el rótulo de un estado objetivo CON su valor, cuando el tipo del actuador declara
+   * una propiedad para esa acción (`PropiedadDeclarada.estadoDe`) y la pieza la trae como número:
+   * «en su posición de trabajo (90°)». Sin eso el alumno leía «posición de trabajo» y el ángulo no
+   * aparecía en ningún lado de la ventana. Si la propiedad falta o no es un número, queda el
+   * rótulo solo: el valor no se inventa (ese problema ya lo cuenta `PROPIEDAD_INVALIDA`).
+   * Sólo se usa en las oraciones; `frase.salida` sigue siendo el rótulo, que es la clave del selector.
+   */
+  const estadoConValor = (actuadorId: string, accion: string, etiqueta: string): string => {
+    const componente = proyecto.componentes.find((c) => c.id === actuadorId)
+    const declarada = componente === undefined ? undefined : catalogo.obtenerComponente(componente.tipo)?.propiedades?.find((p) => p.estadoDe === accion)
+    const valor = declarada === undefined ? undefined : componente?.propiedades[declarada.id]
+    if (declarada === undefined || typeof valor !== "number" || !Number.isFinite(valor)) return etiqueta
+    return `${etiqueta} (${formatearNumero(valor)}${simboloDe(undefined, declarada.unidad, conocimiento)})`
+  }
 
   // Opciones de la frase/Blockly: SALEN del conocimiento de las piezas del proyecto
   // (entradas con capacidad booleana rotulada o cuantitativa disponible; estados que cada
@@ -886,14 +1035,15 @@ function proyectarReglas(proyecto: Proyecto, catalogo: Catalogo, componentes: re
 
     const s = frase.sensor!.etiqueta
     const a = frase.actuador!.etiqueta
-    const salida = frase.salida!.etiqueta
+    const salida = entonces.actuador === undefined ? frase.salida!.etiqueta : estadoConValor(entonces.actuador, entonces.accion, frase.salida!.etiqueta)
     const sujeto = lectura.sujeto(s)
     // Reposo (Semantic Vertical #3, supersede HD-P3D-1): el complemento DECLARADO del
     // estado objetivo. Derivado, nunca guardado; si el tipo no declara complemento, la
     // traza lo dice en vez de inventar un estado.
     const tipoActuador = tipoDe(entonces.actuador)
     const complemento = tipoActuador !== undefined ? conocimiento.complementoDe(tipoActuador, entonces.accion) : undefined
-    const reposo = complemento !== undefined ? etiquetaDeEstadoObjetivo(complemento) : undefined
+    const reposoSolo = complemento !== undefined ? etiquetaDeEstadoObjetivo(complemento) : undefined
+    const reposo = reposoSolo === undefined || complemento === undefined || entonces.actuador === undefined ? reposoSolo : estadoConValor(entonces.actuador, complemento, reposoSolo)
     const ramaFalsa =
       reposo !== undefined
         ? `Si ${sujeto} ${lectura.falsa} → la condición es falsa → el ${a} está ${reposo} (reposo).`

@@ -19,10 +19,11 @@
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
 import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
-import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR } from "../nucleo/catalogo.ts"
+import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion, piezaDeBase } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
-import { CLASES, ELECTRICAS, MECANISMOS_DE_LECTURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
+import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
+import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "./anexos/pedagogia-es-AR.ts"
 import { PINES_VERIFICADOS_WOKWI } from "./anexos/golden-wokwi.ts"
 import { REVISIONES_DE_COMPONENTE, REVISIONES_DE_PLACA, type RevisionDeComponente, type RevisionDePlaca } from "./anexos/revision-electrica.ts"
 import type { ComponentKnowledge } from "./conocimiento.ts"
@@ -161,8 +162,56 @@ function chequearProcedencia(conocimiento: ComponentKnowledge, assetId: string |
 // Componentes
 // ════════════════════════════════════════════════════════════════════════════════════
 
-function chequearRequisito(componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
+/** Llave con transistor (L3): los terminales de `pieza` con rol `rol`. */
+function terminalesConRol(pieza: ComponenteCatalogo, rol: string): ComponenteCatalogo["terminales"] {
+  return pieza.terminales.filter((t) => t.rol === rol)
+}
+
+/**
+ * Llave con transistor (L3): una llave o un diodo a medio declarar no se dan por buenos. Reglas 1 y 2
+ * de DISENO-LLAVE-TRANSISTOR.md §1.4. Por dato y por rol: nunca nombra una pieza.
+ */
+function chequearRequisitoDeLlave(conocimiento: ComponentKnowledge, componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
   let ok = true
+  const falla = (texto: string) => {
+    problemas.push(`electrico: el requisito "${requisito.tipo}" ${texto}`)
+    ok = false
+  }
+  const tipoPieza = requisito.spec.tipoComponente
+  const pieza = typeof tipoPieza === "string" ? conocimiento.tipoComponente(tipoPieza) : undefined
+  if (!pieza) {
+    falla("no dice con qué pieza del catálogo se arma (tipoComponente)")
+    return ok
+  }
+  if (requisito.tipo === "llave-transistor") {
+    // Regla 1: un transistor de tres patas por rol, con el emisor a GND por dato.
+    for (const rol of ["base", "colector", "emisor"]) if (terminalesConRol(pieza, rol).length !== 1) falla(`pide una pieza sin exactamente una pata con rol "${rol}"`)
+    const [emisor] = terminalesConRol(pieza, "emisor")
+    if (emisor && emisor.destinoFijo !== "GND") falla("pide una pieza cuyo emisor no va fijo a GND")
+    const deBase = piezaDeBase(requisito)
+    const tipoDeBase = deBase.tipoComponente
+    if (typeof tipoDeBase !== "string" || !conocimiento.tipoComponente(tipoDeBase)) falla("no dice con qué pieza del catálogo va la base al pin")
+    const valor = deBase.valor
+    if (valor === undefined || !esCantidadValida(valor) || valor.unidad !== "ohm" || valor.valor <= 0) falla("no trae un valor en ohm válido para la pieza de la base")
+  } else {
+    // Regla 2: un diodo con ánodo y cátodo; si el cátodo es fijo, al mismo riel que la alimentación de la carga.
+    const anodos = terminalesConRol(pieza, "anodo")
+    const catodos = terminalesConRol(pieza, "catodo")
+    if (anodos.length !== 1 || catodos.length !== 1) falla("pide una pieza sin exactamente un ánodo y un cátodo")
+    const [catodo] = catodos
+    if (catodo?.destinoFijo !== undefined) {
+      const alimentaciones = terminalesConRol(componente, "alimentacion")
+      if (!alimentaciones.some((t) => JSON.stringify(t.destinoFijo) === JSON.stringify(catodo.destinoFijo))) falla("pide un diodo con el cátodo fijo a un riel que no es el de la alimentación de la carga")
+    }
+  }
+  return ok
+}
+
+function chequearRequisito(conocimiento: ComponentKnowledge, componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
+  let ok = true
+  if (requisito.tipo === "llave-transistor" || requisito.tipo === "diodo-de-rueda-libre") {
+    if (!chequearRequisitoDeLlave(conocimiento, componente, requisito, problemas)) ok = false
+  }
   if (!TIPOS_DE_REQUISITO_CON_EVALUADOR.has(requisito.tipo)) {
     // Un requisito sin evaluador no se finge validado (D-13).
     problemas.push(`electrico: el requisito "${requisito.tipo}" no tiene evaluador en el motor`)
@@ -236,6 +285,12 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
         fallaSemantica(`terminal "${t.id}": nivelDeSalida no nombra un terminal de alimentación con destino fijo ("${t.nivelDeSalida}")`)
       }
     }
+    // Llave con transistor (L1): `nivelActivo` dice con qué nivel del PIN actúa la pieza, así que
+    // sólo significa algo en un terminal digital de salida que va a un pin, y con un nivel registrado.
+    if (t.nivelActivo !== undefined) {
+      if (!(NIVELES_LOGICOS as readonly unknown[]).includes(t.nivelActivo)) fallaSemantica(`terminal "${t.id}": nivelActivo desconocido "${String(t.nivelActivo)}"`)
+      if (!t.asignable || t.electrica !== "digital" || t.direccion !== "salida") fallaSemantica(`terminal "${t.id}": nivelActivo en un terminal que no es una salida digital asignable`)
+    }
   }
   for (const c of componente.capacidades) {
     if (c.magnitud !== undefined && !unidadesDeMagnitud(c.magnitud).includes(c.unidad as string)) fallaSemantica(`capacidad "${c.id}" con unidad incoherente`)
@@ -258,6 +313,83 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       for (const [campo, cantidad] of [["periodoMinimo", lectura.periodoMinimo], ["esperaTrasEncendido", lectura.esperaTrasEncendido]] as const) {
         if (cantidad !== undefined && (!esCantidadValida(cantidad) || cantidad.magnitud !== "tiempo" || cantidad.valor < 0)) fallaSemantica(`capacidad "${c.id}": ${campo} no es un tiempo válido`)
       }
+    }
+  }
+  // CK-SERVO: una propiedad declarada tiene que tener unidad y rango coherentes, y si dice de qué
+  // acción es el valor, esa acción tiene que ser una que la pieza ofrece (y no repetirse).
+  const idsPropiedades = new Set<string>()
+  const accionesConValor = new Set<string>()
+  for (const p of componente.propiedades ?? []) {
+    if (idsPropiedades.has(p.id)) fallaSemantica(`propiedad "${p.id}" duplicada`)
+    idsPropiedades.add(p.id)
+    if (!unidadesDeMagnitud(p.magnitud).includes(p.unidad as string)) fallaSemantica(`propiedad "${p.id}" con unidad incoherente`)
+    const rangoValido =
+      esCantidadValida(p.rango?.min) && esCantidadValida(p.rango?.max) && p.rango.min.valor <= p.rango.max.valor && [p.rango.min, p.rango.max].every((c) => c.magnitud === p.magnitud && c.unidad === p.unidad)
+    if (!rangoValido) fallaSemantica(`propiedad "${p.id}" con rango inválido`)
+    if (p.estadoDe !== undefined) {
+      if (!(componente.acciones ?? []).includes(p.estadoDe)) fallaSemantica(`propiedad "${p.id}": estadoDe nombra una acción que la pieza no ofrece ("${p.estadoDe}")`)
+      if (accionesConValor.has(p.estadoDe)) fallaSemantica(`propiedad "${p.id}": la acción "${p.estadoDe}" ya tiene otra propiedad`)
+      accionesConValor.add(p.estadoDe)
+    }
+  }
+  if (componente.maximoPorProyecto !== undefined && (!Number.isInteger(componente.maximoPorProyecto) || componente.maximoPorProyecto < 1)) {
+    fallaSemantica(`maximoPorProyecto no es un entero positivo (${String(componente.maximoPorProyecto)})`)
+  }
+  for (const a of componente.avisos ?? []) if (!(AVISOS_DE_COMPONENTE as readonly string[]).includes(a)) fallaSemantica(`aviso desconocido "${a}"`)
+  // La escritura declarada tiene que ser coherente con la pieza, y lo que se le exige depende del
+  // mecanismo (`MECANISMOS_DE_ESCRITURA`). Un mecanismo que no está en el registro no se revisa
+  // como ninguno de los dos: falla y listo.
+  //
+  // Codegen servo, `protocolo`: el terminal es una salida digital asignable que puede generar la
+  // señal; el protocolo está registrado; los tres tiempos son válidos y están en orden (pulso
+  // mínimo < pulso máximo < período); y cada acción tiene su valor en una propiedad, todas sobre
+  // el MISMO rango (el pulso es lineal sobre uno solo).
+  //
+  // Escritura por nivel (N1), `nivel`: el terminal es una salida digital asignable (no hace falta
+  // PWM: es un nivel, no una señal); `nivelDe` nombra exactamente las acciones de la pieza, cada
+  // una con un nivel del registro; y una acción y su complemento llevan niveles OPUESTOS. Esto
+  // último es lo que impide una pieza que «encendida» y «apagada» escriban lo mismo, y una acción
+  // sin complemento no tendría nivel de reposo: tampoco pasa.
+  const escritura = componente.escritura
+  if (escritura !== undefined) {
+    const terminal = componente.terminales.find((t) => t.id === escritura.terminal)
+    const esSalidaDigital = terminal !== undefined && terminal.asignable && terminal.electrica === "digital" && terminal.direccion === "salida"
+    const mecanismo: string = escritura.mecanismo
+    if (!(MECANISMOS_DE_ESCRITURA as readonly string[]).includes(mecanismo)) fallaSemantica(`escritura: mecanismo desconocido "${String(mecanismo)}"`)
+    else if (escritura.mecanismo === "nivel") {
+      if (!esSalidaDigital) fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable`)
+      const declarado: unknown = escritura.nivelDe
+      const nivelDe: Readonly<Record<string, unknown>> = typeof declarado === "object" && declarado !== null && !Array.isArray(declarado) ? (declarado as Record<string, unknown>) : {}
+      if (nivelDe !== declarado) fallaSemantica("escritura: nivelDe no dice el nivel de cada acción")
+      const acciones = componente.acciones ?? []
+      if (acciones.length === 0) fallaSemantica("escritura: la pieza no ofrece ninguna acción a la que darle un nivel")
+      for (const a of acciones) if (!Object.hasOwn(nivelDe, a)) fallaSemantica(`escritura: la acción "${a}" no tiene un nivel declarado`)
+      for (const [a, nivel] of Object.entries(nivelDe)) {
+        if (!acciones.includes(a)) fallaSemantica(`escritura: nivelDe nombra una acción que la pieza no ofrece ("${a}")`)
+        if (!(NIVELES_LOGICOS as readonly unknown[]).includes(nivel)) fallaSemantica(`escritura: la acción "${a}" tiene un nivel desconocido "${String(nivel)}"`)
+      }
+      for (const a of acciones) {
+        const complemento = complementoDeAccion(componente, a)
+        if (complemento === undefined) fallaSemantica(`escritura: la acción "${a}" no tiene complemento entre las de la pieza: no habría nivel de reposo`)
+        else if (nivelDe[a] === nivelDe[complemento]) fallaSemantica(`escritura: la acción "${a}" y su complemento "${complemento}" no tienen niveles opuestos`)
+      }
+    } else {
+      if (!esSalidaDigital || terminal.requierePwm !== true) {
+        fallaSemantica(`escritura: el terminal "${escritura.terminal}" no existe o no es una salida digital asignable con PWM`)
+      }
+      if (!Object.hasOwn(PROTOCOLOS_DE_ESCRITURA, escritura.protocolo)) fallaSemantica(`escritura: protocolo desconocido "${escritura.protocolo}"`)
+      const tiempos = [escritura.pulsoEnMinimo, escritura.pulsoEnMaximo, escritura.periodo]
+      const tiemposValidos = tiempos.every((c) => esCantidadValida(c) && c.magnitud === "tiempo" && c.unidad === tiempos[0]?.unidad && c.valor > 0)
+      if (!tiemposValidos || !(escritura.pulsoEnMinimo.valor < escritura.pulsoEnMaximo.valor && escritura.pulsoEnMaximo.valor < escritura.periodo.valor)) {
+        fallaSemantica("escritura: los tiempos no son válidos o no están en orden (pulso mínimo < pulso máximo < período)")
+      }
+      const conValor = (componente.propiedades ?? []).filter((p) => p.estadoDe !== undefined)
+      for (const a of componente.acciones ?? []) if (!conValor.some((p) => p.estadoDe === a)) fallaSemantica(`escritura: la acción "${a}" no tiene una propiedad que le dé su valor`)
+      const [primera, ...resto] = conValor
+      if (primera && resto.some((p) => p.magnitud !== primera.magnitud || p.unidad !== primera.unidad || p.rango?.min?.valor !== primera.rango?.min?.valor || p.rango?.max?.valor !== primera.rango?.max?.valor)) {
+        fallaSemantica("escritura: las propiedades de las acciones no comparten magnitud, unidad y rango")
+      }
+      if (primera && !(primera.rango?.min?.valor < primera.rango?.max?.valor)) fallaSemantica("escritura: el rango de las propiedades no tiene ancho")
     }
   }
   const placasCompatibles = componente.compatibilidades?.placas ?? []
@@ -283,7 +415,25 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       }
     }
   }
-  for (const r of componente.requisitos) if (!chequearRequisito(componente, r, problemas)) electrico = false
+  for (const r of componente.requisitos) if (!chequearRequisito(conocimiento, componente, r, problemas)) electrico = false
+  // Llave con transistor (L3), regla 3: la polaridad declarada no puede contradecir a la llave NPN a
+  // masa (con la base en alto, conduce). Un terminal con `nivelActivo` tiene que estar protegido por
+  // una llave, y una llave pide escritura por nivel en ese terminal con «encender» en alto y
+  // `nivelActivo: "alto"`. Si no, el motor dejaría escribir al revés de lo que la llave hace.
+  for (const t of componente.terminales) {
+    const llave = componente.requisitos.some((r) => r.tipo === "llave-transistor" && r.enTerminal === t.id)
+    if (t.nivelActivo !== undefined && !llave) {
+      problemas.push(`electrico: el terminal "${t.id}" declara nivelActivo y ningún requisito "llave-transistor" lo protege`)
+      electrico = false
+    }
+    if (!llave) continue
+    const escritura = componente.escritura
+    const porNivel = escritura?.mecanismo === "nivel" && escritura.terminal === t.id ? escritura : undefined
+    if (t.nivelActivo !== "alto" || porNivel === undefined || porNivel.nivelDe["encender"] !== "alto") {
+      problemas.push(`electrico: el terminal "${t.id}" pide "llave-transistor" y no declara nivelActivo "alto" con escritura por nivel que encienda en alto`)
+      electrico = false
+    }
+  }
   // CK-HCSR04: declarar que un terminal entrega una tensión propia y no exigir nada con ese dato
   // sería un hecho sin consecuencia: el motor dejaría cablearlo directo. Se exige el requisito.
   for (const t of componente.terminales) {
@@ -336,6 +486,25 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
   // ── pedagogía (check 10) ──
   let pedagogia = conocimiento.nombre("componente", componente.id) !== undefined
   if (!pedagogia) problemas.push("pedagogia: sin nombre es-AR")
+  // CK-SERVO: lo que la pieza declara y el alumno va a leer tiene que tener su texto.
+  for (const p of componente.propiedades ?? []) {
+    if (etiquetaDePropiedad(p.id) === undefined) {
+      problemas.push(`pedagogia: propiedad "${p.id}" caería al id crudo`)
+      pedagogia = false
+    }
+  }
+  for (const a of componente.avisos ?? []) {
+    if (textoDeAvisoDeComponente(a) === undefined) {
+      problemas.push(`pedagogia: aviso "${a}" sin texto`)
+      pedagogia = false
+    }
+  }
+  for (const a of componente.clase === "actuador" ? (componente.acciones ?? []) : []) {
+    if (etiquetaDeEstadoObjetivo(a) === undefined) {
+      problemas.push(`pedagogia: acción "${a}" caería al id crudo`)
+      pedagogia = false
+    }
+  }
   for (const t of componente.terminales) {
     if (conocimiento.etiquetaDeTerminal(componente.id, t.id) === undefined) {
       problemas.push(`pedagogia: terminal "${t.id}" caería al id crudo`)
@@ -383,6 +552,19 @@ export function admitirPlaca(conocimiento: ComponentKnowledge, id: string, revis
   }
   for (const [destino, terminal] of Object.entries(placa.destinosDeRiel)) {
     if (!idsPotencia.has(terminal)) fallaSemantica(`destino de riel ${destino} → "${terminal}" no es un terminal de potencia`)
+  }
+  // U-5a: las salidas de un temporizador son un dato de la placa que el generador usa para
+  // rechazar un pin. Si el dato está mal (un temporizador que la placa no ofrece, una lista vacía,
+  // un pin que no existe o que no es salida) el rechazo señalaría pines que no sirven.
+  const temporizadores = placa.backends.platformio.temporizadores ?? []
+  for (const [temporizador, salidas] of Object.entries(placa.backends.platformio.salidasDeTemporizador ?? {})) {
+    if (!temporizadores.includes(temporizador)) fallaSemantica(`salidasDeTemporizador nombra "${temporizador}", que la placa no declara en temporizadores`)
+    if (salidas.length === 0) fallaSemantica(`salidasDeTemporizador de "${temporizador}" no tiene ningún pin`)
+    for (const pin of salidas) {
+      const registro = placa.pines.find((p) => p.id === pin)
+      if (!registro) fallaSemantica(`salida "${pin}" del temporizador "${temporizador}" no es un pin de la placa`)
+      else if (!registro.capacidades.salidaDigital) fallaSemantica(`salida "${pin}" del temporizador "${temporizador}" no es una salida digital`)
+    }
   }
 
   // ── eléctrico (revisión humana) ──

@@ -384,6 +384,20 @@
 //   salteando `riel-fijo` a propósito) NO cambian: un documento histórico que ya
 //   tenga este dato sigue cargando igual — la invariancia gobierna sólo la operación
 //   NUEVA (PERSISTIBLE ⇒ RECARGABLE, ver `IR-SPEC.md` §6.11).
+//
+// CK-SERVO (2026-12-03) agrega tres, todos de `validar-tecnico.ts`, categoria "componente",
+// `clasificacion: "representable"` (la pieza entra al proyecto y el motivo viaja con ella):
+// - `PROPIEDAD_INVALIDA` — severidad "blocking". Una propiedad que el TIPO declara como
+//   obligatoria (`catalogo.ts::PropiedadDeclarada`: las dos posiciones de un servo) falta, no es
+//   un número finito o cae fuera de su rango. `datos`: `{componente (tipo), causa: "faltante" |
+//   "no-numerica" | "fuera-de-rango", propiedad, valor? (sólo "fuera-de-rango"), minimo, maximo,
+//   unidad}`. Uno por propiedad con defecto.
+// - `LIMITE_DE_PIEZAS_EXCEDIDO` — severidad "blocking". El proyecto tiene más piezas de un tipo
+//   que su `maximoPorProyecto`. Va en CADA pieza que sobra (las primeras `maximo`, en el orden
+//   del documento, quedan sanas). `datos`: `{componente (tipo), maximo}`.
+// - `AVISO_DE_COMPONENTE` — severidad "warning" (nunca bloquea). Lo que la pieza declara sobre
+//   sí misma y el motor no puede comprobar (`ComponenteDatos.avisos`). `datos`: `{componente
+//   (tipo), aviso}`. Uno por pieza y por aviso.
 
 /**
  * Categorías de motivo del núcleo completo (§5.1). Gate 1 sólo emite "operacion".

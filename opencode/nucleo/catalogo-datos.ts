@@ -301,7 +301,246 @@ export const HCSR04: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04]
+// ── servo-sg90 ──────────────────────────────────────────────────────────────────────
+// CK-SERVO (revisión eléctrica humana de Alejandro Palestrini, 2026-12-03; fuentes: TowerPro,
+// página del producto SG90, con sus respuestas a compradores; Kjell & Company, hoja del artículo
+// 87897; y la hoja sin firma «SG90 9 g Micro Servo». No hay hoja formal del fabricante: deuda
+// SERVO-FUENTE-01). Modelo pedagógico: el micro servo SG90 de 9 g, tres cables y 180° nominales.
+// El fabricante avisa que circulan copias: la pieza del aula puede serlo (deuda SERVO-COPIA-01).
+// - Rojo al riel de 5 V (`V5`): 4,8 a 6 V. Marrón a GND.
+// - Naranja (señal): la placa le manda un pulso, así que el pin es SALIDA y tiene que poder
+//   generar esa señal (`requierePwm`). El servo no entrega tensión por ese cable (inferido: es
+//   una entrada de control), por eso NO declara `nivelDeSalida` ni pide adaptación de nivel.
+// - Dos posiciones, en grados, de 0 a 180: la de trabajo (acción `mover`) y la de reposo
+//   (`volver`). El recorrido real está en conflicto entre fuentes (TowerPro responde «0 a 150°
+//   salvo que se indique») y no se midió: «180°» puede quedar corto (deuda SERVO-RECORRIDO-01).
+// - Un solo servo por proyecto y un aviso de alimentación: el consumo está en conflicto entre
+//   fuentes («0,5 A a 2 A» según TowerPro, que recomienda fuente externa; menos de 600 mA según
+//   Kjell), no se midió y no hay dato de cuánto entrega VIN. Es un límite declarado por decisión
+//   del dueño, no una garantía (deuda SERVO-CORRIENTE-01).
+// - Cómo se le escribe (`escritura`, protocolo `pulso-de-posicion`): un pulso que se repite cada
+//   20 ms, de 1,0 ms para 0° a 2,0 ms para 180° (Kjell; la hoja sin firma da los mismos valores
+//   como aproximados). Son los números del texto aprobado en la revisión eléctrica. La única
+//   unidad de tiempo registrada es `segundo`: 0,02 s, 0,001 s y 0,002 s.
+const ANGULO_DEL_SERVO = { min: { valor: 0, unidad: "grado", magnitud: "angulo" }, max: { valor: 180, unidad: "grado", magnitud: "angulo" } } as const
+export const SERVO_SG90: ComponenteDatos = {
+  id: "servo-sg90",
+  clase: "actuador",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "salida", requierePwm: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  acciones: ["mover", "volver"],
+  propiedades: [
+    { id: "posicionDeTrabajo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "mover" },
+    { id: "posicionDeReposo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "volver" },
+  ],
+  escritura: {
+    terminal: "senal",
+    mecanismo: "protocolo",
+    protocolo: "pulso-de-posicion",
+    periodo: { valor: 0.02, unidad: "segundo", magnitud: "tiempo" },
+    pulsoEnMinimo: { valor: 0.001, unidad: "segundo", magnitud: "tiempo" },
+    pulsoEnMaximo: { valor: 0.002, unidad: "segundo", magnitud: "tiempo" },
+  },
+  maximoPorProyecto: 1,
+  avisos: ["alimentacion-no-garantizada"],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// ── Familia A: contacto seco con pull-up interno ────────────────────────────────────
+// Tanda 1 de la meta de 30 piezas (aprobada por el dueño el 2026-12-04). Las cuatro tienen la
+// MISMA forma que el `interruptor`: un contacto que se abre o se cierra, con una pata a un pin
+// con pull-up interno y la otra a GND. Por eso el generador las lee sin código nuevo (lectura
+// por nivel derivada de la topología: `INPUT_PULLUP`, verdadero = el pin en BAJO = contacto
+// cerrado). En las cuatro, `estadoBooleano` verdadero = contacto cerrado, igual que el interruptor.
+// Lo que cambia es QUÉ cierra el contacto, y eso es pedagogía (los rótulos viven en el anexo).
+//
+// Acá no hay ningún dato eléctrico: tensiones, corrientes y qué modelo concreto se cubre los
+// dice la revisión eléctrica humana de cada par (componente, placa). El dueño firmó las cuatro en
+// ESP32 DevKit V1 el 2026-12-04 (CK-FAMILIA-A, `conocimiento/anexos/revision-electrica.ts`); en el
+// UNO no hay revisión, así que ahí la admisión no las da por oficiales y el generador no les escribe
+// programa (`CODEGEN_NO_ADMITIDO`): se pueden agregar, cablear y dibujar, nada más.
+
+// Sensor de inclinación de bolita (SW-520D): una bolita de metal adentro de un tubito que, según
+// la posición, une o separa las dos patas. Verdadero = contacto cerrado. Qué posición lo cierra
+// (derecho o inclinado) no tenía fuente al sumarla: se asumió «derecho = cerrado» sólo para el
+// rótulo del alumno (SW520D-POSICION-01). La revisión firmada (CK-FAMILIA-A, fila A1) dice que
+// cierra con la punta de la pata dorada más de 10° por debajo de la horizontal (XKB) y que depende
+// de cómo se monte (deuda A1-ORIENTACION-01); el rótulo sigue PROPUESTO.
+export const SENSOR_INCLINACION: ComponenteDatos = {
+  id: "sensor-inclinacion",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Final de carrera (microinterruptor de palanca): se modela por su contacto normalmente abierto
+// (NA), que se cierra mientras algo aprieta la palanca. Verdadero = contacto cerrado = apretado.
+// El contacto normalmente cerrado (NC) de la misma pieza no se modela.
+export const FINAL_DE_CARRERA: ComponenteDatos = {
+  id: "final-de-carrera",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Interruptor reed (ampolla de vidrio con dos láminas): se modela el normalmente abierto, que se
+// cierra mientras hay un imán cerca. Verdadero = contacto cerrado = imán cerca. El imán no es una
+// pieza del catálogo (no se conecta a nada).
+export const REED: ComponenteDatos = {
+  id: "reed",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Interruptor de nivel de boya (flotante): se modela montado de modo que el contacto se cierra
+// cuando el líquido sube la boya. Verdadero = contacto cerrado = nivel alcanzado. Si un modelo
+// concreto se monta al revés (abre al subir), eso lo dice su revisión eléctrica, no este dato.
+export const BOYA: ComponenteDatos = {
+  id: "boya",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// ── Llave con transistor (tanda 2): las piezas sueltas de la llave ───────────────────
+// Decisión del dueño del 2026-12-05 (decisión 1 de DISENO-LLAVE-TRANSISTOR.md, opción A): el
+// transistor y el diodo son piezas elementales del catálogo, que el alumno pincha y el agente conecta.
+// Las cargas que las necesitan (buzzer, ventilador, relé) las piden con los requisitos
+// `llave-transistor` y `diodo-de-rueda-libre`. Acá no hay ningún dato eléctrico de corriente o
+// tensión: eso lo dice la revisión eléctrica humana de cada par (pieza, placa), y sin ella no son
+// oficiales ni llegan a programa. Sólo ESP32: el UNO no está en esta tanda.
+
+// Transistor NPN PN2222A (onsemi, TO-92). Tres patas, ninguna va a un pin de la placa: la base se une
+// a una resistencia (cuya otra pata es el pin, como en el LED), el colector a la pata de control de la
+// carga, y el emisor a GND por dato. Que el emisor sólo pueda ir a GND por dato vuelve imposible de
+// representar un emisor que no va a masa (DISENO §2.1). El orden físico de las patas cambia según el
+// modelo (el PN2222A de onsemi es E-B-C mirando la cara plana; el BC547 es C-B-E): la pieza lo avisa.
+export const TRANSISTOR_PN2222A: ComponenteDatos = {
+  id: "transistor-pn2222a",
+  clase: "pasivo",
+  terminales: [
+    { id: "base", rol: "base", electrica: "riel-fijo" },
+    { id: "colector", rol: "colector", electrica: "riel-fijo" },
+    { id: "emisor", rol: "emisor", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  avisos: ["patas-segun-modelo"],
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+// Diodo 1N4007 (rueda libre). El cátodo (la raya) va fijo a 5 V por dato (decisión 2 del dueño,
+// 2026-12-05): el alumno sólo une el ánodo a la pata de control de la carga. Así un diodo puesto al
+// revés sobre la bobina no se puede armar en el proyecto (lo que nadie ve es cómo se pinchó en la mesa).
+export const DIODO_1N4007: ComponenteDatos = {
+  id: "diodo-1n4007",
+  clase: "pasivo",
+  terminales: [
+    { id: "anodo", rol: "anodo", electrica: "riel-fijo" },
+    { id: "catodo", rol: "catodo", electrica: "riel-fijo", destinoFijo: "V5" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+// ── buzzer activo de 5 V (tanda 2, primera carga por llave) ───────────────────────────
+// Decisión del dueño del 2026-12-04: el buzzer va SUELTO, manejado por una llave con un PN2222A y una
+// resistencia de 330 Ω en la base, con diodo 1N4007 también en el buzzer magnético. Se alimenta de
+// 5 V (VIN en el ESP32) y su pata − va al colector: no puede ir directo al pin (pide más corriente
+// de la que da la placa). En la IR el pin se asigna a la pata `llave` (la convención del repo: el pin
+// va en la pieza que lo necesita y los requisitos dicen qué va en el medio); por eso se llama `llave`
+// y no `negativo` («llave en GPIO25» no miente). Con la base en ALTO el NPN conduce y el buzzer suena:
+// `nivelActivo: "alto"` y `encender` en alto (regla 3 de la admisión). Uno por proyecto (revisión
+// de la familia C, §3.2). Sin revisión eléctrica firmada no es oficial ni llega a programa.
+export const BUZZER_ACTIVO_5V: ComponenteDatos = {
+  id: "buzzer-activo-5v",
+  clase: "actuador",
+  terminales: [
+    { id: "positivo", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "llave", rol: "senal", electrica: "digital", direccion: "salida", nivelActivo: "alto" },
+  ],
+  capacidades: [],
+  requisitos: [
+    {
+      tipo: "llave-transistor",
+      enTerminal: "llave",
+      spec: { tipoComponente: "transistor-pn2222a", resistenciaDeBase: { tipoComponente: "resistencia", valor: { valor: 330, unidad: "ohm", magnitud: "resistencia" } } },
+    },
+    { tipo: "diodo-de-rueda-libre", enTerminal: "llave", spec: { tipoComponente: "diodo-1n4007" } },
+  ],
+  acciones: ["encender", "apagar"],
+  escritura: { terminal: "llave", mecanismo: "nivel", nivelDe: { encender: "alto", apagar: "bajo" } },
+  maximoPorProyecto: 1,
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+// ── ventilador de 5 V (tanda 2, corte L6: segunda carga por llave) ─────────────────────
+// Decisión del dueño del 2026-12-04: el ventilador va SUELTO, con la misma llave que el buzzer (un
+// PN2222A y 330 Ω en la base) y el diodo 1N4007 OBLIGATORIO («el ventilador, obligatorio»). Es un
+// ventilador axial de 5 V y dos cables (rojo +, negro −): el rojo va a 5 V (VIN en el ESP32) y el
+// negro al colector, nunca al pin. Mismo molde que el buzzer: el pin va en la pata `llave` (el cable
+// negro), `nivelActivo: "alto"`, «encender» en alto (gira) y arranca apagado. Sólo prender y apagar:
+// la hoja de referencia prohíbe variar la velocidad con PWM en la alimentación o la masa, y la
+// escritura por nivel sólo escribe ALTO o BAJO. Uno por proyecto: no hay presupuesto de corriente.
+// El tope de 110 mA en marcha (firmado el 2026-12-05 con la fila C7) NO es un dato de esta pieza: el
+// catálogo no tiene dónde declarar una corriente y Tecnia Bot no suma corrientes (texto base firmado).
+// Va en el texto de la fila C7, en la revisión eléctrica del par (ventilador, ESP32), como condición
+// de la firma, y lo verifica una persona con el rótulo o el multímetro (C7-FABRICANTE-01).
+export const VENTILADOR_5V: ComponenteDatos = {
+  id: "ventilador-5v",
+  clase: "actuador",
+  terminales: [
+    { id: "positivo", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "llave", rol: "senal", electrica: "digital", direccion: "salida", nivelActivo: "alto" },
+  ],
+  capacidades: [],
+  requisitos: [
+    {
+      tipo: "llave-transistor",
+      enTerminal: "llave",
+      spec: { tipoComponente: "transistor-pn2222a", resistenciaDeBase: { tipoComponente: "resistencia", valor: { valor: 330, unidad: "ohm", magnitud: "resistencia" } } },
+    },
+    { tipo: "diodo-de-rueda-libre", enTerminal: "llave", spec: { tipoComponente: "diodo-1n4007" } },
+  ],
+  acciones: ["encender", "apagar"],
+  escritura: { terminal: "llave", mecanismo: "nivel", nivelDe: { encender: "alto", apagar: "bajo" } },
+  maximoPorProyecto: 1,
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -337,4 +576,56 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // requisito `adaptacion-nivel`. Cambio MENOR, mismo criterio que 2.2.0 y 2.4.0: se suma un tipo sin
 // cambiar el significado de los existentes (ninguna pieza anterior declara los campos nuevos). Los
 // proyectos 2.4.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.5.0"
+// 2.6.0 — CK-SERVO: se agrega `servo-sg90` con las acciones complementarias `mover` ↔ `volver` en el
+// registro, la magnitud `angulo` en `grado`, y tres campos nuevos de la pieza que entran al hash:
+// `propiedades` (las dos posiciones), `maximoPorProyecto` y `avisos`. Cambio MENOR, mismo criterio
+// que 2.2.0, 2.4.0 y 2.5.0: se suma un tipo sin cambiar el significado de los existentes (ninguna
+// pieza anterior declara los campos nuevos ni ofrece las acciones nuevas). Los proyectos 2.5.0 lo
+// ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.7.0 — Codegen servo: `ComponenteDatos.escritura` (cómo se le escribe un estado a la pieza: protocolo,
+// período y anchos de pulso) y el registro de protocolos de escritura, los dos en el hash. El
+// `servo-sg90` declara `pulso-de-posicion`. Cambio MENOR, mismo criterio que 2.3.0: ninguna pieza
+// anterior declara el campo nuevo; el hash cambia para todos porque el registro entra al hash.
+// Los proyectos 2.6.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.8.0 — U-1 (Arduino UNO): D0 y D1 llevan `uartUsb` (el puerto serie del USB), D13 lleva la
+// restricción nueva `ledDePlaca` y los tres salen del reparto automático. No se suma ni se quita
+// ninguna pieza. Cambio MENOR, mismo criterio que 2.3.0: cambia el significado de una placa
+// existente (un proyecto en UNO con algo en D0, D1 o con una entrada en D13 pasa a mostrar un
+// aviso, sin dejar de estar listo); `restricciones` y `enPoolAutomatico` entran al hash. El ESP32
+// no cambia. Los proyectos 2.7.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith`
+// no se reescribe).
+// 2.9.0 — Familia A (tanda 1 de la meta de 30 piezas): se agregan `sensor-inclinacion`,
+// `final-de-carrera`, `reed` y `boya`, con la misma forma que el `interruptor` (contacto seco a GND
+// con pull-up interno). Cambio MENOR, mismo criterio que 2.2.0: se suman tipos sin cambiar el
+// significado de los existentes ni del registro. Sin revisión eléctrica firmada no son oficiales ni
+// generan programa. Los proyectos 2.8.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo;
+// `createdWith` no se reescribe).
+// 2.10.0 — CK-FAMILIA-A, recomendación 2 (firmada por el dueño el 2026-12-04): GPIO0 del ESP32 lleva
+// la restricción nueva `arranqueEnBajoSinPrograma` (en bajo al arrancar, la placa no corre el
+// programa; ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3), y un terminal con `requierePullUpInterno`
+// en ese pin da `PIN_ARRANQUE_CON_CONTACTO`, que bloquea. No se suma ni se quita ninguna pieza.
+// Cambio MENOR, mismo criterio que 2.8.0: cambia el significado de una placa existente (un proyecto
+// en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
+// se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.11.0 — Llave con transistor (rama del buzzer, decisiones del dueño del 2026-12-05). Una sola
+// versión para toda la rama; se fue armando por cortes:
+// - L1: los pines del ESP32 que quedan en alto entre el reset y el programa (GPIO0, 1, 3, 5, 14 y 15)
+//   llevan la restricción nueva `altoAlArrancar`, y el dato del terminal `nivelActivo` entra al
+//   hash. Un terminal con `nivelActivo: "alto"` en uno de esos pines da `PIN_ACTIVA_CARGA_AL_ARRANCAR`
+//   (bloquea). Ninguna pieza existente declara `nivelActivo`: ninguna cambia de significado. El UNO
+//   no cambia.
+// - L2: se agregan `transistor-pn2222a` y `diodo-1n4007` (pasivos de la llave), con los roles nuevos
+//   `base`, `colector` y `emisor` y el aviso de pieza `patas-segun-modelo`. Ninguna pieza anterior
+//   usa los roles ni el aviso nuevos. Sin revisión eléctrica firmada no son oficiales.
+// - L5: se agrega `buzzer-activo-5v`, la primera pieza que pide `llave-transistor` y
+//   `diodo-de-rueda-libre` y que declara `nivelActivo`. Sin revisión eléctrica firmada no es oficial.
+// Cambio MENOR, mismo criterio que 2.8.0 y 2.10.0: cambia el significado de una placa existente. Los
+// proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.12.0 — Ventilador de 5 V (corte L6 de la llave con transistor; decisión del dueño del 2026-12-04:
+// suelto, con la misma llave y diodo obligatorio). Se agrega `ventilador-5v`, la segunda pieza que
+// pide `llave-transistor` y `diodo-de-rueda-libre`, con la misma forma que el buzzer. No cambia el
+// registro ni ninguna placa. Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0: se suma un tipo sin
+// cambiar el significado de los existentes. Sin revisión eléctrica firmada no es oficial. Los
+// proyectos 2.11.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.12.0"

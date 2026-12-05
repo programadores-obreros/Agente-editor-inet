@@ -22,6 +22,21 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   dht11: "DHT11 (módulo Gravity)",
   // CK-HCSR04: el módulo clásico de 5 V y cuatro patas, no las variantes de 3,3 V.
   hcsr04: "Sensor ultrasónico HC-SR04",
+  // CK-SERVO: el micro servo de 9 g y tres cables.
+  "servo-sg90": "Servo SG90",
+  // Familia A (contacto seco): textos PROPUESTOS, pendientes de aprobación del dueño. Van en
+  // masculino porque la frase de la regla dice «Mientras el …».
+  "sensor-inclinacion": "Sensor de inclinación",
+  "final-de-carrera": "Final de carrera",
+  reed: "Interruptor reed",
+  boya: "Flotante de nivel",
+  // Llave con transistor (L2): textos PROPUESTOS, pendientes de aprobación del dueño.
+  "transistor-pn2222a": "Transistor NPN PN2222A",
+  "diodo-1n4007": "Diodo 1N4007",
+  // Buzzer (L5): PROPUESTO. «activo» = suena solo con tensión, no hace falta mandarle un tono.
+  "buzzer-activo-5v": "Buzzer activo",
+  // Ventilador (L6): PROPUESTO. Masculino, por la frase de la regla («Mientras el …»).
+  "ventilador-5v": "Ventilador de 5 V",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -42,6 +57,23 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // CK-HCSR04: mide cuánto tarda en volver un sonido que no escuchamos. Trabaja con 5 V, y por eso
   // su respuesta (Echo) no puede ir directo a una placa de 3,3 V: va por un divisor de tensión.
   hcsr04: ["sensor digital", "distancia", "ultrasonido", "eco", "divisor de tensión"],
+  // CK-SERVO: no se prende ni se apaga: va a una posición y se queda ahí. La placa le dice cuál
+  // con el ancho de un pulso. Es la primera pieza que puede pedir más corriente de la que da la placa.
+  "servo-sg90": ["salida digital", "posición", "ángulo", "ancho de pulso", "alimentación"],
+  // Familia A: los cuatro se leen igual que el interruptor; lo que cambia es qué cierra el
+  // contacto. PROPUESTOS, pendientes del dueño.
+  "sensor-inclinacion": ["entrada digital", "INPUT_PULLUP", "inclinación"],
+  "final-de-carrera": ["entrada digital", "INPUT_PULLUP", "fin de recorrido"],
+  reed: ["entrada digital", "INPUT_PULLUP", "imán"],
+  boya: ["entrada digital", "INPUT_PULLUP", "nivel de líquido"],
+  // Llave con transistor (L2): PROPUESTOS. El transistor es la llave que deja pasar la corriente de
+  // la carga cuando el pin pone la base en alto; el diodo frena el golpe de tensión de una bobina.
+  "transistor-pn2222a": ["llave con transistor", "transistor NPN", "corriente de base"],
+  "diodo-1n4007": ["diodo de rueda libre", "polaridad"],
+  // Buzzer (L5): PROPUESTOS. Suena mientras tiene tensión; la placa lo prende con una llave.
+  "buzzer-activo-5v": ["salida digital", "llave con transistor", "sonido"],
+  // Ventilador (L6): PROPUESTOS. Gira mientras tiene tensión; la placa lo prende con una llave.
+  "ventilador-5v": ["salida digital", "llave con transistor", "motor"],
 }
 
 /**
@@ -54,11 +86,26 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   resistencia: { a: "pata A", b: "pata B" },
   pulsador: { senal: "señal", gnd: "GND" },
   interruptor: { senal: "señal", gnd: "GND" },
+  // Familia A: dos patas sin polaridad, nombradas como las del interruptor.
+  "sensor-inclinacion": { senal: "señal", gnd: "GND" },
+  "final-de-carrera": { senal: "señal", gnd: "GND" },
+  reed: { senal: "señal", gnd: "GND" },
+  boya: { senal: "señal", gnd: "GND" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
   // CK-HCSR04: los nombres de la serigrafía, con lo que hace cada pata.
   hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
+  // CK-SERVO: el servo no trae nombres impresos: se lo reconoce por el color de cada cable.
+  "servo-sg90": { vcc: "cable rojo (5 V)", senal: "cable naranja (señal)", gnd: "cable marrón (GND)" },
+  // Llave con transistor (L2): PROPUESTOS. La letra es la de la hoja del fabricante; el destino fijo,
+  // entre paréntesis, porque esa pata no se elige.
+  "transistor-pn2222a": { base: "base (B)", colector: "colector (C)", emisor: "emisor (E, a GND)" },
+  "diodo-1n4007": { anodo: "ánodo", catodo: "cátodo (la raya, a 5 V)" },
+  // Buzzer (L5): PROPUESTOS. La pata + es la más larga y suele venir marcada con «+».
+  "buzzer-activo-5v": { positivo: "pata + (5 V)", llave: "pata − (a la llave)" },
+  // Ventilador (L6): PROPUESTOS. No trae patas sino dos cables, que se reconocen por el color.
+  "ventilador-5v": { positivo: "cable rojo (+, a 5 V)", llave: "cable negro (−, a la llave)" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como
@@ -199,6 +246,10 @@ export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   "resistencia-serie": "Protege al {componente} limitando la corriente.",
   // CK-HCSR04: las dos resistencias del divisor. La frase vale para las dos.
   "adaptacion-nivel": "Baja la tensión que entrega el {componente} para no dañar la placa (divisor de tensión).",
+  // Llave con transistor (L4): PROPUESTOS, pendientes del dueño. La primera vale para el transistor y
+  // para su resistencia de base; la segunda, para el diodo.
+  "llave-transistor": "Es la llave del {componente}: el pin maneja el transistor a través de la resistencia, y el transistor deja pasar la corriente de la carga.",
+  "diodo-de-rueda-libre": "Protege al transistor del golpe de tensión que devuelve el {componente} cada vez que se apaga.",
 }
 
 export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
@@ -215,6 +266,16 @@ export const ETIQUETA_DE_ESTADO_BOOLEANO: Readonly<Record<string, Readonly<Recor
   pulsador: { estadoBooleano: { verdadero: "presionado", falso: "suelto" } },
   // D0: mismo significado que el pulsador (verdadero = contacto cerrado), otro rótulo.
   interruptor: { estadoBooleano: { verdadero: "cerrado", falso: "abierto" } },
+  // Familia A: mismo significado que el interruptor (verdadero = contacto cerrado), otro rótulo:
+  // lo que el alumno ve que pasa cuando el contacto se cierra. Textos PROPUESTOS, pendientes de
+  // aprobación del dueño. Los cuatro se leen en «Mientras el … esté ___».
+  // - Inclinación: «derecho» = contacto cerrado se ASUMIÓ sin fuente (dato SW520D-POSICION-01, en
+  //   `nucleo/catalogo-datos.ts`); si la revisión eléctrica dice lo contrario, se dan vuelta acá.
+  "sensor-inclinacion": { estadoBooleano: { verdadero: "derecho", falso: "inclinado" } },
+  "final-de-carrera": { estadoBooleano: { verdadero: "apretado", falso: "suelto" } },
+  reed: { estadoBooleano: { verdadero: "con un imán cerca", falso: "sin un imán cerca" } },
+  // La boya arriba es el nivel alcanzado.
+  boya: { estadoBooleano: { verdadero: "arriba", falso: "abajo" } },
 }
 
 /**
@@ -225,6 +286,41 @@ export const ETIQUETA_DE_ESTADO_BOOLEANO: Readonly<Record<string, Readonly<Recor
 export const ETIQUETA_DE_ESTADO_OBJETIVO: Readonly<Record<string, string>> = {
   encender: "encendido",
   apagar: "apagado",
+  // CK-SERVO: textos PROPUESTOS, pendientes de aprobación del dueño. La frase de una regla dice
+  // «… el Servo SG90 está en su posición de trabajo».
+  mover: "en su posición de trabajo",
+  volver: "en su posición de reposo",
+}
+
+/**
+ * CK-SERVO: cómo se nombra al alumno cada PROPIEDAD que una pieza declara (`PropiedadDeclarada`),
+ * por id de propiedad. En minúscula, como sustantivo. Textos PROPUESTOS, pendientes del dueño.
+ */
+export const ETIQUETA_DE_PROPIEDAD: Readonly<Record<string, string>> = {
+  posicionDeTrabajo: "posición de trabajo",
+  posicionDeReposo: "posición de reposo",
+}
+
+export function etiquetaDePropiedad(propiedad: string): string | undefined {
+  return Object.hasOwn(ETIQUETA_DE_PROPIEDAD, propiedad) ? ETIQUETA_DE_PROPIEDAD[propiedad] : undefined
+}
+
+/**
+ * CK-SERVO: el texto de cada aviso que una pieza declara sobre sí misma (`AVISOS_DE_COMPONENTE`).
+ * `{pieza}` se reemplaza por el nombre de la pieza. Texto PROPUESTO, pendiente del dueño; lo que
+ * afirma sale de la revisión eléctrica aprobada el 2026-12-03 (no promete que la corriente alcanza).
+ */
+export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
+  "alimentacion-no-garantizada":
+    "El {pieza} puede pedir más corriente de la que entrega la placa. Si la placa se reinicia cuando se mueve, necesita una fuente de 5 V aparte, con su GND unido al GND de la placa.",
+  // Llave con transistor (L2): texto PROPUESTO (DISENO-LLAVE-TRANSISTOR.md §2.3), pendiente del dueño.
+  // Lo que afirma sale de las hojas de onsemi (PN2222A «TO-92 EBC»; BC547 «1. COLLECTOR 2. BASE 3. EMITTER»).
+  "patas-segun-modelo":
+    "El {pieza} tiene tres patas y el orden cambia según el modelo. El PN2222A, mirando la cara plana, es emisor, base y colector. Antes de pincharlo, leé lo que dice impreso.",
+}
+
+export function textoDeAvisoDeComponente(aviso: string): string | undefined {
+  return Object.hasOwn(TEXTO_DE_AVISO_DE_COMPONENTE, aviso) ? TEXTO_DE_AVISO_DE_COMPONENTE[aviso] : undefined
 }
 
 /**

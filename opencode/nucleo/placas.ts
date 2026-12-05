@@ -36,8 +36,26 @@ export type Banco = "GPIO" | "D" | "A"
  * CK-CG1 reabrió el enum con evidencia: `strappingVddSdio` = el nivel del pin al reset elige
  * la tensión de la flash (Espressif, ESP32 Series Datasheet v5.3, §3.2). Revisión humana del
  * 2026-10-06 (R4).
+ *
+ * U-1 (Arduino UNO) lo reabrió otra vez: `ledDePlaca` = el pin tiene conectado el LED que la
+ * placa trae soldado (el «L» del UNO, en D13). Como salida anda igual; como entrada puede leer
+ * mal. Evidencia: esquemático UNO-TH_Rev3e y Arduino, «Digital Pins» («harder to use as a
+ * digital input»). Reabierto con el visto bueno del dueño del 2026-12-04.
+ *
+ * CK-FAMILIA-A lo reabrió una vez más: `arranqueEnBajoSinPrograma` = si el pin está en BAJO
+ * cuando la placa arranca, la placa no corre el programa (entra en modo de descarga). Evidencia:
+ * Espressif, ESP32 Series Datasheet v5.3, Tablas 3-1 (GPIO0 con pull-up por defecto) y 3-3 (con
+ * GPIO0 = 0 arranca en «Joint Download Boot»). Decisión del dueño del 2026-12-04 (recomendación 2
+ * de la revisión de la familia A, firmada).
+ *
+ * La llave con transistor (corte L1) lo reabrió otra vez: `altoAlArrancar` = el pin queda en ALTO
+ * entre el reset y el momento en que corre el programa, por un pull-up interno o porque es la
+ * salida de la UART. Una pieza que se activa con el pin en alto se prendería sola al enchufar la
+ * placa o al resetearla. Evidencia: Espressif, ESP32 Series Datasheet v5.3, Tabla 3-1 y tabla
+ * IO_MUX («At Reset / After Reset»). Decisión del dueño del 2026-12-05 (decisión 3 de la llave:
+ * bloquear GPIO0, 1, 3, 5, 14 y 15 para la base).
  */
-export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio"
+export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca" | "arranqueEnBajoSinPrograma" | "altoAlArrancar"
 
 /** Capacidades eléctricas del pin. `touch` se DIFIERE (ningún proyecto lo usa hoy). */
 export interface Capacidades {
@@ -72,7 +90,28 @@ export interface RegistroPin {
  * representación (`conocimiento/anexos/representacion.ts`, D-09 del Decision Freeze).
  */
 export interface BackendsPlaca {
-  readonly platformio: { readonly board: string; readonly platform: string; readonly framework: string }
+  readonly platformio: {
+    readonly board: string
+    readonly platform: string
+    readonly framework: string
+    /**
+     * Codegen servo: temporizadores que el core de ESTA plataforma, en ESTA versión, le ofrece al
+     * programa para generar una señal que se repite sola. Es un hecho del toolchain, como la
+     * versión de arriba, y va atado a ella: si la plataforma cambia de versión hay que volver a
+     * comprobarlo. Un backend de escritura (`codegen/escrituras.ts`) dice cuál necesita y se elige
+     * por este id; sin el id, la placa no tiene ese backend y el generador falla cerrado.
+     */
+    readonly temporizadores?: readonly string[]
+    /**
+     * U-5a: pines por los que sale cada temporizador de `temporizadores`, cuando NO sale por
+     * cualquiera. La clave es el id del temporizador; cada valor referencia un `RegistroPin.id`.
+     * Es un hecho del chip y del core, atado a la versión de la plataforma igual que la lista de
+     * arriba. Un temporizador sin entrada acá sale por cualquier pin que el backend acepte; uno
+     * cuyo backend dice que sólo sale por sus salidas y no las tiene declaradas no genera
+     * (`codegen/programa.ts` falla cerrado). `admitirPlaca` comprueba que el dato sea coherente.
+     */
+    readonly salidasDeTemporizador?: Readonly<Record<string, readonly string[]>>
+  }
 }
 
 /**
@@ -172,6 +211,24 @@ const ESP32_GPIO_STRAPPING: readonly number[] = [0, 2, 12, 15]
 // la flash. Un terminal elevado por un pull-up externo no puede ir acá
 // (`catalogo.ts::evaluarRestriccionesPin`). Los demás strapping conservan su política.
 const ESP32_GPIO_STRAPPING_VDD_SDIO: readonly number[] = [12]
+// CK-FAMILIA-A (recomendación 2, firmada por el dueño el 2026-12-04): con GPIO0 en BAJO al arrancar
+// el ESP32 entra en modo de descarga y no corre el programa (ESP32 Series Datasheet v5.3, Tablas 3-1
+// y 3-3). Un contacto cerrado a GND en ese momento lo deja en bajo: un pull-up débil no le gana a un
+// contacto directo a masa. Es SÓLO GPIO0 a propósito: en GPIO2 y GPIO12 un contacto cerrado al
+// arrancar deja el mismo valor que su configuración por defecto (pull-down), y GPIO15 en bajo sólo
+// silencia el mensaje de arranque (y, con GPIO5, cambia tiempos de SDIO esclavo, que esta placa no
+// usa): en ninguno de los tres un contacto cerrado al arrancar frena el programa (§2 de
+// REVISION-FAMILIA-A-ESP32.md, firmado). Lo consume `catalogo.ts::evaluarRestriccionesPin`.
+const ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA: readonly number[] = [0]
+// Llave con transistor, corte L1 (decisión 3 del dueño, 2026-12-05): pines que quedan en ALTO entre
+// el reset y el programa. Espressif, ESP32 Series Datasheet v5.3, tabla IO_MUX, columnas «At Reset»
+// y «After Reset»: con pull-up GPIO0, GPIO5 y GPIO15 (MTDO); GPIO14 (MTMS) con pull-up después del
+// reset; GPIO1 (U0TXD) y GPIO3 (U0RXD) con pull-up, y GPIO1 queda además en su función 0, la UART que
+// manda el mensaje de arranque. Los de pull-down (2, 4, 12, 13) dejan apagada a una pieza activa en
+// alto: no van acá. Los ~75 µA de un pull-up entrando a una base por 330 Ω son ≥ 2,6 mA de colector
+// con la ganancia mínima del PN2222A (CALCULADO en DISENO-LLAVE-TRANSISTOR.md §4.1; no medido).
+// Lo consume `catalogo.ts::evaluarRestriccionesPin`, sólo para un terminal con `nivelActivo: "alto"`.
+const ESP32_GPIO_ALTO_AL_ARRANCAR: readonly number[] = [0, 1, 3, 5, 14, 15]
 // circuito.ts:344
 const ESP32_GPIO_SOLO_ENTRADA: readonly number[] = [34, 35, 36, 39]
 // circuito.ts:348
@@ -191,6 +248,8 @@ function crearPinEsp32(n: number): RegistroPin {
   if (strapping) restricciones.push("strapping")
   if (uartUsb) restricciones.push("uartUsb")
   if (ESP32_GPIO_STRAPPING_VDD_SDIO.includes(n)) restricciones.push("strappingVddSdio")
+  if (ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA.includes(n)) restricciones.push("arranqueEnBajoSinPrograma")
+  if (ESP32_GPIO_ALTO_AL_ARRANCAR.includes(n)) restricciones.push("altoAlArrancar")
 
   const salidaDigital = !soloEntrada
   const etiquetaAlternativa = ESP32_ETIQUETAS_ALTERNATIVAS[n]
@@ -227,7 +286,10 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
   // tests platformio-id-no-es-semantico / wokwi-id-no-es-semantico.
   alias: ["esp32", "esp32 devkit", "devkit", "esp-32", "esp32 dev kit"],
   backends: {
-    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino" }, // ejemplos/blink-esp32/platformio.ini:4-6
+    // `ledc-arduino-2`: la API LEDC del core Arduino 2.0.x (`ledcSetup`/`ledcAttachPin`/`ledcWrite`),
+    // que es el que trae esta versión de la plataforma. Comprobado compilando (2026-12-03); el
+    // core 3.x cambió esos nombres, así que subir la plataforma obliga a revisar este id.
+    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino", temporizadores: ["ledc-arduino-2"] }, // ejemplos/blink-esp32/platformio.ini:4-6
   },
   voltaje: "3V3",
   adcMax: 4095, // circuito.ts:648
@@ -248,8 +310,14 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
 // Datos — Arduino UNO
 // ════════════════════════════════════════════════════════════════════════════════════
 
-// circuito.ts:358
-const UNO_POOL_DIGITAL: readonly number[] = [2, 4, 7, 8, 12, 3, 5, 6, 9, 10, 11, 13, 0, 1]
+// U-1: D13, D0 y D1 NO entran al reparto automático. `circuito.ts` (legacy congelado) los sigue
+// ofreciendo, últimos de su lista; acá el bot ya no los elige solo. Siguen existiendo y se pueden
+// elegir a mano. El orden de esta lista no importa: sólo marca `recomendado`.
+const UNO_POOL_DIGITAL: readonly number[] = [2, 4, 7, 8, 12, 3, 5, 6, 9, 10, 11]
+// D0 = RX y D1 = TX: el puerto serie que comparte el cable USB (esquemático UNO-TH_Rev3e).
+const UNO_UART_USB: readonly number[] = [0, 1]
+// D13: el LED «L» de la placa.
+const UNO_LED_DE_PLACA: readonly number[] = [13]
 // circuito.ts:362
 const UNO_POOL_PWM: readonly number[] = [3, 5, 6, 9, 10, 11]
 // circuito.ts:365
@@ -263,11 +331,11 @@ function crearPinUnoDigital(n: number): RegistroPin {
     numero: n,
     etiquetas: [`D${n}`],
     capacidades: { entradaDigital: true, salidaDigital: true, pwm, adc: false, touch: false },
-    // B_board_design.md §3: el UNO no tiene NINGUNA restricción real hoy (sin flash, sin
-    // strapping, sin solo-entrada — skills/placas/SKILL.md:133) — enum vacío, no
-    // inventado: sirve para probar que `restricciones` es "vacío por dato", no un campo
-    // con default fantasma.
-    restricciones: [],
+    // El UNO no tiene flash reservada, ni strapping, ni pines de sólo entrada
+    // (skills/placas/SKILL.md:133). Sí tiene tres pines con algo conectado en la placa (U-1):
+    // D0 y D1 van al puerto serie del USB, D13 al LED «L». Los otros once quedan con la lista
+    // vacía por dato, no por un default fantasma.
+    restricciones: [...(UNO_UART_USB.includes(n) ? ["uartUsb" as const] : []), ...(UNO_LED_DE_PLACA.includes(n) ? ["ledDePlaca" as const] : [])],
     enPoolAutomatico: { digital: UNO_POOL_DIGITAL.includes(n), analogico: false },
   }
 }
@@ -296,7 +364,19 @@ const PLACA_ARDUINO_UNO: Placa = {
   schemaVersion: "1.0.0",
   alias: ["uno", "arduino uno", "arduino", "arduino uno original", "arduino uno clon"],
   backends: {
-    platformio: { board: "uno", platform: "atmelavr@5.2.0", framework: "arduino" }, // ejemplos/blink-uno/platformio.ini:4-6
+    // ejemplos/blink-uno/platformio.ini:4-6 (board, platform, framework).
+    // U-5a (decisión del dueño, 2026-12-04: el servo se maneja sin librería, con el temporizador
+    // de 16 bits a mano). El id ata el supuesto de reloj: el driver da 50 Hz sólo a 16 MHz
+    // (`boards.txt` del core: `uno.build.f_cpu=16000000L`). Ese temporizador sale únicamente por
+    // D9 y D10: `variants/standard/pins_arduino.h` de atmelavr@5.2.0 pone `TIMER1A` y `TIMER1B` en
+    // las posiciones 9 y 10 de su tabla. Va en `backends`: no entra al hash del catálogo.
+    platformio: {
+      board: "uno",
+      platform: "atmelavr@5.2.0",
+      framework: "arduino",
+      temporizadores: ["timer1-icr-16mhz"],
+      salidasDeTemporizador: { "timer1-icr-16mhz": ["D9", "D10"] },
+    },
   },
   voltaje: "5V",
   adcMax: 1023, // circuito.ts:707
