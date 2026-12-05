@@ -33,6 +33,13 @@ const FREEZE = "revisión humana del Component System Decision Freeze (2026-10-0
 // del bloque firmado es una oración de abajo, unidas con un espacio. Vale SÓLO junto con la fila de
 // cada pieza (§3), nunca solo: por eso no es una revisión por sí mismo, sino el comienzo de las
 // cuatro de la familia, al final de `REVISIONES_DE_COMPONENTE`.
+// La oración de GPIO0 NO es la de §2: decía «Tecnia Bot hoy sólo lo informa como pin de strapping,
+// no lo bloquea (deuda FAMA-GPIO0-01)», y dejó de ser cierta cuando el motor pasó a bloquear GPIO0
+// para un contacto (recomendación 2). El dueño firmó la frase corregida el mismo día («a: firmo la
+// frase corregida», DECISIONES-HUMANAS-2026-12-04.md, catalogo-30): desde «en vez de correr el
+// programa (…Tablas 3-1 y 3-3); » sigue «Tecnia Bot lo bloquea para cualquier terminal que pida
+// pull-up interno (PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01.». El resto de
+// la base, literal. El nombre del código está en el texto firmado: si cambia, vuelve a firma.
 const BASE_FAMILIA_A =
   "Familia A, contacto seco con pull-up interno, en ESP32 DevKit V1 (texto base; vale junto con la fila de cada pieza en la tabla de diferencias, nunca solo). " +
   "Modelo pedagógico aprobado en Tecnia Bot: un contacto mecánico o magnético pasivo, de dos terminales, sin alimentación, sin LED y sin electrónica propia, " +
@@ -46,8 +53,8 @@ const BASE_FAMILIA_A =
   "La tensión y la corriente máximas que admite cada contacto están en su fila y están muy por encima de esos valores. " +
   "Pines no válidos: GPIO34–39 (no tienen pull-up interno; Tecnia Bot los bloquea con PIN_SIN_PULLUP_INTERNO), GPIO6–11 (flash; bloqueados). " +
   "GPIO0 no se usa para un contacto: si el contacto está cerrado mientras la placa arranca, GPIO0 queda en bajo y el ESP32 entra en modo de descarga " +
-  "en vez de correr el programa (ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3); Tecnia Bot hoy sólo lo informa como pin de strapping, no lo bloquea " +
-  "(deuda FAMA-GPIO0-01). GPIO1 y GPIO3 conservan su advertencia (carga del programa y monitor serie). " +
+  "en vez de correr el programa (ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3); Tecnia Bot lo bloquea para cualquier terminal que pida pull-up interno " +
+  "(PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01. GPIO1 y GPIO3 conservan su advertencia (carga del programa y monitor serie). " +
   "Tiempos: el contacto rebota al cambiar de estado; el programa no filtra rebotes, así que durante unos milisegundos el actuador puede seguir esos cambios. " +
   "No daña nada: es un efecto visible, no eléctrico. Los tiempos propios de cada pieza están en su fila. " +
   "No cubre: contactos que manejen una carga (la pieza sólo informa un estado a la placa; nunca va en serie con un motor, una lámpara ni nada alimentado), " +
@@ -324,8 +331,10 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
   // Decisiones de §6 que el dueño tomó con la firma (las cuatro recomendaciones): (1) la boya se
   // firma con la ficha de Seeed que publica su distribuidor oficial Core (deuda A4-FUENTE-01);
   // (2) GPIO0 queda BLOQUEADO para terminales con pull-up interno (alcanza al pulsador y al
-  // interruptor ya firmados; es otro commit); (3) el final de carrera de tres terminales vale
-  // cableando C y NO; (4) el rebote se acepta sin filtro. Deudas de la familia: FAMA-GPIO0-01,
+  // interruptor ya firmados; hecho: restricción `arranqueEnBajoSinPrograma` de GPIO0 en
+  // `nucleo/placas.ts` y motivo PIN_ARRANQUE_CON_CONTACTO en `nucleo/catalogo.ts`, que cierra
+  // FAMA-GPIO0-01; la base lleva la frase corregida que el dueño firmó); (3) el final de carrera de
+  // tres terminales vale cableando C y NO; (4) el rebote se acepta sin filtro. Deudas de la familia:
   // FAMA-CARGA-MINIMA-01, FAMA-REBOTE-01, y las propias de cada fila. Nada se probó en una placa:
   // la prueba de la familia es el SW-520D en GPIO18 con el LED en GPIO4 (§5 del documento).
   // `tests/familia-a-revision.test.mjs` fija el sha256 de cada texto y sus fragmentos clave.

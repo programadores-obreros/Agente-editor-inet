@@ -493,4 +493,12 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // significado de los existentes ni del registro. Sin revisión eléctrica firmada no son oficiales ni
 // generan programa. Los proyectos 2.8.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo;
 // `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.9.0"
+// 2.10.0 — CK-FAMILIA-A, recomendación 2 (firmada por el dueño el 2026-12-04): GPIO0 del ESP32 lleva
+// la restricción nueva `arranqueEnBajoSinPrograma` (en bajo al arrancar, la placa no corre el
+// programa; ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3), y un terminal con `requierePullUpInterno`
+// en ese pin da `PIN_ARRANQUE_CON_CONTACTO`, que bloquea. No se suma ni se quita ninguna pieza.
+// Cambio MENOR, mismo criterio que 2.8.0: cambia el significado de una placa existente (un proyecto
+// en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
+// se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.10.0"

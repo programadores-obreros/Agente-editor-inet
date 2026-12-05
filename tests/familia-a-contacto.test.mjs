@@ -6,8 +6,8 @@
 //   CAT  cada pieza tiene EXACTAMENTE la forma del interruptor (pull-up interno en la señal, GND
 //        fijo, capacidad booleana, sin requisitos): si alguien le saca el pull-up o la capacidad,
 //        el generador dejaría de leerla o la leería sin pull-up.
-//   ID   versión 2.9.0 con el hash fijado; sacar las cuatro devuelve EXACTO el hash de la 2.8.0
-//        (prueba de que el corte no tocó el significado de nada más).
+//   ID   versión 2.10.0 con el hash fijado; sin la restricción de GPIO0 da EXACTO la 2.9.0, y sin
+//        eso ni las cuatro da EXACTO la 2.8.0 (prueba de que cada corte no tocó nada más).
 //   PIN  se arma en ESP32 con un pin con pull-up; en GPIO34-39 el motor dice PIN_SIN_PULLUP_INTERNO
 //        por esa pieza, igual que con el interruptor; en el UNO entra en D2.
 //   VIS  se dibuja, con un ancla verificada por terminal (sin ancla la admisión no la da por buena).
@@ -121,14 +121,23 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
   }
 })
 
-test("ID-1 el catálogo activo es la 2.9.0 fijada; sacar las cuatro devuelve EXACTO el hash de la 2.8.0", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.9.0")
+// REESCRITO A PROPÓSITO en CK-FAMILIA-A (catálogo 2.10.0, 2026-12-04): decía «el activo es la 2.9.0
+// y sacar las cuatro da la 2.8.0», con `anterior` como la 2.8.0. El catálogo subió a 2.10.0 por la
+// restricción nueva de GPIO0 (recomendación 2), y `anterior` pasó a ser la 2.9.0. Las identidades
+// viejas quedan literales, para que el test siga probando lo mismo: sin la restricción de GPIO0 da
+// EXACTO la 2.9.0, y sin eso ni las cuatro piezas da EXACTO la 2.8.0.
+const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
+const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
+test("ID-1 el catálogo activo es la 2.10.0 fijada; sin la restricción de GPIO0 da EXACTO la 2.9.0, y sin eso ni las cuatro da EXACTO la 2.8.0", () => {
+  assert.equal(VERSION_CATALOGO_MINIMO, "2.10.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-  const hashDe = (componentes) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
+  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_290)
+  const sinRestriccionNueva = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => r !== "arranqueEnBajoSinPrograma") })) }))
+  const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
-  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => !FAMILIA.includes(c.id))), CATALOGO_FIJADO.anterior.hash, "el corte sólo sumó las cuatro")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
   for (const tipo of FAMILIA) assert.notEqual(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== tipo)), K.catalogo.hash, `${tipo} es semántica`)
   assert.deepEqual(CATALOGO_FIJADO.componentesShippeados, [...K.catalogo.componentes.map((c) => c.id)].sort())
 })

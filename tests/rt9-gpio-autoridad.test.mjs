@@ -90,18 +90,28 @@ test("RT-9.2: los pines con aviso NO bloqueante (strapping, UART) se siguen ofre
 
 // ── 3. válido pero no representable: límite de representación, no eléctrico ───────────
 
-test("RT-9.3: GPIO0 sigue siendo válido/asignable para el conocimiento y el Engine, aunque la vista no lo ofrezca", () => {
+// REESCRITO A PROPÓSITO en CK-FAMILIA-A (catálogo 2.10.0, 2026-12-04). Este test recorría el LED Y
+// el pulsador y afirmaba que GPIO0 era válido para los dos. El dueño decidió bloquear GPIO0 para un
+// contacto (recomendación 2 de la revisión de la familia A, firmada): con el pulsador apretado al
+// encender, la placa no corre el programa. Eso es una decisión ELÉCTRICA del conocimiento, no del
+// renderer, así que no contradice el principio de este archivo: para el LED (una salida) GPIO0 sigue
+// válido y sólo la vista lo excluye por representación; para el pulsador lo excluye el conocimiento,
+// y el Engine acepta la operación pero la validación la bloquea (PIN_ARRANQUE_CON_CONTACTO).
+test("RT-9.3: GPIO0 sigue siendo válido/asignable para el LED en el conocimiento y el Engine, aunque la vista no lo ofrezca; para el pulsador lo bloquea el conocimiento, no la vista", () => {
   const gpio0 = catalogo.pinesDePlaca("esp32-devkit-v1").find((p) => p.id === "GPIO0")
   assert.equal(nombreWokwiDePin(gpio0), null, "fixture: el renderer actual no tiene pin físico para GPIO0")
-  for (const [tipo, terminal] of [["led", "anodo"], ["pulsador", "senal"]]) {
-    const permitido = K.pinesPermitidos("esp32-devkit-v1", tipo, terminal).find((p) => p.id === "GPIO0")
-    assert.ok(permitido, `${tipo}.${terminal}: GPIO0 sigue permitido en el conocimiento (nunca se redefine como inválido)`)
-    assert.deepEqual(permitido.avisos, ["PIN_STRAPPING"], "sólo un aviso no bloqueante")
-    assert.ok(!ids(gpiosCandidatosPara(K, "esp32-devkit-v1", tipo, terminal)).includes("GPIO0"), `${tipo}.${terminal}: la vista lo excluye por representación`)
-    const r = asignar(proyectoCon(tipo), terminal, "GPIO0")
-    assert.equal(r.ok, true, "el Engine lo acepta")
-    assert.ok(!validarProyecto(r.proyecto, catalogo).some((m) => m.codigo.startsWith("PIN_") && m.severidad === "blocking"), "y la validación no lo bloquea")
-  }
+  const permitido = K.pinesPermitidos("esp32-devkit-v1", "led", "anodo").find((p) => p.id === "GPIO0")
+  assert.ok(permitido, "led.anodo: GPIO0 sigue permitido en el conocimiento (nunca se redefine como inválido)")
+  assert.deepEqual(permitido.avisos, ["PIN_STRAPPING"], "sólo un aviso no bloqueante")
+  assert.ok(!ids(gpiosCandidatosPara(K, "esp32-devkit-v1", "led", "anodo")).includes("GPIO0"), "led.anodo: la vista lo excluye por representación")
+  const conLed = asignar(proyectoCon("led"), "anodo", "GPIO0")
+  assert.equal(conLed.ok, true, "el Engine lo acepta")
+  assert.ok(!validarProyecto(conLed.proyecto, catalogo).some((m) => m.codigo.startsWith("PIN_") && m.severidad === "blocking"), "y la validación no lo bloquea")
+  // El pulsador: lo excluye el CONOCIMIENTO (motivo bloqueante), y el Engine lo diagnostica.
+  assert.equal(K.pinesPermitidos("esp32-devkit-v1", "pulsador", "senal").some((p) => p.id === "GPIO0"), false, "pulsador.senal: GPIO0 no está permitido en el conocimiento")
+  const conPulsador = asignar(proyectoCon("pulsador"), "senal", "GPIO0")
+  assert.equal(conPulsador.ok, true, "el Engine acepta la operación (representable, no rechazo)")
+  assert.deepEqual(validarProyecto(conPulsador.proyecto, catalogo).filter((m) => m.codigo.startsWith("PIN_")).map((m) => [m.codigo, m.severidad]), [["PIN_ARRANQUE_CON_CONTACTO", "blocking"], ["PIN_STRAPPING", "info"]])
 })
 
 // ── 4. el Engine conserva su validación final ───────────────────────────────────────

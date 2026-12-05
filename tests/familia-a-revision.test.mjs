@@ -5,7 +5,8 @@
 // cuatro recomendaciones» sobre REVISION-FAMILIA-A-ESP32.md (~/tecnia-bot-docs/catalogo-30/revisiones,
 // sha256 7fb422cc352c56677c1be77f2f4fa5c6cc9d401bd5ede126e8e903b9d5646e5b): el texto base de §2 y la
 // fila de cada pieza de §3, literales. `opencode/conocimiento/anexos/revision-electrica.ts` gana
-// cuatro pares (pieza, esp32-devkit-v1). Es dato de madurez: el hash del catálogo NO cambia.
+// cuatro pares (pieza, esp32-devkit-v1). Es dato de madurez: el hash del catálogo no cambia por
+// ellas (cambió después, a 2.10.0, por la restricción de GPIO0: ver `familia-a-gpio0.test.mjs`).
 //
 // QUÉ PROTEGE ESTE ARCHIVO, y con qué se rompe cada cosa (cada una se mutó después del commit):
 //   1. cada par existe, es uno solo y lo firma una persona          → sacar el par, vaciar `revisadoPor`, poner `auto`
@@ -21,10 +22,18 @@
 // no se mejora, se vuelve a firmar.
 //
 // SOBRE EL PUNTO 4. El texto base dice cosas de Tecnia Bot, no sólo de la pieza: qué bloquea, qué
-// avisa, que el programa no filtra rebotes. Cada una se ata acá al motor real. La de GPIO0 («hoy sólo
-// lo informa como pin de strapping, no lo bloquea (deuda FAMA-GPIO0-01)») es la que el dueño decidió
-// cambiar (recomendación 2): cuando el motor bloquee GPIO0 para un contacto, 4b se pone rojo, y la
-// frase del texto firmado hay que resolverla con el dueño, no en silencio.
+// avisa, que el programa no filtra rebotes. Cada una se ata acá al motor real.
+//
+// REESCRITO A PROPÓSITO en el commit que bloquea GPIO0 (catálogo 2.10.0, mismo día). La base decía
+// «Tecnia Bot hoy sólo lo informa como pin de strapping, no lo bloquea (deuda FAMA-GPIO0-01)» y 4b
+// la ataba al motor (GPIO0 daba sólo PIN_STRAPPING info). Al bloquear GPIO0 para un contacto
+// (recomendación 2), 4b se puso rojo, como estaba previsto, y la frase se llevó al dueño en vez de
+// corregirla en silencio. Firmó la corrección («a: firmo la frase corregida»,
+// DECISIONES-HUMANAS-2026-12-04.md): «Tecnia Bot lo bloquea para cualquier terminal que pida pull-up
+// interno (PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01.» Cambiaron los cuatro
+// sha256 y el de la base (comparados otra vez contra el documento, con sólo esa oración
+// reemplazada), el fragmento de 3 y 4b, que ahora ata la frase nueva al motor: con cada pieza en
+// GPIO0 el motor da PIN_ARRANQUE_CON_CONTACTO, que bloquea, por ESE código.
 //
 // LO QUE ESTE ARCHIVO NO PRUEBA. Nada se probó en una placa: la prueba de la familia es el SW-520D en
 // GPIO18 con el LED en GPIO4 (§5 del documento). Los rótulos de las piezas siguen PROPUESTOS.
@@ -58,13 +67,13 @@ const FIRMA = {
 }
 /** sha256 del texto de cada par, tal como se comparó contra el documento firmado. */
 const SHA256_DEL_TEXTO = {
-  "sensor-inclinacion": "db03e6698dd181c6a70433819d2d6ee68afa0e92af85f03d28348cfdf20f497e",
-  "final-de-carrera": "1fc4e7ac60ee8b187a4974e5574b7ade86b16e529f15811af96c0f789ebcd1d1",
-  reed: "58130296a2d031fd07c5eab51384f15fbf1523cdd6d493cb60e78f572ea3eaab",
-  boya: "cd8454afab6e3125119cb20c3e47a5fff9b9980050b953e92f73aa8402abfdfd",
+  "sensor-inclinacion": "202b984b398a746f4bd3535c244a61cf1b4638a3517d1ee13181dc28444e3662",
+  "final-de-carrera": "c1cb1d8225511a4e21524aca2804cf5fb0c2792f9461ebe1c4ab86f09aa3b863",
+  reed: "b27cd3213dbc8c18c4968ca4435d319917432e890131aa5dd710db28c7a815f1",
+  boya: "8f140ef2f5401a393b5a44e0034f158e5b04bb6d005c61196ea6cb2b57972d55",
 }
-/** sha256 del texto base (§2), el mismo en las cuatro. */
-const SHA256_DE_LA_BASE = "56d45091ba4cbe04d93a091cc2a2083dc2734e3c064e035ccf60a0c41d144fff"
+/** sha256 del texto base (§2 con la oración de GPIO0 corregida y firmada), el mismo en las cuatro. */
+const SHA256_DE_LA_BASE = "4923f4bb59b2b34585205ae5196e3b5524786b985f8b4c747bd050ad5f39399f"
 
 const esElPar = (tipo, placa = ESP32) => (r) => r.tipo === tipo && r.placa === placa
 const revisionDe = (tipo) => REVISIONES_DE_COMPONENTE.find(esElPar(tipo))
@@ -146,7 +155,7 @@ const FRAGMENTOS_DE_LA_BASE = [
   "GPIO6–11 (flash; bloqueados)",
   "GPIO0 no se usa para un contacto",
   "el ESP32 entra en modo de descarga en vez de correr el programa",
-  "Tecnia Bot hoy sólo lo informa como pin de strapping, no lo bloquea (deuda FAMA-GPIO0-01)",
+  "Tecnia Bot lo bloquea para cualquier terminal que pida pull-up interno (PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01.",
   "GPIO1 y GPIO3 conservan su advertencia",
   "el programa no filtra rebotes",
   "nunca va en serie con un motor, una lámpara ni nada alimentado",
@@ -234,10 +243,17 @@ test("4a. «GPIO34–39 … Tecnia Bot los bloquea con PIN_SIN_PULLUP_INTERNO» 
   }
 })
 
-test("4b. «Tecnia Bot hoy sólo lo informa como pin de strapping, no lo bloquea»: GPIO0 da PIN_STRAPPING de severidad info y nada que bloquee", () => {
+test("3b. la frase vieja de GPIO0 («no lo bloquea») no vuelve a ningún texto: prometía algo que el motor ya no hace", () => {
+  for (const tipo of FAMILIA) assert.ok(!revisionDe(tipo).evidencia.includes("no lo bloquea"), tipo)
+})
+
+// REESCRITO A PROPÓSITO (ver el encabezado, punto 4): afirmaba «GPIO0 da PIN_STRAPPING info y nada
+// que bloquee», atado a la frase vieja. Ahora ata la frase firmada nueva.
+test("4b. «Tecnia Bot lo bloquea para cualquier terminal que pida pull-up interno (PIN_ARRANQUE_CON_CONTACTO)»: con cada pieza en GPIO0 el motor da ESE código, bloqueante, y el proyecto no queda listo", () => {
   for (const tipo of FAMILIA) {
-    assert.deepEqual(motivosDelPin(tipo, "GPIO0").map((m) => [m.codigo, m.severidad]), [["PIN_STRAPPING", "info"]], tipo)
-    assert.equal(listo(conRegla(tipo, "GPIO0")), true, tipo)
+    assert.equal(K.terminales(tipo).find((t) => t.id === "senal").requierePullUpInterno, true, `${tipo}: la frase habla de terminales que piden pull-up interno`)
+    assert.deepEqual(motivosDelPin(tipo, "GPIO0").map((m) => [m.codigo, m.severidad, m.clasificacion]), [["PIN_ARRANQUE_CON_CONTACTO", "blocking", "representable"], ["PIN_STRAPPING", "info", "representable"]], tipo)
+    assert.equal(listo(conRegla(tipo, "GPIO0")), false, tipo)
   }
 })
 
@@ -281,8 +297,10 @@ test("5. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
   }
 })
 
-test("5b. las revisiones no tocan la identidad del catálogo: sigue la 2.9.0 fijada", () => {
-  assert.equal(K.catalogo.version, "2.9.0")
+// REESCRITO A PROPÓSITO: decía «sigue la 2.9.0 fijada». Las revisiones siguen sin tocar la
+// identidad; el catálogo subió a 2.10.0 por la restricción de GPIO0, que es otro dato.
+test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.10.0, por la restricción de GPIO0, no por ellas)", () => {
+  assert.equal(K.catalogo.version, "2.10.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })

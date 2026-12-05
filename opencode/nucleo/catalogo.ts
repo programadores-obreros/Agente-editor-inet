@@ -731,6 +731,9 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  *   Y el pin tiene `soloEntrada`. Una terminal `analogica` (el `ntc`) nunca declara
  *   ese dato, así que GPIO34 sigue sin motivo para un sensor analógico — mismo
  *   fixture de Phase 1 (`nucleo-ir-cargador.test.mjs:706`).
+ * - `PIN_ARRANQUE_CON_CONTACTO` (CK-FAMILIA-A) SÍ depende del terminal: sólo dispara si
+ *   `terminal.requierePullUpInterno` es `true` Y el pin tiene `arranqueEnBajoSinPrograma`
+ *   (hoy, sólo GPIO0 del ESP32, `placas.ts`). Bloquea; el `PIN_STRAPPING` informativo sigue.
  * - Nunca duplica `CAPACIDAD_PIN_INCOMPATIBLE`: un LED (salida) en GPIO34 ya lo
  *   recibe de `asignarPin`, y como su terminal no declara `requierePullUpInterno`,
  *   esta función no agrega nada más para ese caso.
@@ -803,6 +806,23 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       severidad: "blocking",
       clasificacion: "representable",
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "soloEntrada" satisfies Restriccion },
+    })
+  }
+
+  // CK-FAMILIA-A (recomendación 2, firmada por el dueño el 2026-12-04): un terminal que pide
+  // pull-up interno es un contacto a GND; si está cerrado al arrancar, deja el pin en BAJO, y en un
+  // pin `arranqueEnBajoSinPrograma` la placa entra en modo de descarga en vez de correr el programa
+  // (ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3). Bloquea por dato del terminal × dato del pin,
+  // nunca por número de pin. Una SALIDA en ese pin (un LED) no lo dispara: no declara el dato.
+  // `representable`, nunca `rechazo` (ver arriba: un proyecto viejo con un pulsador ahí recarga,
+  // pero no queda listo). El `PIN_STRAPPING` informativo de ese pin se sigue emitiendo aparte.
+  if (terminal.requierePullUpInterno && pin.restricciones.includes("arranqueEnBajoSinPrograma")) {
+    motivos.push({
+      codigo: "PIN_ARRANQUE_CON_CONTACTO",
+      categoria: "tecnica",
+      severidad: "blocking",
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id, restriccion: "arranqueEnBajoSinPrograma" satisfies Restriccion },
     })
   }
 
