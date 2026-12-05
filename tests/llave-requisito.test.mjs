@@ -10,6 +10,9 @@
 //   toca cada pata alrededor de la pata de control de la carga, sin decidir; `evaluarRequisito`
 //   (catalogo.ts) decide la causa, puro. Las patas se buscan por ROL, nunca por id de pieza.
 // - Alcanza con UNA llave sana y con UN diodo sano (mismo criterio que `resistencia-serie`).
+//   CAMBIADO por el fix de la topología estricta (revisión del 2026-12-05): ya no alcanza, la llave
+//   tiene que ser EXACTA (un transistor, un diodo, una resistencia, nada más). Ver REQ-7, DIO-1 y
+//   `llave-topologia-estricta.test.mjs`.
 // - Todo motivo es REQUISITO_INSATISFECHO, bloqueante y representable, con `requisito` + `causa`.
 // - Textos PROPUESTOS para el alumno, sin aprobar.
 // - Admisión: reglas 1 (transistor de tres patas por rol con emisor a GND, pieza y valor de base en
@@ -197,24 +200,27 @@ test("REQ-6 resistencia de base puenteada, con la otra pata ocupada, o compartid
   assert.deepEqual(delRequisito(mismaPata), [["llave-transistor", { causa: "resistencia-de-base-compartida", pieza: "cmp-1", resistencia: "cmp-2" }]])
 })
 
-test("REQ-7 alcanza con UNA llave sana; si ninguna lo está, va la causa de la primera", () => {
+// REESCRITO a propósito (fix de la topología estricta, revisión del 2026-12-05). Decía «alcanza con UNA
+// llave sana» y daba por buenos, LISTOS, dos transistores en la carga y dos resistencias en la base. Era
+// el defecto: la pieza de más no se mira y puede ir a cualquier lado (otro pin, 5 V), y la vista, que no
+// sabe cuál dibujar, no ponía el cable del pin. Los mismos armados, con el orden de unión invertido
+// (lo que agregó la mutación n10 del corte L3), ahora tienen que quedar marcados.
+test("REQ-7 la llave es EXACTA: un transistor de más en la carga o una resistencia de más en la base la marcan, se una primero o después", () => {
   // cmp-4: un segundo transistor en la carga, sin resistencia de base. El primero (cmp-1) está sano.
+  const PATA = [["llave-transistor", { causa: "pata-de-control-con-otra-conexion" }]]
   const unaSana = proyecto([...PIEZAS, unir("cmp-0", "llave", "cmp-1", "colector"), BASE, ANODO, agregar("transistor-pn2222a"), unir("cmp-0", "llave", "cmp-4", "colector")])
-  assert.deepEqual(delRequisito(unaSana), [])
-  // Al revés (el sano se agrega después): sigue alcanzando.
+  assert.deepEqual(delRequisito(unaSana), PATA)
   const despues = proyecto([...PIEZAS, agregar("transistor-pn2222a"), unir("cmp-0", "llave", "cmp-4", "colector"), COLECTOR, BASE, ANODO])
-  assert.deepEqual(delRequisito(despues), [])
-  // Ninguno sano: la causa del primero que toca la carga.
-  const ninguno = proyecto([...PIEZAS, COLECTOR, ANODO, agregar("transistor-pn2222a"), unir("cmp-0", "llave", "cmp-4", "base")])
-  assert.deepEqual(delRequisito(ninguno), [["llave-transistor", { causa: "sin-resistencia-de-base", pieza: "cmp-1" }]])
-  // Dos resistencias en la base: alcanza con que una tenga la otra pata libre.
+  assert.deepEqual(delRequisito(despues), PATA)
+  // Un transistor por el colector y otro por la base: la pata equivocada, que es más clara que «sobra algo».
+  const otroPorLaBase = proyecto([...PIEZAS, COLECTOR, ANODO, agregar("transistor-pn2222a"), unir("cmp-0", "llave", "cmp-4", "base")])
+  assert.deepEqual(delRequisito(otroPorLaBase), [["llave-transistor", { causa: "pata-equivocada", pieza: "cmp-4", rol: "base" }]])
+  // Dos resistencias en la base, aunque una tenga la otra pata libre.
+  const BASE_DE_MAS = [["llave-transistor", { causa: "base-con-otra-conexion", pieza: "cmp-1" }]]
   const dosR = proyecto([...SANA, agregar("resistencia"), agregar("diodo-1n4007"), unir("cmp-1", "base", "cmp-4", "a"), unir("cmp-4", "b", "cmp-5", "anodo")])
-  assert.deepEqual(delRequisito(dosR), [])
-  // Y también si la que está mal se unió PRIMERO. Agregado tras la mutación n10 del corte L3: con
-  // «devolver la primera resistencia mala» el test de arriba seguía verde, porque la sana era la
-  // primera que se miraba.
+  assert.deepEqual(delRequisito(dosR), BASE_DE_MAS)
   const malaPrimero = proyecto([...PIEZAS, agregar("resistencia"), agregar("diodo-1n4007"), unir("cmp-1", "base", "cmp-4", "a"), unir("cmp-4", "b", "cmp-5", "anodo"), COLECTOR, BASE, ANODO])
-  assert.deepEqual(delRequisito(malaPrimero), [])
+  assert.deepEqual(delRequisito(malaPrimero), BASE_DE_MAS)
 })
 
 test("REQ-8 el orden de las causas es el de arreglarlo: con todo mal, primero la pata equivocada", () => {
@@ -241,12 +247,17 @@ test("DIO-1 sin-diodo, al-reves (llega a la carga por el cátodo), diodo-con-otr
   assert.deepEqual(delRequisito(anodoAOtra), [["diodo-de-rueda-libre", { causa: "diodo-con-otra-conexion", pieza: "cmp-3" }]])
   const compartido = proyecto([...SANA, agregar(CARGA), unir("cmp-4", "llave", "cmp-3", "anodo")])
   assert.deepEqual(delRequisito(compartido).filter(([r]) => r === "diodo-de-rueda-libre"), [["diodo-de-rueda-libre", { causa: "compartida", pieza: "cmp-3", compartidaCon: "cmp-4" }]])
-  // Alcanza con un diodo sano.
+  // REESCRITO a propósito (fix de la topología estricta, revisión del 2026-12-05): decía «alcanza con un
+  // diodo sano». Un segundo diodo en la carga ya no es la llave del texto firmado (UN diodo, con el
+  // ánodo en la pata −): se marca, se haya unido primero o después del sano.
+  const PATA = [["diodo-de-rueda-libre", { causa: "pata-de-control-con-otra-conexion" }]]
   const dos = proyecto([...SANA, agregar("diodo-1n4007"), agregar("resistencia"), unir("cmp-0", "llave", "cmp-4", "anodo"), unir("cmp-4", "catodo", "cmp-5", "a")])
-  assert.deepEqual(delRequisito(dos), [])
-  // El malo unido primero: igual alcanza con el sano.
+  assert.deepEqual(delRequisito(dos), PATA)
   const maloPrimero = proyecto([...PIEZAS, agregar("diodo-1n4007"), agregar("resistencia"), unir("cmp-0", "llave", "cmp-4", "anodo"), unir("cmp-4", "catodo", "cmp-5", "a"), COLECTOR, BASE, ANODO])
-  assert.deepEqual(delRequisito(maloPrimero), [])
+  assert.deepEqual(delRequisito(maloPrimero), PATA)
+  // Y el corto: el sano está, y otro llega a la carga por el cátodo (fijo a 5 V).
+  const otroAlReves = proyecto([...SANA, agregar("diodo-1n4007"), unir("cmp-0", "llave", "cmp-4", "catodo")])
+  assert.deepEqual(delRequisito(otroAlReves), [["diodo-de-rueda-libre", { causa: "al-reves", pieza: "cmp-4" }]])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
