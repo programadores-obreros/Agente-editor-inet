@@ -268,7 +268,7 @@ test("PIN-4 el cursor en GPIO32 o GPIO33 (con conversor, pero pueden ser salida)
     assert.deepEqual(bloqueantes.map((m) => [m.codigo, m.datos?.pin, m.datos?.terminal, m.clasificacion]), [["PIN_CON_SALIDA", pin, "senal", "representable"]], pin)
     assert.equal(listo(p), false, pin)
     const [{ explicacion: texto }] = explicarMotivos(bloqueantes, p, K.catalogo)
-    assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`)
+    assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida, la pieza le podría hacer pasar corriente de más. Elegí un pin de sólo lectura.`)
   }
   // Con el par firmado tampoco hay programa: el gate de readiness lo frena antes.
   const r = generarPrograma(poteYLed({ pin: "GPIO32" }), K)
