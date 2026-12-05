@@ -570,7 +570,10 @@ test("guardar, reintento: si lo que hay difiere en UNA cosa, es un conflicto de 
   for (const [caso, cambio] of Object.entries(distintos)) {
     const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { ...cambio, etiquetaCompu: "PC-DE-CASA" }) })
     const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
-    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA" }, caso)
+    // Con nombre y resumen de lo releído (agregado 7 §4). Sin ellos, el conflicto más
+    // común —una sola versión de diferencia— salía sin lo que el 409 directo sí trae:
+    // lo encontró la prueba contra el emulador del 5/12/2026.
+    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA", nombre: NOMBRE, resumen: cambio.resumen ?? RESUMEN }, caso)
   }
 })
 
@@ -639,6 +642,9 @@ test("crear, reintento: si lo que quedó guardado difiere en UNA cosa, no es «g
     assert.equal(r.estado, "conflicto", caso)
     assert.equal(r.etiquetaCompu, "NOTEBOOK-AULA", caso)
     assert.equal(r.version, cambio.version ?? 1, caso)
+    // Agregado 7 §4: el conflicto dice nombre y resumen de lo que hay, también por la relectura.
+    assert.equal(r.nombre, NOMBRE, caso)
+    assert.equal(r.resumen, cambio.resumen ?? RESUMEN, caso)
   }
 })
 

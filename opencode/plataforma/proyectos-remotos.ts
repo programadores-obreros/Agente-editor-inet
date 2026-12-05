@@ -631,7 +631,7 @@ export async function guardarProyecto(
     return { estado: "ya-guardado", version: p.version, nombre: p.nombre }
   }
   // No es lo que se mandó: otra compu guardó. Se informa lo que hay AHORA, que es lo que se releyó.
-  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu, nombre: p.nombre, resumen: p.resumen }
 }
 
 /**
@@ -688,7 +688,7 @@ export async function crearProyecto(
   if (p.version === 1 && p.irJson === datos.irJson && p.resumen === resumen) {
     return { estado: "guardado", version: 1, nombre: p.nombre, resumen, comprobado: "relectura" }
   }
-  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu, nombre: p.nombre, resumen: p.resumen }
 }
 
 // ── renombrar ───────────────────────────────────────────────────────────────
