@@ -136,6 +136,12 @@ export function crearProyectosDeLaCarpeta(deps: DependenciasProyectos): {
 
   async function ejecutar(accion: unknown, argumentos: ArgumentosProyectos = {}): Promise<string> {
     if (!gestor) return NO_DISPONIBLE
+    // Sin `accion`: en el OpenCode real (5/12/2026) el modelo mandó `action`, en inglés, y
+    // con «no conozco esa acción» creyó que el VALOR estaba mal y repitió lo mismo tres
+    // veces. Hay que decirle cuál es el nombre del campo.
+    if (accion === undefined) {
+      return `No hice nada: falta el campo 'accion' (se escribe así, en castellano y sin tilde; no 'action'). Los valores posibles son: ${ACCIONES.join(", ")}.`
+    }
     if (typeof accion !== "string" || !(ACCIONES as readonly string[]).includes(accion)) {
       return `No hice nada: no conozco esa acción. Las que hay son: ${ACCIONES.join(", ")}.`
     }

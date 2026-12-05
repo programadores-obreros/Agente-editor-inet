@@ -157,10 +157,16 @@ test("sin una dirección segura está apagado: no toca la red ni el proyecto, y 
 test("una acción que no existe se rechaza diciendo cuáles hay, sin mandar nada", async (t) => {
   const nube = plataforma()
   const c = conCircuito(compu(t, nube, "accion"))
-  for (const accion of ["borrar", "Guardar", "", undefined, null, 3, ["guardar"]]) {
+  for (const accion of ["borrar", "Guardar", "", null, 3, ["guardar"]]) {
     const texto = await c.proyectos.ejecutar(accion, { nombre: "Semáforo" })
     assert.match(texto, /^No hice nada: no conozco esa acción\. Las que hay son: listar, guardar, abrir, renombrar, papelera, versiones, volver\.$/, String(accion))
   }
+  // Sin el campo (el modelo mandó `action`, en el OpenCode real, 5/12/2026): se le dice el
+  // NOMBRE del campo, no que el valor está mal.
+  assert.equal(
+    await c.proyectos.ejecutar(undefined, { nombre: "Semáforo" }),
+    "No hice nada: falta el campo 'accion' (se escribe así, en castellano y sin tilde; no 'action'). Los valores posibles son: listar, guardar, abrir, renombrar, papelera, versiones, volver.",
+  )
   assert.deepEqual(nube.pedidos, [])
 })
 
