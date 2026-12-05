@@ -35,6 +35,9 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // LDR suelta (tanda 3, corte 2): como la dice el brief del dueño y la serigrafía de los kits
   // («LDR: luz 37,5 %» en el monitor). Masculino, como la familia A. Texto PROPUESTO.
   ldr: "LDR",
+  // LM35 suelto (2026-12-05): el nombre que propone el diseño de la lectura analógica (§7), como el
+  // del NTC. Masculino («Mientras el …»). Texto PROPUESTO.
+  lm35: "Sensor de temperatura LM35",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -70,6 +73,8 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // LDR suelta: una resistencia que baja con la luz, puesta como mitad de un divisor; la otra mitad
   // es la fija. PROPUESTOS, pendientes del dueño.
   ldr: ["entrada analógica", "fotorresistencia", "divisor de tensión", "resistencia fija", "escala del conversor"],
+  // LM35: no es un divisor; entrega una tensión que ES la temperatura (10 mV por grado). PROPUESTOS.
+  lm35: ["sensor analógico", "temperatura", "tensión absoluta", "milivoltios", "resistencia en serie"],
 }
 
 /**
@@ -92,6 +97,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   potenciometro: { vcc: "extremo (+)", senal: "cursor (señal)", gnd: "extremo (GND)" },
   // LDR suelta: dos patas sin polaridad; lo que las distingue es adónde van. PROPUESTOS.
   ldr: { alimentacion: "pata a (+)", senal: "pata a la señal" },
+  // LM35: los nombres de la hoja de TI (+VS, VOUT, GND), con adónde va cada una. PROPUESTOS.
+  lm35: { vcc: "+VS (a VIN)", senal: "VOUT (señal)", gnd: "GND" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
@@ -243,8 +250,21 @@ export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   "resistencia-pull": "Es la otra mitad del divisor del {componente}: va entre la señal y GND. Sin ella la lectura queda siempre arriba.",
 }
 
-export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
-  return EXPLICACION_DE_REQUISITO[tipoRequisito]?.replace("{componente}", nombreComponente)
+/**
+ * LM35 (2026-12-05): la misma pieza por el mismo requisito puede estar para otra cosa según quién la
+ * pide. La resistencia en serie de un LED limita su corriente; la del LM35 va entre su salida y el
+ * pin (decisión del dueño), y «protege al LM35» sería falso. Clave: tipo de componente, después tipo
+ * de requisito. Si no hay una propia, vale la general de arriba. PROPUESTO, pendiente del dueño.
+ */
+export const EXPLICACION_DE_REQUISITO_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  lm35: {
+    "resistencia-serie": "Va entre la salida del {componente} y el pin. Si algo quedó mal armado, limita la corriente que llega al pin; igual, la salida se mide con el multímetro antes de conectarla.",
+  },
+}
+
+export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string, tipoComponente?: string): string | undefined {
+  const propia = tipoComponente === undefined || !Object.hasOwn(EXPLICACION_DE_REQUISITO_POR_TIPO, tipoComponente) ? undefined : EXPLICACION_DE_REQUISITO_POR_TIPO[tipoComponente]?.[tipoRequisito]
+  return (propia ?? EXPLICACION_DE_REQUISITO[tipoRequisito])?.replace("{componente}", nombreComponente)
 }
 
 /**
@@ -309,6 +329,13 @@ export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // su propio texto. PROPUESTO, pendiente del dueño.
   "montaje-invertido-no-detectable":
     "Tapá la {pieza} con la mano: el número de luz del monitor tiene que bajar. Si sube, la {pieza} y su resistencia están cambiadas de lugar.",
+  // LM35 (2026-12-05): pedido literal del dueño, «que el bot avise que el LM35 tiene un margen de
+  // unos 3 °C y recomiende el DHT22 para reglas precisas». ±3 °C es el ±30 mV del conversor con
+  // 2,5 dB (Datasheet v5.3, Tabla 4-4); el DHT22 está en el catálogo y genera programa en ESP32. Hoy
+  // lo declara sólo el LM35, así que nombra al LM35 y al DHT22 sin `{pieza}`. PROPUESTO, pendiente del
+  // dueño (el texto lo propuso quien encargó el corte).
+  "exactitud-limitada":
+    "El LM35 mide con un margen de unos 3 °C: una regla de 28 °C puede activarse entre 25 y 31 °C. Si la regla tiene que ser precisa, usá el DHT22.",
 }
 
 export function textoDeAvisoDeComponente(aviso: string): string | undefined {

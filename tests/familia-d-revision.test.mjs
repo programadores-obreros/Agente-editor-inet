@@ -394,8 +394,10 @@ test("6. `generabilidad` las lista en ESP32 y no en el UNO («No cubre el Arduin
   assert.equal(enUno.error.codigo, "CODEGEN_NO_ADMITIDO")
 })
 
-test("6b. las revisiones no tocan la identidad del catálogo: es la fijada (2.12.0), y las dos piezas son oficiales", () => {
-  assert.equal(K.catalogo.version, "2.12.0")
+// REESCRITO A PROPÓSITO con el LM35 (2026-12-05): decía «es la 2.12.0». Subió a 2.13.0 por el LM35
+// y su curva, que no son revisiones; el literal se mueve con el catálogo.
+test("6b. las revisiones no tocan la identidad del catálogo: es la fijada (2.13.0), y las dos piezas son oficiales", () => {
+  assert.equal(K.catalogo.version, "2.13.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   for (const tipo of FAMILIA) assert.ok(CATALOGO_FIJADO.oficiales.includes(tipo), tipo)

@@ -62,8 +62,8 @@ import {
 import { renderizarPlatformioIni } from "./platformio-ini.ts"
 import { BACKENDS_DE_PROTOCOLO, backendDeProtocolo, type BackendDeProtocolo, type CampoDeProtocolo } from "./protocolos.ts"
 import { BACKENDS_DE_ESCRITURA, backendDeEscritura, type BackendDeEscritura } from "./escrituras.ts"
-import { BACKENDS_DE_CONVERSOR, backendDeConversor, bitsDelTope, type BackendDeConversor } from "./conversores.ts"
-import { decimalesDe, umbralAnalogico, valorParaMostrar, type ValorParaMostrar } from "./umbral-analogico.ts"
+import { BACKENDS_DE_CONVERSOR, backendDeConversor, bitsDelTope, type AtenuacionDeConversor, type BackendDeConversor } from "./conversores.ts"
+import { decimalesDe, lecturaParaValor, umbralAnalogico, valorParaMostrar, type ValorParaMostrar } from "./umbral-analogico.ts"
 
 export type CodigoErrorCodegen =
   | "CODEGEN_PROYECTO_NO_LISTO"
@@ -386,10 +386,17 @@ export type LecturaResuelta =
 /** Lectura analógica: el conversor de UNA placa, ya con sus números. */
 export interface ConversorResuelto {
   readonly backend: BackendDeConversor
-  /** El tope de una conversión (`Placa.adcMax`) y los bits que le corresponden. */
+  /**
+   * El tope de una conversión. En escala, `Placa.adcMax`, con los bits que le corresponden; en
+   * tensión (LM35), el techo de la zona de la atenuación elegida, en milivoltios, sin bits (los
+   * milivoltios no dependen de la resolución).
+   */
   readonly tope: number
-  readonly bits: number
+  readonly bits?: number
   readonly muestras: number
+  /** Sólo en tensión: la atenuación de ESTA lectura y cuántos volts vale una lectura. */
+  readonly atenuacion?: AtenuacionDeConversor
+  readonly voltsPorLectura?: number
 }
 
 /**
@@ -405,16 +412,54 @@ export function resolverConversor(
   placa: Placa | undefined,
   contexto: { readonly tipo: string; readonly capacidad: string },
   backends: readonly BackendDeConversor[] = BACKENDS_DE_CONVERSOR,
+  lectura?: { readonly curva: CurvaAnalogica; readonly rango?: Capacidad["rango"] },
 ): { readonly ok: true; readonly valor: ConversorResuelto } | { readonly ok: false; readonly falla: FallaDeSoporte } {
-  const datos = { ...contexto, mecanismo: "analogica", placa: placa?.id ?? null }
-  const backend = placa && backendDeConversor(backends, placa.backends.platformio.conversores ?? [])
+  // LM35 (2026-12-05): el backend se elige también por la ENTRADA de la curva. Una curva en tensión
+  // absoluta sólo se lee con un conversor que dé tensión; si la placa no tiene uno, no hay backend.
+  const entrada = lectura?.curva.forma === "lineal-en-tension" ? "tension" : "escala"
+  const datos = { ...contexto, mecanismo: "analogica", placa: placa?.id ?? null, ...(entrada === "tension" ? { entrada } : {}) }
+  const backend = placa && backendDeConversor(backends, placa.backends.platformio.conversores ?? [], entrada)
   if (!placa || !backend) return { ok: false, falla: { codigo: "CODEGEN_LECTURA_SIN_BACKEND", datos } }
+  if (entrada === "tension") return conversorEnTension(backend, lectura, datos)
   const tope = placa.adcMax
   const bits = bitsDelTope(tope)
   const { muestras } = backend
   if (bits === undefined || !Number.isSafeInteger(muestras) || muestras < 1 || muestras > UINT16_MAX)
     return { ok: false, falla: { codigo: "CODEGEN_LECTURA_INCOHERENTE", datos: { ...datos, causa: "conversor", conversor: backend.conversor, tope, muestras } } }
   return { ok: true, valor: { backend, tope, bits, muestras } }
+}
+
+/**
+ * LM35 (decisión del dueño del 2026-12-05: «atenuación de 2,5 dB para el LM35, por lectura»): el
+ * conversor en tensión de UNA lectura. La atenuación es dato de cada lectura: la primera del backend
+ * (la de menos error) cuya zona llega a la tensión más alta del rango que declara la capacidad. Para
+ * el LM35 (2 a 100 °C, 10 mV/°C) eso es 1000 mV, y la de 2,5 dB llega a 1250: 2,5 dB. El techo de esa
+ * zona es el tope del recorrido del umbral (REVISION-LM35-ESP32.md §3.3, punto 3: lo más alto que
+ * devuelve el core no está en ninguna fuente; como la comparación es `suma >= K` o `suma <= K` y la
+ * curva es una recta, una lectura más alta que el techo decide igual que el techo).
+ * Falla cerrado (`CODEGEN_LECTURA_INCOHERENTE`) si la capacidad no declara rango, si ninguna
+ * atenuación lo cubre, o si el backend no dice cuántos volts vale una lectura: sin esos datos el
+ * programa compararía en una zona que no se puede afirmar.
+ */
+function conversorEnTension(
+  backend: BackendDeConversor,
+  lectura: { readonly curva: CurvaAnalogica; readonly rango?: Capacidad["rango"] } | undefined,
+  datos: Readonly<Record<string, unknown>>,
+): { readonly ok: true; readonly valor: ConversorResuelto } | { readonly ok: false; readonly falla: FallaDeSoporte } {
+  const { muestras, voltsPorLectura } = backend
+  const incoherente = (causa: string, extra: Readonly<Record<string, unknown>> = {}) =>
+    ({ ok: false as const, falla: { codigo: "CODEGEN_LECTURA_INCOHERENTE" as const, datos: { ...datos, causa, conversor: backend.conversor, ...extra } } })
+  if (!Number.isSafeInteger(muestras) || muestras < 1 || muestras > UINT16_MAX || voltsPorLectura === undefined || !lectura)
+    return incoherente("conversor", { muestras })
+  const rango = lectura.rango
+  const enLosExtremos = rango ? [rango.min.valor, rango.max.valor].map((v) => lecturaParaValor(lectura.curva, v, voltsPorLectura)) : []
+  if (enLosExtremos.length !== 2 || enLosExtremos.some((x) => x === undefined)) return incoherente("rango")
+  const necesaria = Math.max(...(enLosExtremos as number[]))
+  const atenuacion = (backend.atenuaciones ?? []).find((a) => Number.isSafeInteger(a.zona.maximo) && a.zona.maximo >= 1 && a.zona.maximo >= necesaria)
+  if (!atenuacion) return incoherente("atenuacion", { necesaria, atenuaciones: (backend.atenuaciones ?? []).map((a) => a.nombre) })
+  const tope = atenuacion.zona.maximo
+  if (tope > UINT16_MAX) return incoherente("conversor", { tope })
+  return { ok: true, valor: { backend, tope, muestras, atenuacion, voltsPorLectura } }
 }
 
 /**
@@ -446,8 +491,14 @@ export function resolverLectura(
     const terminal = sensor.terminales.find((t) => t.id === declarada.terminal)
     if (!terminal || !terminal.asignable || terminal.electrica !== "analogica" || terminal.direccion !== "entrada")
       return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "terminal", terminal: declarada.terminal })
-    if (declarada.curva?.forma !== "proporcional") return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "curva", forma: declarada.curva?.forma ?? null })
-    return { ok: true, valor: { kind: "analogica", terminal: terminal.id, curva: declarada.curva } }
+    const curva = declarada.curva
+    const forma: unknown = curva?.forma
+    // LM35 (2026-12-05): una curva en tensión se recorre en volts. Que sus puntos estén en volts lo
+    // dice el UCUM de su unidad (Component Knowledge), no un id escrito acá.
+    const enVolts = (c: CurvaAnalogica) =>
+      c.forma === "lineal-en-tension" && Array.isArray(c.puntos) && c.puntos.length === 2 && c.puntos.every((p) => { const u = conocimiento.unidad(p?.tension?.unidad); return u.ok && u.valor.ucum === "V" })
+    if (forma !== "proporcional" && !(forma === "lineal-en-tension" && enVolts(curva))) return fallo("CODEGEN_LECTURA_INCOHERENTE", { ...datosLectura, causa: "curva", forma: curva?.forma ?? null })
+    return { ok: true, valor: { kind: "analogica", terminal: terminal.id, curva } }
   }
   // Mecanismo declarado: el backend lo elige el PROTOCOLO, no el tipo de componente.
   if (declarada.mecanismo !== "protocolo") return fallo("CODEGEN_SIN_LECTURA", { ...contexto, mecanismo })
@@ -690,7 +741,7 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
       if (r.kind === "nivel") {
         lectura = { kind: "nivel", sensor: sensor.id, capacidad: capacidad.id, pin, lectura: r.lectura }
       } else if (r.kind === "analogica") {
-        const conversor = resolverConversor(placa, { tipo: sensor.tipo, capacidad: capacidad.id }, opciones.conversores)
+        const conversor = resolverConversor(placa, { tipo: sensor.tipo, capacidad: capacidad.id }, opciones.conversores, { curva: r.curva, rango: capacidad.rango })
         if (!conversor.ok) return falla(conversor.falla.codigo, { comportamiento: regla.id, componente: sensor.id, ...conversor.falla.datos })
         lectura = { kind: "analogica", sensor: sensor.id, tipo: sensor.tipo, capacidad: capacidad.id, pin, curva: r.curva, conversor: conversor.valor }
       } else {
@@ -717,8 +768,8 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
     // la suma que lee el programa, recorriendo todas las sumas posibles (`umbral-analogico.ts`).
     let enSuma: SalidaPlan["enSuma"]
     if (lectura.kind === "analogica") {
-      const { tope, muestras } = lectura.conversor
-      const r = umbralAnalogico(lectura.curva, cuando.comparador, umbral.valor, tope, muestras)
+      const { tope, muestras, voltsPorLectura } = lectura.conversor
+      const r = umbralAnalogico(lectura.curva, cuando.comparador, umbral.valor, tope, muestras, voltsPorLectura)
       const datos = { comportamiento: regla.id, componente: sensor.id, tipo: sensor.tipo, capacidad: capacidad.id }
       if (!r.ok && r.causa === "inalcanzable")
         return falla("CODEGEN_UMBRAL_INALCANZABLE", { ...datos, comparador: cuando.comparador, umbral: umbral.valor, unidad: umbral.unidad, cumplen: r.cumplen ?? null, valorEnCero: r.valorEnCero ?? null, valorEnTope: r.valorEnTope ?? null })
@@ -822,6 +873,12 @@ const IMPRESION_CADA_MS = 1000
 const SIGNOS: Readonly<Record<string, string>> = Object.freeze({ "+": "+", "-": "-" })
 const HACIA_ARRIBA: Readonly<Record<string, string>> = Object.freeze({ arriba: "true", abajo: "false" })
 
+/**
+ * LM35: la constante con las muestras de cada conversor, por la entrada que lee. Tabla cerrada: con
+ * los dos conversores en el mismo programa, cada uno tiene la suya. La de la escala es la de siempre.
+ */
+const MUESTRAS_POR_ENTRADA: Readonly<Record<string, string>> = Object.freeze({ escala: "CONVERSOR_MUESTRAS", tension: "CONVERSOR_MV_MUESTRAS" })
+
 /** Hasta cuántos decimales se muestra una lectura: un umbral con más ya no cae en un escalón del monitor. */
 const DECIMALES_MAXIMOS = 3
 
@@ -829,7 +886,11 @@ const DECIMALES_MAXIMOS = 3
  * Corte 4: un texto de la pedagogía, como puede salir por el puerto serie. El generador emite sólo
  * ASCII visible (`emision.ts::cadena`), así que los acentos y la eñe se pierden: «Potenciómetro» sale
  * «Potenciometro». Se descompone cada letra (NFD) y se sacan las marcas que quedan sueltas. Lo que
- * aun así no es ASCII visible (un «°», por ejemplo) no se inventa: sale el id del catálogo.
+ * aun así no es ASCII visible no se inventa: sale el id del catálogo.
+ *
+ * LM35 (2026-12-05, pedido del dueño: «°» no es ASCII, escribí «C» o «grados»): el «°» pegado a una
+ * letra se saca, así «°C» sale «C» («28,1 C») y no el id «celsius». Un «°» solo (el grado de un
+ * ángulo) sigue saliendo como el id: no hay una letra que lo nombre.
  *
  * Por qué no se mandan los bytes UTF-8 tal cual: el monitor de la tool (`pio device monitor`) decodifica
  * UTF-8 por defecto, pero se abre en una consola de Windows y cómo se dibujan ahí no está medido. Y
@@ -837,7 +898,7 @@ const DECIMALES_MAXIMOS = 3
  * decisión pendiente, no un descuido.
  */
 export function paraElMonitor(textoPedagogico: string | undefined, respaldo: string): string {
-  const ascii = (textoPedagogico ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  const ascii = (textoPedagogico ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\u00b0(?=[A-Za-z])/g, "")
   return /^[\x20-\x7e]+$/.test(ascii) && !/["\\]|\?\?/.test(ascii) ? ascii : respaldo
 }
 
@@ -864,7 +925,7 @@ function impresionDeLectura(conocimiento: ComponentKnowledge, proyecto: Proyecto
     nombre: ocurrencia > 1 ? `${base} ${ocurrencia}` : base,
     etiqueta: paraElMonitor(capacidad.ok ? (capacidad.valor.etiqueta ?? undefined) : undefined, lectura.capacidad),
     simbolo: paraElMonitor(conocida.ok ? conocida.valor.simbolo : undefined, unidad),
-    valor: valorParaMostrar(lectura.curva, lectura.conversor.tope, lectura.conversor.muestras, decimales),
+    valor: valorParaMostrar(lectura.curva, lectura.conversor.tope, lectura.conversor.muestras, decimales, lectura.conversor.voltsPorLectura),
     haciaArriba: reglas.every((s) => s.comparador === ">" || s.comparador === "<="),
   }
 }
@@ -885,9 +946,14 @@ function renderizarMain(
 ): { readonly texto: string; readonly mapa: MapaDelPrograma } {
   const lecturas = [...lecturasSinOrden].sort((a, b) => compararIdsLocales(a.sensor, b.sensor) || (a.capacidad < b.capacidad ? -1 : a.capacidad > b.capacidad ? 1 : 0))
   const nivel = lecturas.filter((x): x is LecturaNivelPlan => x.kind === "nivel")
-  // Lectura analógica: todas usan el conversor de la placa, que es uno solo.
+  // Lectura analógica: cada una usa el conversor de la placa que lee la entrada de su curva. Desde
+  // el LM35 puede haber dos en el mismo programa (cuentas y milivoltios): uno por backend, en el
+  // orden de su id. Con uno solo (todo lo anterior al LM35) el programa es el de antes, byte a byte.
   const analogicas = lecturas.filter((x): x is LecturaAnalogicaPlan => x.kind === "analogica")
-  const conversor = analogicas[0]?.conversor
+  const conversores = [...new Map(analogicas.map((x) => [x.conversor.backend.conversor, x.conversor] as const)).entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, c]) => c)
+  const hayAnalogicas = conversores.length > 0
   const buses = [...busesSinOrden].sort(compararBuses)
   const salidas = [...salidasSinOrden].sort((a, b) => compararIdsLocales(a.actuador, b.actuador))
   const pinesPorClave = new Map<string, PinPlan>()
@@ -959,8 +1025,9 @@ function renderizarMain(
     l.push(cpp`${comentario`Lecturas por protocolo: sin una lectura valida (antes de la primera, o si el ultimo intento fallo)`}`)
     l.push(cpp`${comentario`la condicion no se cumple y el actuador queda en su reposo.`}`)
   }
-  if (conversor) {
-    l.push(cpp`${comentario`Lecturas analogicas: cada medicion es la suma de ${numero(conversor.muestras, "conversor.muestras")} conversiones y la regla compara esa suma, sin decimales.`}`)
+  if (hayAnalogicas) {
+    for (const muestras of new Set(conversores.map((c) => c.muestras)))
+      l.push(cpp`${comentario`Lecturas analogicas: cada medicion es la suma de ${numero(muestras, "conversor.muestras")} conversiones y la regla compara esa suma, sin decimales.`}`)
     l.push(cpp`${comentario`Una vez por segundo, cada medicion sale por el puerto serie (monitor a ${numero(BAUDIOS_DEL_MONITOR, "baudios")} baudios).`}`)
   }
   l.push(cpp``)
@@ -980,16 +1047,27 @@ function renderizarMain(
     l.push(cpp``)
     for (const linea of backend.driver) l.push(lineaDeBackend(linea, `escritura[${protocolo}].driver`))
   }
-  if (conversor) {
+  if (hayAnalogicas) {
     l.push(cpp``)
-    l.push(cpp`${comentario`Conversor ${texto(conversor.backend.conversor, "conversor")}: de 0 a ${numero(conversor.tope, "placa.adcMax")} (${numero(conversor.bits, "bits")} bits), ${numero(conversor.muestras, "conversor.muestras")} conversiones por medicion.`}`)
-    l.push(cpp`static const uint8_t CONVERSOR_BITS = ${entero(conversor.bits, "bits", { min: 1, max: UINT8_MAX })};`)
-    l.push(cpp`static const uint16_t CONVERSOR_TOPE = ${entero(conversor.tope, "placa.adcMax", { min: 1, max: UINT16_MAX })};`)
-    l.push(cpp`static const uint16_t CONVERSOR_MUESTRAS = ${entero(conversor.muestras, "conversor.muestras", { min: 1, max: UINT16_MAX })};`)
+    for (const conversor of conversores) {
+      if (conversor.backend.entrada === "tension") {
+        // LM35: en milivoltios no hay resolución ni tope que fijar en el programa; la atenuación va
+        // con cada pin (en `setup`), porque es dato de cada lectura.
+        l.push(cpp`${comentario`Conversor ${texto(conversor.backend.conversor, "conversor")}: en milivoltios calibrados, ${numero(conversor.muestras, "conversor.muestras")} conversiones por medicion; la atenuacion va por pin.`}`)
+        l.push(cpp`static const uint16_t ${palabra(conversor.backend.entrada, MUESTRAS_POR_ENTRADA, "conversor.entrada")} = ${entero(conversor.muestras, "conversor.muestras", { min: 1, max: UINT16_MAX })};`)
+        continue
+      }
+      l.push(cpp`${comentario`Conversor ${texto(conversor.backend.conversor, "conversor")}: de 0 a ${numero(conversor.tope, "placa.adcMax")} (${numero(conversor.bits, "bits")} bits), ${numero(conversor.muestras, "conversor.muestras")} conversiones por medicion.`}`)
+      l.push(cpp`static const uint8_t CONVERSOR_BITS = ${entero(conversor.bits, "bits", { min: 1, max: UINT8_MAX })};`)
+      l.push(cpp`static const uint16_t CONVERSOR_TOPE = ${entero(conversor.tope, "placa.adcMax", { min: 1, max: UINT16_MAX })};`)
+      l.push(cpp`static const uint16_t ${palabra(conversor.backend.entrada, MUESTRAS_POR_ENTRADA, "conversor.entrada")} = ${entero(conversor.muestras, "conversor.muestras", { min: 1, max: UINT16_MAX })};`)
+    }
     l.push(cpp`static const uint32_t IMPRESION_MS = ${entero(IMPRESION_CADA_MS, "impresion (ms)", { min: 1, max: UINT32_MAX })};`)
     l.push(cpp`static uint32_t ultima_impresion = 0;`)
-    l.push(cpp``)
-    for (const linea of conversor.backend.driver) l.push(lineaDeBackend(linea, `conversor[${conversor.backend.conversor}].driver`))
+    for (const conversor of conversores) {
+      l.push(cpp``)
+      for (const linea of conversor.backend.driver) l.push(lineaDeBackend(linea, `conversor[${conversor.backend.conversor}].driver`))
+    }
   }
   // Corte 4: el valor de cada medición en la unidad de la regla, con enteros (`valorParaMostrar`).
   // Sin ninguna que se pueda mostrar, la función no se escribe (quedaría sin usar).
@@ -1049,16 +1127,22 @@ function renderizarMain(
   l.push(cpp``)
   l.push(cpp`void setup() {`)
   const setupDesde = l.length
-  if (conversor) {
+  if (hayAnalogicas) {
     l.push(cpp`  Serial.begin(${entero(BAUDIOS_DEL_MONITOR, "baudios", { min: 1, max: UINT32_MAX })});  ${comentario`para ver cada medicion en el monitor serie`}`)
-    l.push(cpp`  ${nombres.deBackend(conversor.backend.iniciar, "conversor.iniciar")}(CONVERSOR_BITS);`)
+    for (const conversor of conversores) if (conversor.backend.entrada === "escala") l.push(cpp`  ${nombres.deBackend(conversor.backend.iniciar, "conversor.iniciar")}(CONVERSOR_BITS);`)
   }
   for (const lectura of nivel) {
     l.push(cpp`  pinMode(${constanteDePin(lectura.pin)}, ${palabra(lectura.lectura.modo, MODOS_DE_PIN, "lectura.modo")});`)
     pasos.push({ papel: "entrada", componente: lectura.pin.componente, pin: lectura.pin.pin, lineas: { desde: l.length, hasta: l.length } })
   }
   for (const lectura of analogicas) {
-    l.push(cpp`  ${nombres.deBackend(lectura.conversor.backend.preparar, "conversor.preparar")}(${constanteDePin(lectura.pin)});`)
+    const { atenuacion } = lectura.conversor
+    if (lectura.conversor.backend.entrada === "tension")
+      // LM35: la atenuación de ESTA lectura, en su pin (las de escala siguen con la suya).
+      l.push(
+        cpp`  ${nombres.deBackend(lectura.conversor.backend.preparar, "conversor.preparar")}(${constanteDePin(lectura.pin)}, ${nombres.deBackend(atenuacion?.argumento, "conversor.atenuacion")});  ${comentario`${texto(atenuacion?.nombre, "conversor.atenuacion.nombre")}: se recomienda de ${numero(atenuacion?.zona.minimo, "zona.minimo")} a ${numero(atenuacion?.zona.maximo, "zona.maximo")} mV`}`,
+      )
+    else l.push(cpp`  ${nombres.deBackend(lectura.conversor.backend.preparar, "conversor.preparar")}(${constanteDePin(lectura.pin)});`)
     pasos.push({ papel: "medicion", componente: lectura.pin.componente, pin: lectura.pin.pin, lineas: { desde: l.length, hasta: l.length } })
   }
   for (const b of buses) {
@@ -1115,7 +1199,7 @@ function renderizarMain(
   l.push(cpp``)
   l.push(cpp`void loop() {`)
   const loopDesde = l.length
-  if (buses.length > 0 || conversor) l.push(cpp`  const uint32_t ahora = millis();`)
+  if (buses.length > 0 || hayAnalogicas) l.push(cpp`  const uint32_t ahora = millis();`)
   for (const b of buses) {
     l.push(cpp`  ${comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: el primer intento despues de la espera tras el encendido; despues, uno por periodo.`}`)
     l.push(cpp`  if (${intentadaDeBus(b)} ? ahora - ${ultimoIntentoDeBus(b)} >= ${periodoDeBus(b)} : ahora >= ${esperaDeBus(b)}) {`)
@@ -1128,14 +1212,14 @@ function renderizarMain(
   for (const lectura of lecturas) {
     if (lectura.kind === "nivel") l.push(cpp`  const float ${variableDeLectura(lectura)} = ${funcionDeLectura(lectura)}();`)
     else if (lectura.kind === "analogica")
-      l.push(cpp`  const uint32_t ${variableDeLectura(lectura)} = ${nombres.deBackend(lectura.conversor.backend.sumar, "conversor.sumar")}(${constanteDePin(lectura.pin)}, CONVERSOR_MUESTRAS);`)
+      l.push(cpp`  const uint32_t ${variableDeLectura(lectura)} = ${nombres.deBackend(lectura.conversor.backend.sumar, "conversor.sumar")}(${constanteDePin(lectura.pin)}, ${palabra(lectura.conversor.backend.entrada, MUESTRAS_POR_ENTRADA, "conversor.entrada")});`)
     else {
       const datos = datosDeBus(lectura.bus)
       l.push(cpp`  const bool ${validezDeLectura(lectura)} = ${validezDeBus(lectura.bus)};`)
       l.push(cpp`  const float ${variableDeLectura(lectura)} = ${expresionDeBackend(lectura.campo.expresion(datos.texto), "backend.campo.expresion")};`)
     }
   }
-  if (conversor) {
+  if (hayAnalogicas) {
     // D5: una vez por segundo, sin `delay`: la misma cuenta con `millis()` que los buses.
     l.push(cpp`  if (ahora - ultima_impresion >= IMPRESION_MS) {`)
     l.push(cpp`    ultima_impresion = ahora;`)
@@ -1147,6 +1231,9 @@ function renderizarMain(
       const nombre = texto(impresion.nombre, "impresion.nombre")
       const etiqueta = texto(impresion.etiqueta, "impresion.etiqueta")
       const v = impresion.valor
+      // LM35: en milivoltios lo que va al final es la tensión, «(281 mV)»; en escala, «(lectura X de 4095)».
+      const enTension = lectura.conversor.backend.entrada === "tension"
+      const muestras = palabra(lectura.conversor.backend.entrada, MUESTRAS_POR_ENTRADA, "conversor.entrada")
       if (v) {
         const signo = palabra(v.sumando < 0 ? "-" : "+", SIGNOS, "impresion.sumando")
         const sumando = entero(Math.abs(v.sumando), "impresion.sumando", { max: Number.MAX_SAFE_INTEGER })
@@ -1154,13 +1241,18 @@ function renderizarMain(
         const divisor = entero(v.divisor, "impresion.divisor", { min: 1, max: Number.MAX_SAFE_INTEGER })
         const paso = entero(v.paso, "impresion.paso", { min: 1, max: UINT16_MAX })
         const redondeo = palabra(impresion.haciaArriba ? "arriba" : "abajo", HACIA_ARRIBA, "impresion.haciaArriba")
+        const simbolo = texto(impresion.simbolo, "impresion.simbolo")
         l.push(cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} `});`)
         l.push(cpp`    imprimir_valor(${multiplicador}LL * ${variable} ${signo} ${sumando}LL, ${divisor}LL, ${redondeo}, ${paso});`)
-        l.push(cpp`    Serial.print(${cadena` ${texto(impresion.simbolo, "impresion.simbolo")} (lectura `});`)
+        l.push(enTension ? cpp`    Serial.print(${cadena` ${simbolo} (`});` : cpp`    Serial.print(${cadena` ${simbolo} (lectura `});`)
       } else {
-        l.push(cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} (lectura `});`)
+        l.push(enTension ? cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} (`});` : cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} (lectura `});`)
       }
-      l.push(cpp`    Serial.print(${variable} / CONVERSOR_MUESTRAS);`)
+      l.push(cpp`    Serial.print(${variable} / ${muestras});`)
+      if (enTension) {
+        l.push(cpp`    Serial.println(" mV)");`)
+        continue
+      }
       l.push(cpp`    Serial.print(" de ");`)
       l.push(cpp`    Serial.print(CONVERSOR_TOPE);`)
       l.push(cpp`    Serial.println(")");`)
@@ -1179,8 +1271,11 @@ function renderizarMain(
       // lectura de una sola conversión cae el número de la regla.
       const e = s.enSuma
       const lectura = e.lecturaExacta ? conComa(e.lecturaDelUmbral, "lecturaDelUmbral") : texto(`aprox. ${conComa(e.lecturaDelUmbral, "lecturaDelUmbral").texto}`, "lecturaDelUmbral")
+      // LM35: en milivoltios el número de la regla cae en una tensión, no en una lectura de un tope.
       l.push(
-        cpp`  ${comentario`${regla(s.regla).dato}: ${texto(s.lectura.capacidad, "capacidad")} ${texto(operador(s).texto, "cuando.comparador")} ${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} -> la suma de ${numero(s.lectura.conversor.muestras, "conversor.muestras")} lecturas ${texto(palabra(e.operador, OPERADORES, "enSuma.operador").texto, "enSuma.operador")} ${numero(e.limite, "enSuma.limite")} (${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} cae en la lectura ${lectura} de ${numero(s.lectura.conversor.tope, "placa.adcMax")})`}`,
+        s.lectura.conversor.backend.entrada === "tension"
+          ? cpp`  ${comentario`${regla(s.regla).dato}: ${texto(s.lectura.capacidad, "capacidad")} ${texto(operador(s).texto, "cuando.comparador")} ${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} -> la suma de ${numero(s.lectura.conversor.muestras, "conversor.muestras")} lecturas en mV ${texto(palabra(e.operador, OPERADORES, "enSuma.operador").texto, "enSuma.operador")} ${numero(e.limite, "enSuma.limite")} (${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} cae en ${lectura} mV)`}`
+          : cpp`  ${comentario`${regla(s.regla).dato}: ${texto(s.lectura.capacidad, "capacidad")} ${texto(operador(s).texto, "cuando.comparador")} ${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} -> la suma de ${numero(s.lectura.conversor.muestras, "conversor.muestras")} lecturas ${texto(palabra(e.operador, OPERADORES, "enSuma.operador").texto, "enSuma.operador")} ${numero(e.limite, "enSuma.limite")} (${numero(s.umbral, "umbral")} ${texto(s.unidad, "umbral.unidad")} cae en la lectura ${lectura} de ${numero(s.lectura.conversor.tope, "placa.adcMax")})`}`,
       )
     }
     if (s.lectura.kind === "analogica" && s.enSuma)

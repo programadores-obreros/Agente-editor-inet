@@ -91,11 +91,17 @@ export const MECANISMOS_DE_LECTURA = congelarProfundo(["protocolo", "analogica"]
  *   ni el giro de una perilla, dice qué tan arriba está la lectura en la escala de la placa
  *   (decisión D3 del dueño, 2026-12-04: «porcentaje de la escala»). Una curva que baja se declara
  *   con el valor más alto en la escala 0: el sentido sale del dato, no de un campo aparte.
+ * - `lineal-en-tension` (LM35, 2026-12-05): la magnitud es lineal en la TENSIÓN ABSOLUTA que
+ *   entrega la pieza, en volts, entre dos puntos que declara la pieza. A diferencia de
+ *   `proporcional`, no depende de la tensión con que se alimenta la pieza ni del tope del
+ *   conversor: la placa tiene que medir volts de verdad (decisión D4 del dueño: milivoltios
+ *   calibrados). Una placa que sólo sabe dar cuentas no puede leerla.
  *
  * Entra al hash: lo que significa cada forma es semántica del catálogo.
  */
 export const CURVAS_ANALOGICAS = congelarProfundo({
   proporcional: { entrada: "escala" },
+  "lineal-en-tension": { entrada: "tension" },
 } as const satisfies Record<string, { readonly entrada: string }>)
 
 /**
@@ -165,8 +171,12 @@ export const NIVELES_LOGICOS = congelarProfundo(["alto", "bajo"] as const)
  *   pueden quedar cambiadas de lugar en la protoboard y la IR no lo ve (deuda D2-MONTAJE-01): la
  *   lectura anda, pero al revés. Es el texto de autocontrol del addendum «sueltas primero» §3.5 (i).
  *   El registro NO entra al hash (sólo los avisos que declara cada pieza).
+ * - `exactitud-limitada` (LM35, pedido del dueño del 2026-12-05): lo que mide la pieza en la placa
+ *   puede correrse varios grados del valor real, y eso no lo corrige ni lo ve el programa. Una regla
+ *   puede activarse antes o después del número que dice. El texto (por pieza) recomienda la pieza
+ *   precisa que hay en el catálogo.
  */
-export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada", "montaje-invertido-no-detectable"] as const)
+export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada", "montaje-invertido-no-detectable", "exactitud-limitada"] as const)
 
 export const CLASES = congelarProfundo(["sensor", "actuador", "pasivo", "entrada"] as const)
 
