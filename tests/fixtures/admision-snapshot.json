@@ -276,5 +276,24 @@
     "problemas": [
       "electrico: sin revisión eléctrica humana"
     ]
+  },
+  {
+    "kind": "componente",
+    "id": "ldr",
+    "categoria": "entrada",
+    "flags": {
+      "semantico": true,
+      "electrico": false,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": false,
+    "problemas": [
+      "electrico: sin revisión eléctrica humana"
+    ]
   }
 ]

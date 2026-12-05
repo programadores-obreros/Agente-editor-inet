@@ -161,8 +161,12 @@ export const NIVELES_LOGICOS = congelarProfundo(["alto", "bajo"] as const)
  * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
  * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel
  *   de la placa del que se alimenta. Tecnia Bot no modela corriente, así que no lo calcula: avisa.
+ * - `montaje-invertido-no-detectable` (LDR suelta, 2026-12-05): la pieza y su resistencia fija
+ *   pueden quedar cambiadas de lugar en la protoboard y la IR no lo ve (deuda D2-MONTAJE-01): la
+ *   lectura anda, pero al revés. Es el texto de autocontrol del addendum «sueltas primero» §3.5 (i).
+ *   El registro NO entra al hash (sólo los avisos que declara cada pieza).
  */
-export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada"] as const)
+export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada", "montaje-invertido-no-detectable"] as const)
 
 export const CLASES = congelarProfundo(["sensor", "actuador", "pasivo", "entrada"] as const)
 

@@ -104,10 +104,19 @@
 // potenciómetro y sin el registro de curvas dio exactamente el hash fijado de la 2.10.0; no se
 // copió de un test en rojo.
 
+// 2.12.0 — Lectura analógica, corte 2 (decisiones del dueño del 2026-12-05): se agrega `ldr` (la
+// fotorresistencia suelta), que declara el requisito `resistencia-pull` con su riel (`spec.hacia`,
+// entra al hash con la pieza). Cambio menor: un tipo más; ninguna pieza anterior declara ese
+// requisito y su evaluador no entra al hash. La LDR también declara el aviso nuevo
+// `montaje-invertido-no-detectable` (el registro de avisos no entra al hash; el aviso de la pieza,
+// sí). `componentesShippeados` suma la LDR; `oficiales` NO cambia a propósito: no tiene revisión eléctrica humana firmada. `anterior` pasa a ser 2.11.0. El
+// hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta sin la LDR
+// dio exactamente el hash fijado de la 2.11.0; no se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.11.0",
-  hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  version: "2.12.0",
+  hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
+  anterior: Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" }),
 })

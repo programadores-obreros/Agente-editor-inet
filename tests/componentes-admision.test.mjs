@@ -344,6 +344,11 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // Lectura analógica, corte 1 (catálogo 2.11.0, 2026-12-04): se AGREGÓ al final la entrada del
 // `potenciometro`, con `electrico` y `officiallySupported` en `false` y un solo problema: «sin
 // revisión eléctrica humana». El script sólo escribía si las entradas anteriores salían idénticas.
+//
+// Lectura analógica, corte 2 (catálogo 2.12.0, 2026-12-05): se AGREGÓ al final la entrada de la
+// `ldr`, con `semantico` en `true` (su curva sube y su fija va a GND: el chequeo del montaje pasa),
+// `electrico` y `officiallySupported` en `false` y un solo problema: «sin revisión eléctrica
+// humana». Mismo script: sólo escribía si las entradas anteriores salían idénticas.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)

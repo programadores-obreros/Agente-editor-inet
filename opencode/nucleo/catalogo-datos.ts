@@ -495,7 +495,62 @@ export const POTENCIOMETRO: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, POTENCIOMETRO]
+// Fotorresistencia (LDR) SUELTA, tanda 3, corte 2 (decisiones del dueño del 2026-12-04 y del
+// 2026-12-05; addendum «sueltas primero», opción (b)). Es la mitad de un divisor de tensión: la LDR
+// va entre la lógica y la señal, y una resistencia FIJA entre la señal y GND. Sin la fija, el pin
+// queda tirado a la lógica y lee siempre arriba.
+// - Una pata a `VLOGICA` (3,3 V en el ESP32) y la otra a una ENTRADA ANALÓGICA sin salida
+//   (`requierePinSinSalida`, la misma razón que el cursor del potenciómetro; en el ESP32 deja GPIO34,
+//   35, 36 y 39, decisión del dueño del 2026-12-05).
+// - La fija es el requisito `resistencia-pull`: 4,7 kΩ (decisión del dueño del 2026-12-05, no
+//   10 kΩ) `hacia: "GND"`. El núcleo verifica que esté y sea de ESTA LDR, no su valor ni que su
+//   otra pata llegue a GND (la IR no tiene nodos de riel: deuda LDR-PULL-01). El dibujo de esa pata
+//   sale del mismo `hacia`.
+// - Capacidad `luz` en `porcentaje` de la escala (D3). Con la LDR arriba y la fija abajo, más luz =
+//   menos resistencia de la LDR = más tensión en el punto medio = más cuentas: la curva SUBE, y la
+//   admisión rechaza una curva que contradiga `hacia` (addendum §3). 0 % = el pin en GND (oscuridad
+//   total), 100 % = el pin en la lógica. Es la escala del conversor, no lux: la LDR no es lineal y
+//   cada modelo es distinto.
+// - Montada al revés (la fija arriba, la LDR abajo) la lectura anda pero al revés, y eso no se ve
+//   desde el software: la pieza lo AVISA (`montaje-invertido-no-detectable`, texto de autocontrol).
+// - Una LDR sin marca se trata como una GL5528 (decisión del dueño del 2026-12-05). Ese dato es de la
+//   revisión eléctrica por par, que no está firmada: sin ella la pieza no es oficial y no genera
+//   programa.
+export const LDR: ComponenteDatos = {
+  id: "ldr",
+  clase: "entrada",
+  terminales: [
+    { id: "alimentacion", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "VLOGICA" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada", requierePinSinSalida: true },
+  ],
+  capacidades: [
+    {
+      id: "luz",
+      magnitud: "porcentaje",
+      unidad: "porcentaje",
+      rango: { min: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" }, max: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+      lectura: {
+        terminal: "senal",
+        mecanismo: "analogica",
+        curva: {
+          forma: "proporcional",
+          puntos: [
+            { escala: 0, valor: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" } },
+            { escala: 1, valor: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+          ],
+        },
+      },
+    },
+  ],
+  requisitos: [{ tipo: "resistencia-pull", enTerminal: "senal", spec: { tipoComponente: "resistencia", valor: { valor: 4700, unidad: "ohm", magnitud: "resistencia" }, hacia: "GND" } }],
+  // Lo que el motor no puede ver: la LDR y la fija cambiadas de lugar dan una lectura al revés
+  // (deuda D2-MONTAJE-01). Avisa con el texto de autocontrol; no bloquea.
+  avisos: ["montaje-invertido-no-detectable"],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, POTENCIOMETRO, LDR]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -575,4 +630,12 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // Dentro de la misma 2.11.0 (una sola versión para toda la rama de la lectura analógica, pedido
 // del 2026-12-05): el cursor suma `requierePinSinSalida`, que entra al hash con la pieza. Ninguna
 // pieza anterior lo declara, así que sin el potenciómetro el hash sigue dando la 2.10.0.
-export const VERSION_CATALOGO_MINIMO = "2.11.0"
+// 2.12.0 — Lectura analógica, corte 2 (LDR suelta; decisiones del dueño del 2026-12-05: fija de
+// 4,7 kΩ, sólo GPIO34/35/36/39, una LDR sin marca es una GL5528, capacidad `luz` en porcentaje): se
+// agrega `ldr`, que declara el requisito `resistencia-pull` con su riel (`spec.hacia`, entra al hash
+// con la pieza). Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0: se suma un tipo sin cambiar el
+// significado de los existentes (ninguna pieza anterior declara `resistencia-pull`; su evaluador no
+// entra al hash), así que sin la LDR el hash sigue dando la 2.11.0. Sin revisión eléctrica firmada
+// la LDR no es oficial ni genera programa. Los proyectos 2.11.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.12.0"

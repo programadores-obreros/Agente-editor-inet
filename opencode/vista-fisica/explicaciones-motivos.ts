@@ -178,7 +178,8 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   },
   AVISO_DE_COMPONENTE: (datos, nombres) => {
     const texto = typeof datos.aviso === "string" ? textoDeAvisoDeComponente(datos.aviso) : undefined
-    return texto === undefined ? null : texto.replace("{pieza}", nombreDe(datos, "componente", nombres))
+    // LDR suelta: el texto de autocontrol nombra la pieza dos veces; `replaceAll`, no `replace`.
+    return texto === undefined ? null : texto.replaceAll("{pieza}", nombreDe(datos, "componente", nombres))
   },
   PIN_STRAPPING: (datos) => `${campo(datos, "pin")} participa del arranque de la placa: puede molestar al encenderla.`,
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.

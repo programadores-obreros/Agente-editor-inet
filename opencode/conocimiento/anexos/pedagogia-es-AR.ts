@@ -32,6 +32,9 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   boya: "Flotante de nivel",
   // Lectura analógica (tanda 3): la pieza suelta de tres patas. Texto PROPUESTO, pendiente del dueño.
   potenciometro: "Potenciómetro",
+  // LDR suelta (tanda 3, corte 2): como la dice el brief del dueño y la serigrafía de los kits
+  // («LDR: luz 37,5 %» en el monitor). Masculino, como la familia A. Texto PROPUESTO.
+  ldr: "LDR",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -64,6 +67,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // Lectura analógica (tanda 3): es un divisor de tensión que se gira; la placa lo lee como un
   // número de su escala, no en grados. PROPUESTOS, pendientes del dueño.
   potenciometro: ["entrada analógica", "divisor de tensión", "escala del conversor"],
+  // LDR suelta: una resistencia que baja con la luz, puesta como mitad de un divisor; la otra mitad
+  // es la fija. PROPUESTOS, pendientes del dueño.
+  ldr: ["entrada analógica", "fotorresistencia", "divisor de tensión", "resistencia fija", "escala del conversor"],
 }
 
 /**
@@ -84,6 +90,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   // Lectura analógica (tanda 3): la pata del medio es el cursor; las otras dos, los extremos.
   // PROPUESTOS, pendientes del dueño.
   potenciometro: { vcc: "extremo (+)", senal: "cursor (señal)", gnd: "extremo (GND)" },
+  // LDR suelta: dos patas sin polaridad; lo que las distingue es adónde van. PROPUESTOS.
+  ldr: { alimentacion: "pata a (+)", senal: "pata a la señal" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
@@ -231,6 +239,8 @@ export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   "resistencia-serie": "Protege al {componente} limitando la corriente.",
   // CK-HCSR04: las dos resistencias del divisor. La frase vale para las dos.
   "adaptacion-nivel": "Baja la tensión que entrega el {componente} para no dañar la placa (divisor de tensión).",
+  // LDR suelta: la fija, que va de la señal a GND. PROPUESTO, pendiente del dueño.
+  "resistencia-pull": "Es la otra mitad del divisor del {componente}: va entre la señal y GND. Sin ella la lectura queda siempre arriba.",
 }
 
 export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
@@ -294,6 +304,11 @@ export function etiquetaDePropiedad(propiedad: string): string | undefined {
 export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "alimentacion-no-garantizada":
     "El {pieza} puede pedir más corriente de la que entrega la placa. Si la placa se reinicia cuando se mueve, necesita una fuente de 5 V aparte, con su GND unido al GND de la placa.",
+  // LDR suelta (2026-12-05): el texto de autocontrol del addendum «sueltas primero» §3.5 (i), con el
+  // número del monitor. Habla de luz y lleva artículo femenino (la fotorresistencia): hoy lo declara sólo la LDR; otra pieza que lo necesite lleva
+  // su propio texto. PROPUESTO, pendiente del dueño.
+  "montaje-invertido-no-detectable":
+    "Tapá la {pieza} con la mano: el número de luz del monitor tiene que bajar. Si sube, la {pieza} y su resistencia están cambiadas de lugar.",
 }
 
 export function textoDeAvisoDeComponente(aviso: string): string | undefined {
@@ -313,6 +328,8 @@ export const ETIQUETA_DE_CAPACIDAD: Readonly<Record<string, string>> = {
   // Lectura analógica (tanda 3): la del potenciómetro, en porcentaje de la escala de la placa
   // (D3 del dueño, 2026-12-04). Texto PROPUESTO, pendiente del dueño.
   posicion: "posición",
+  // LDR suelta: en porcentaje de la escala de la placa, no en lux (D3). PROPUESTO.
+  luz: "luz",
 }
 
 export function etiquetaDeCapacidad(capacidad: string): string | undefined {
