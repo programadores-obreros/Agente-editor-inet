@@ -95,10 +95,22 @@
 // con la restricción nueva quitada de los pines dio exactamente el hash fijado de la 2.9.0; no se
 // copió de un test en rojo.
 
+// 2.11.0 — Llave con transistor (decisiones del dueño del 2026-12-05). Una sola versión para toda la
+// rama, armada por cortes; cada corte que cambia el hash lo recalcula y deja su renglón acá.
+// - L1: los pines GPIO0, 1, 3, 5, 14 y 15 del ESP32 llevan la restricción nueva `altoAlArrancar` y
+//   el dato del terminal `nivelActivo` entra a la proyección del hash (ninguna pieza lo declara
+//   todavía). Las listas de abajo no cambian. `anterior` pasa a ser 2.10.0. El hash se calculó con
+//   `construirCatalogoMinimoReal()`, y la misma cuenta con la restricción nueva quitada de los pines
+//   dio exactamente el hash fijado de la 2.10.0; no se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.10.0",
-  hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80",
+  version: "2.11.0",
+  hash: "6044d02b1ca191057d2bf15fb38d55a308eb87abb14c20cb1bbc675fd78b9d16",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" }),
+  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
+  // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
+  // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
+  // cada corte de la rama que cambia el hash, nunca se borra un renglón sin cambiar `anterior`.
+  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze([]) }),
 })

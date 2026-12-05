@@ -85,6 +85,16 @@ export interface TerminalDatos {
    */
   readonly nivelDeSalida?: string
   /**
+   * Llave con transistor (corte L1): con ESTE nivel en el pin, la pieza consume o actúa (una carga
+   * manejada por una llave NPN a masa se prende con el pin en alto). Es un hecho de la pieza, no de
+   * su escritura: un terminal que todavía no genera programa igual tiene que quedar protegido. Lo
+   * consume `evaluarRestriccionesPin`: un terminal activo en alto no puede ir a un pin
+   * `altoAlArrancar`, porque la pieza se prendería sola antes de que corra el programa. Entra al
+   * hash. Ausente = la pieza no declara un nivel que la active (un LED no lo declara: su nivel sale
+   * de la forma, y en GPIO5 sigue como siempre).
+   */
+  readonly nivelActivo?: NivelLogico
+  /**
    * Sentido eléctrico real del terminal — NO se infiere del `rol` (un rol es un
    * nombre de dominio, no una propiedad eléctrica): un ánodo de LED necesariamente
    * empuja corriente ("salida"), pero un terminal "senal" puede ser cualquiera de
@@ -383,7 +393,7 @@ export interface DatosCatalogo {
 // dato de presentación no puede colarse por accidente.
 //
 // ENTRA: ids de tipo, clase, terminales (rol, eléctrica, dirección, requisitos de pin,
-// destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
+// destinoFijo, nivelDeSalida, nivelActivo) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
 // requisitos con su `Cantidad`, acciones declaradas, propiedades declaradas, máximo por proyecto,
 // avisos, compatibilidades, placas (pines
 // con capacidades/restricciones/pool, terminales de potencia, destinos de riel, i2c,
@@ -411,6 +421,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
     nivelDeSalida: terminal.nivelDeSalida,
+    nivelActivo: terminal.nivelActivo,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
   })
@@ -763,6 +774,9 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  * - `PIN_ARRANQUE_CON_CONTACTO` (CK-FAMILIA-A) SÍ depende del terminal: sólo dispara si
  *   `terminal.requierePullUpInterno` es `true` Y el pin tiene `arranqueEnBajoSinPrograma`
  *   (hoy, sólo GPIO0 del ESP32, `placas.ts`). Bloquea; el `PIN_STRAPPING` informativo sigue.
+ * - `PIN_ACTIVA_CARGA_AL_ARRANCAR` (llave con transistor, L1) SÍ depende del terminal: sólo
+ *   dispara si `terminal.nivelActivo === "alto"` Y el pin tiene `altoAlArrancar` (GPIO0, 1, 3, 5,
+ *   14 y 15 del ESP32). Bloquea; los avisos de strapping y UART de esos pines siguen.
  * - Nunca duplica `CAPACIDAD_PIN_INCOMPATIBLE`: un LED (salida) en GPIO34 ya lo
  *   recibe de `asignarPin`, y como su terminal no declara `requierePullUpInterno`,
  *   esta función no agrega nada más para ese caso.
@@ -852,6 +866,22 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       severidad: "blocking",
       clasificacion: "representable",
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "arranqueEnBajoSinPrograma" satisfies Restriccion },
+    })
+  }
+
+  // Llave con transistor, corte L1 (decisión 3 del dueño, 2026-12-05): un terminal que activa su
+  // pieza con el pin en alto no puede ir a un pin que queda en alto entre el reset y el programa:
+  // la pieza se prendería sola cada vez que se enchufa o se resetea la placa. Por dato del terminal
+  // (`nivelActivo`) × dato del pin (`altoAlArrancar`), nunca por número de pin. `representable`,
+  // nunca `rechazo` (un proyecto viejo recarga, pero no queda listo). Los avisos que ese pin ya daba
+  // (strapping, UART) se siguen emitiendo aparte.
+  if (terminal.nivelActivo === "alto" && pin.restricciones.includes("altoAlArrancar")) {
+    motivos.push({
+      codigo: "PIN_ACTIVA_CARGA_AL_ARRANCAR",
+      categoria: "tecnica",
+      severidad: "blocking",
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id, restriccion: "altoAlArrancar" satisfies Restriccion },
     })
   }
 

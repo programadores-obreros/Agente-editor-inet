@@ -237,6 +237,12 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
         fallaSemantica(`terminal "${t.id}": nivelDeSalida no nombra un terminal de alimentación con destino fijo ("${t.nivelDeSalida}")`)
       }
     }
+    // Llave con transistor (L1): `nivelActivo` dice con qué nivel del PIN actúa la pieza, así que
+    // sólo significa algo en un terminal digital de salida que va a un pin, y con un nivel registrado.
+    if (t.nivelActivo !== undefined) {
+      if (!(NIVELES_LOGICOS as readonly unknown[]).includes(t.nivelActivo)) fallaSemantica(`terminal "${t.id}": nivelActivo desconocido "${String(t.nivelActivo)}"`)
+      if (!t.asignable || t.electrica !== "digital" || t.direccion !== "salida") fallaSemantica(`terminal "${t.id}": nivelActivo en un terminal que no es una salida digital asignable`)
+    }
   }
   for (const c of componente.capacidades) {
     if (c.magnitud !== undefined && !unidadesDeMagnitud(c.magnitud).includes(c.unidad as string)) fallaSemantica(`capacidad "${c.id}" con unidad incoherente`)

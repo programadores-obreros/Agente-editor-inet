@@ -501,4 +501,13 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
 // se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.10.0"
+// 2.11.0 — Llave con transistor (rama del buzzer, decisiones del dueño del 2026-12-05). Una sola
+// versión para toda la rama; se fue armando por cortes:
+// - L1: los pines del ESP32 que quedan en alto entre el reset y el programa (GPIO0, 1, 3, 5, 14 y 15)
+//   llevan la restricción nueva `altoAlArrancar`, y el dato del terminal `nivelActivo` entra al
+//   hash. Un terminal con `nivelActivo: "alto"` en uno de esos pines da `PIN_ACTIVA_CARGA_AL_ARRANCAR`
+//   (bloquea). Ninguna pieza existente declara `nivelActivo`: ninguna cambia de significado. El UNO
+//   no cambia.
+// Cambio MENOR, mismo criterio que 2.8.0 y 2.10.0: cambia el significado de una placa existente. Los
+// proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.11.0"
