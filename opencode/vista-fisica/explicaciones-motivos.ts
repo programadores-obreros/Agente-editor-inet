@@ -120,7 +120,7 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
       return `La resistencia del ${nombreDe(datos, "componente", nombres)} no está limitando nada: tiene las dos patas en el mismo lugar. Tiene que ir con una pata de cada lado.`
     }
     // Fix de la revisión del 2026-12-05: el armado tiene algo de más (la señal de otro pin, otra
-    // pieza, o el componente unido consigo mismo). Texto PROPUESTO, pendiente de aprobación.
+    // pieza, o el componente unido consigo mismo). Texto aprobado por el dueño el 2026-12-05.
     if (datos.causa === "con-otra-conexion") {
       const pieza = nombreDe(datos, "componente", nombres)
       return `El ${pieza} tiene algo unido de más. Va así y nada más: el pin a su propia resistencia, la resistencia al ${pieza}, y ninguna otra conexión.`
