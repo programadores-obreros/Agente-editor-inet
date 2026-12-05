@@ -18,6 +18,11 @@
 //         agregadas en el orden inverso (otros ids): no es suerte de numeración.
 //   ORD   las 24 permutaciones del orden de las familias de piezas auxiliares dan la MISMA vista,
 //         byte a byte. Un orden inválido se rechaza (no se dibuja con una familia de menos).
+//   ORD-2 `piezasAuxiliares` respeta de verdad el orden pedido. HUECO ENCONTRADO POR MUTACIÓN
+//         (2026-12-05): con ORD-1 solo, una `piezasAuxiliares` que ignorara `orden` y usara siempre
+//         el de por defecto seguía en verde, porque la vista no cambia con el orden: «las 24
+//         permutaciones dan lo mismo» se cumplía sin haber probado ninguna. ORD-2 mira la lista
+//         misma, con fusiones de juguete. No lo saques por redundante.
 //   PIO   (opt-in, TECNIA_CODEGEN_PIO=1) compila con PlatformIO, -Wall -Wextra, sin advertencias.
 //
 // LA LDR Y EL GPIO, a propósito: el cable de GPIO35 va al terminal `senal` de la LDR. No es un GPIO
@@ -42,7 +47,7 @@ const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts")
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
 const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/nucleo/validar.ts"))
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
-const { proyectarVista, FAMILIAS_DE_AUXILIARES } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
+const { proyectarVista, piezasAuxiliares, FAMILIAS_DE_AUXILIARES } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 
 const ESP32 = "esp32-devkit-v1"
 const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
@@ -180,6 +185,19 @@ test("ORD-1 el orden de las familias de piezas auxiliares no cambia la vista: la
   }
   assert.throws(() => proyectarVista(DIRECTO.p, K.catalogo, undefined, ["serie", "divisor", "llave"]), /orden de familias inválido/)
   assert.throws(() => proyectarVista(DIRECTO.p, K.catalogo, undefined, ["serie", "divisor", "llave", "llave"]), /orden de familias inválido/)
+})
+
+test("ORD-2 piezasAuxiliares junta las familias en el orden pedido, y dentro de cada familia conserva el suyo", () => {
+  const fusiones = {
+    serie: new Map([["led", { componenteId: "led", resistenciaId: "rLed", requisito: "resistencia-serie", ohmios: 220 }]]),
+    divisor: new Map([["eco", { componenteId: "eco", serieId: "rSerie", masaId: "rMasa", requisito: "divisor-de-tension", ohmiosSerie: 1000, ohmiosMasa: 2000 }]]),
+    llave: new Map([["buzzer", { componenteId: "buzzer", resistenciaId: "rBase", transistorId: "t", diodoId: "d", ohmios: 330 }]]),
+    pull: new Map([["ldr", { componenteId: "ldr", resistenciaId: "fija", requisito: "resistencia-pull", ohmios: 4700 }]]),
+  }
+  const piezas = (orden) => piezasAuxiliares(fusiones, orden).map((a) => a.piezaId)
+  assert.deepEqual(piezas(undefined), ["rLed", "rSerie", "rMasa", "rBase", "t", "d", "fija"])
+  assert.deepEqual(piezas(["pull", "llave", "divisor", "serie"]), ["fija", "rBase", "t", "d", "rSerie", "rMasa", "rLed"])
+  assert.deepEqual(piezas(["llave", "serie", "pull", "divisor"]), ["rBase", "t", "d", "rLed", "fija", "rSerie", "rMasa"])
 })
 
 const ACTIVO = process.env.TECNIA_CODEGEN_PIO === "1"

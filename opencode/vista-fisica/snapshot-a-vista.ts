@@ -640,8 +640,10 @@ export type FamiliaDeAuxiliares = (typeof FAMILIAS_DE_AUXILIARES)[number]
  * familias nunca comparten ancla ni pieza (cada fusión exige que la pieza tenga UNA sola conexión,
  * la de su dueña). Dentro de una familia el orden sí importa (resistencia, transistor, diodo; serie,
  * masa) y no cambia. `orden` existe para que un test corra todas las permutaciones y compare.
+ * Se exporta sólo para el test: como la vista no cambia con el orden, la vista sola no puede
+ * mostrar que el orden pedido se respeta (si se ignorara, las 24 permutaciones darían igual).
  */
-function piezasAuxiliares(
+export function piezasAuxiliares(
   fusiones: {
     readonly serie: ReadonlyMap<string, FusionSerie>
     readonly divisor: ReadonlyMap<string, FusionDivisor>
