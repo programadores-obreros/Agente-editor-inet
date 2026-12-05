@@ -234,6 +234,10 @@ export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   "resistencia-serie": "Protege al {componente} limitando la corriente.",
   // CK-HCSR04: las dos resistencias del divisor. La frase vale para las dos.
   "adaptacion-nivel": "Baja la tensión que entrega el {componente} para no dañar la placa (divisor de tensión).",
+  // Llave con transistor (L4): PROPUESTOS, pendientes del dueño. La primera vale para el transistor y
+  // para su resistencia de base; la segunda, para el diodo.
+  "llave-transistor": "Es la llave del {componente}: el pin maneja el transistor a través de la resistencia, y el transistor deja pasar la corriente de la carga.",
+  "diodo-de-rueda-libre": "Protege al transistor del golpe de tensión que devuelve el {componente} cada vez que se apaga.",
 }
 
 export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
