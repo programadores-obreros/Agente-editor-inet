@@ -47,7 +47,7 @@ test("en plugins/ los únicos .ts/.js de primer nivel son plugins: el detector v
   // rompería la carga; tecnia-logo.tsx es de la TUI y el glob no lo toca.
   const cargables = readdirSync(PLUGINS).filter((f) => /\.(ts|js)$/.test(f))
   // tecnia-resguardo.ts es el otro plugin de servidor (tests/resguardo-google.test.mjs).
-  assert.deepEqual(cargables.sort(), ["tecnia-idioma.ts", "tecnia-resguardo.ts"])
+  assert.deepEqual(cargables.sort(), ["tecnia-aviso-temprano.ts", "tecnia-idioma.ts", "tecnia-resguardo.ts"])
 })
 
 // ---------------------------------------------------------------------------
