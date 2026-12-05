@@ -46,6 +46,9 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // el sha256 que registra `procedencia.ts`. Lo fija también `tests/llave-piezas.test.mjs` (VIS-2).
   "pb-transistor-npn": ["E", "B", "C"],
   "pb-diodo": ["A", "K"],
+  // Buzzer (L5): `el.pinInfo` del `wokwi-buzzer` leído en Chromium headless contra el bundle
+  // vendorizado (sha256 4f860e90…a06d) el 2026-12-05: [{"1", x 27, y 84}, {"2", x 37, y 84}].
+  "wokwi-buzzer": ["1", "2"],
   "wokwi-esp32-devkit-v1": [
     "3V3", "D12", "D13", "D14", "D15", "D18", "D19", "D2", "D21", "D22", "D23", "D25", "D26", "D27", "D32", "D33",
     "D34", "D35", "D4", "D5", "EN", "GND.1", "GND.2", "RX0", "RX2", "TX0", "TX2", "VIN", "VN", "VP",

@@ -106,15 +106,18 @@
 //   aviso `patas-segun-modelo`). `componentesShippeados` suma los dos; `oficiales` NO cambia: no tienen
 //   revisión eléctrica firmada. Hash recalculado con `construirCatalogoMinimoReal()`; quitando las dos
 //   piezas da exacto el hash de L1 (6044d02b…9d16), y quitando además la restricción, el de la 2.10.0.
+// - L5: se suma `buzzer-activo-5v`. `componentesShippeados` lo suma; `oficiales` NO cambia (sin
+//   revisión eléctrica firmada). Hash recalculado igual; quitando el buzzer da exacto el de L2
+//   (c683f32f…2869), y quitando todo lo que suma la rama, el de la 2.10.0.
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.11.0",
-  hash: "c683f32f6f8d1f19a10330d539ec6909cae23a857fc87529cffef67979092869",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
+  hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03",
+  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
   // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
   // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
   // cada corte de la rama que cambia el hash, nunca se borra un renglón sin cambiar `anterior`.
-  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007"]) }),
+  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"]) }),
 })

@@ -877,14 +877,23 @@ function renderizarMain(
     // instante en bajo es un LED apagado unos microsegundos antes de quedar encendido: no activa
     // nada. Extenderlo a toda salida con reposo en alto es sacar `s.escritura.declarada` de esta
     // condición y recalcular esas huellas: es una decisión, no un descuido.
-    const reposoEnAlto = s.escritura.declarada && s.escritura.nivelReposo === NIVEL_DIGITAL_DE.alto
-    const configurar = reposoEnAlto
-      ? cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);  ${comentario`el reposo ya esta escrito: asi el pin no arranca como salida en bajo`}`
+    //
+    // Decisión del dueño del 2026-12-05 (decisión 4 de la llave con transistor): TODA pieza que
+    // declara cómo se prende arranca apagada, con el reposo escrito ANTES de `pinMode`, también con
+    // el reposo en BAJO (el buzzer por llave: con la base en bajo, la carga no suena). El orden deja
+    // de depender del nivel para las piezas que lo declaran; el LED, que lo saca de la topología,
+    // sigue como siempre. El comentario del `pinMode` dice el nivel que ya quedó escrito.
+    const reposoPrimero = s.escritura.declarada
+    const reposoEnAlto = s.escritura.nivelReposo === NIVEL_DIGITAL_DE.alto
+    const configurar = reposoPrimero
+      ? reposoEnAlto
+        ? cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);  ${comentario`el reposo ya esta escrito: asi el pin no arranca como salida en bajo`}`
+        : cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);  ${comentario`el reposo ya esta escrito antes de hacer el pin salida`}`
       : cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);`
     const dejarEnReposo = cpp`  digitalWrite(${constanteDePin(s.pin)}, ${nivelDe(s.escritura.nivelReposo, "nivelReposo")});  ${comentario`${componente(s.actuador).dato} arranca en reposo (${texto(s.reposo, "reposo")})`}`
-    l.push(reposoEnAlto ? dejarEnReposo : configurar)
+    l.push(reposoPrimero ? dejarEnReposo : configurar)
     const desde = l.length
-    l.push(reposoEnAlto ? configurar : dejarEnReposo)
+    l.push(reposoPrimero ? configurar : dejarEnReposo)
     pasos.push({ papel: "salida", componente: s.pin.componente, pin: s.pin.pin, reposo: s.reposo, lineas: { desde, hasta: l.length } })
   }
   l.push(cpp`}`)

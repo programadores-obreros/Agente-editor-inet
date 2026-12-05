@@ -263,9 +263,13 @@ test("PURO-1 sin el vecindario en el contexto, el evaluador no da por sana ningu
   assert.deepEqual(evaluarRequisito(KC.catalogo.obtenerComponente("pulsador"), {}, {}), [])
 })
 
-test("PURO-2 el catálogo real no cambia en este corte: mismo hash, y ninguna pieza real pide llave todavía", () => {
+// REESCRITO a propósito (L5, 2026-12-05): decía «ninguna pieza real pide llave todavía». Desde L5 la
+// pide el buzzer activo, con los mismos dos requisitos que la carga de prueba de este archivo.
+test("PURO-2 el catálogo real es el fijado, y la única pieza real que pide llave es el buzzer activo, con los mismos requisitos que la carga de prueba", () => {
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  for (const c of K.catalogo.componentes) assert.ok(!c.requisitos.some((r) => r.tipo === "llave-transistor" || r.tipo === "diodo-de-rueda-libre"), c.id)
+  const conLlave = K.catalogo.componentes.filter((c) => c.requisitos.some((r) => r.tipo === "llave-transistor" || r.tipo === "diodo-de-rueda-libre"))
+  assert.deepEqual(conLlave.map((c) => c.id), ["buzzer-activo-5v"])
+  assert.deepEqual(JSON.parse(JSON.stringify(conLlave[0].requisitos)), JSON.parse(JSON.stringify([LLAVE, DIODO])))
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════

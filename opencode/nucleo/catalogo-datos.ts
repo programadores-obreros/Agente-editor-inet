@@ -475,7 +475,38 @@ export const DIODO_1N4007: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007]
+// ── buzzer activo de 5 V (tanda 2, primera carga por llave) ───────────────────────────
+// Decisión del dueño del 2026-12-04: el buzzer va SUELTO, manejado por una llave con un PN2222A y una
+// resistencia de 330 Ω en la base, con diodo 1N4007 también en el buzzer magnético. Se alimenta de
+// 5 V (VIN en el ESP32) y su pata − va al colector: no puede ir directo al pin (pide más corriente
+// de la que da la placa). En la IR el pin se asigna a la pata `llave` (la convención del repo: el pin
+// va en la pieza que lo necesita y los requisitos dicen qué va en el medio); por eso se llama `llave`
+// y no `negativo` («llave en GPIO25» no miente). Con la base en ALTO el NPN conduce y el buzzer suena:
+// `nivelActivo: "alto"` y `encender` en alto (regla 3 de la admisión). Uno por proyecto (revisión
+// de la familia C, §3.2). Sin revisión eléctrica firmada no es oficial ni llega a programa.
+export const BUZZER_ACTIVO_5V: ComponenteDatos = {
+  id: "buzzer-activo-5v",
+  clase: "actuador",
+  terminales: [
+    { id: "positivo", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "llave", rol: "senal", electrica: "digital", direccion: "salida", nivelActivo: "alto" },
+  ],
+  capacidades: [],
+  requisitos: [
+    {
+      tipo: "llave-transistor",
+      enTerminal: "llave",
+      spec: { tipoComponente: "transistor-pn2222a", resistenciaDeBase: { tipoComponente: "resistencia", valor: { valor: 330, unidad: "ohm", magnitud: "resistencia" } } },
+    },
+    { tipo: "diodo-de-rueda-libre", enTerminal: "llave", spec: { tipoComponente: "diodo-1n4007" } },
+  ],
+  acciones: ["encender", "apagar"],
+  escritura: { terminal: "llave", mecanismo: "nivel", nivelDe: { encender: "alto", apagar: "bajo" } },
+  maximoPorProyecto: 1,
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -553,6 +584,8 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // - L2: se agregan `transistor-pn2222a` y `diodo-1n4007` (pasivos de la llave), con los roles nuevos
 //   `base`, `colector` y `emisor` y el aviso de pieza `patas-segun-modelo`. Ninguna pieza anterior
 //   usa los roles ni el aviso nuevos. Sin revisión eléctrica firmada no son oficiales.
+// - L5: se agrega `buzzer-activo-5v`, la primera pieza que pide `llave-transistor` y
+//   `diodo-de-rueda-libre` y que declara `nivelActivo`. Sin revisión eléctrica firmada no es oficial.
 // Cambio MENOR, mismo criterio que 2.8.0 y 2.10.0: cambia el significado de una placa existente. Los
 // proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
 export const VERSION_CATALOGO_MINIMO = "2.11.0"

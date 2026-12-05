@@ -295,5 +295,24 @@
     "problemas": [
       "electrico: sin revisión eléctrica humana"
     ]
+  },
+  {
+    "kind": "componente",
+    "id": "buzzer-activo-5v",
+    "categoria": "actuador",
+    "flags": {
+      "semantico": true,
+      "electrico": false,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": true,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": false,
+    "problemas": [
+      "electrico: sin revisión eléctrica humana"
+    ]
   }
 ]

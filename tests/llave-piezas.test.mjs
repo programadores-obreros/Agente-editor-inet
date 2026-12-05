@@ -124,7 +124,10 @@ test("CAT-1 las dos piezas están con la forma exacta: pasivas, sólo ESP32, nin
   }
 })
 
-test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas da exacto el hash de L1", () => {
+// REESCRITO a propósito (L5, 2026-12-05): decía «sin las dos piezas da exacto el hash de L1». Desde L5
+// el catálogo suma también el buzzer (que pide a las dos); la identidad de L1 sale quitando las tres.
+// Lo que protege sigue igual: las dos piezas son exactamente lo que L2 sumó.
+test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas (y el buzzer de L5) da exacto el hash de L1", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   for (const id of PIEZAS) {
@@ -132,8 +135,8 @@ test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas da exacto
     assert.ok(CATALOGO_FIJADO.sumaSobreAnterior.componentes.includes(id), id)
     assert.ok(!CATALOGO_FIJADO.oficiales.includes(id), `${id} no puede ser oficial sin revisión eléctrica`)
   }
-  const sinLasDos = COMPONENTES_CATALOGO_MINIMO.filter((c) => !PIEZAS.includes(c.id))
-  assert.equal(sinLasDos.length, COMPONENTES_CATALOGO_MINIMO.length - 2)
+  const sinLasDos = COMPONENTES_CATALOGO_MINIMO.filter((c) => !PIEZAS.includes(c.id) && c.id !== "buzzer-activo-5v")
+  assert.equal(sinLasDos.length, COMPONENTES_CATALOGO_MINIMO.length - 3)
   const hash = sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: sinLasDos, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hash, HASH_L1)
   // Control: el mismo cálculo con todo da el hash fijado (si no, la igualdad de arriba no diría nada).

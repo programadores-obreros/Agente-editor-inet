@@ -162,6 +162,8 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // `pinInfo` leído en Chromium real (ver `golden-wokwi.ts`).
   "transistor-pn2222a": "pb-transistor-npn",
   "diodo-1n4007": "pb-diodo",
+  // Buzzer (L5): el `wokwi-buzzer` del bundle vendorizado.
+  "buzzer-activo-5v": "wokwi-buzzer",
 }
 
 /**
@@ -222,6 +224,9 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // Llave con transistor (L2): cada pata del modelo, a la pata con la misma letra en el dibujo.
   "transistor-pn2222a": { emisor: "E", base: "B", colector: "C" },
   "diodo-1n4007": { anodo: "A", catodo: "K" },
+  // Buzzer (L5): en el bundle (sha256 4f860e90…a06d) el pin "1" es la pata de trazo negro (x 7,23 mm)
+  // y el "2" la de trazo rojo (x 9,77 mm): «2» = +, «1» = −. `pinInfo` leído en Chromium headless.
+  "buzzer-activo-5v": { positivo: "2", llave: "1" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

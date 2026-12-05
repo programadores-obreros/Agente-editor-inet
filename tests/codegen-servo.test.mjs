@@ -79,9 +79,13 @@ const SEG = (valor) => ({ valor, unidad: "segundo", magnitud: "tiempo" })
 // El dato: qué declara la pieza y quién lo vigila
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("DAT-1 el servo declara cómo se le escribe, con los números de la revisión eléctrica aprobada; ninguna otra pieza declara escritura", () => {
+// REESCRITO a propósito (llave con transistor L5, 2026-12-05): decía «ninguna otra pieza declara
+// escritura». El buzzer activo declara la suya por NIVEL (#114). Lo que este test protege sigue igual:
+// el servo es la única pieza que se escribe por PROTOCOLO, con sus números.
+test("DAT-1 el servo declara cómo se le escribe, con los números de la revisión eléctrica aprobada; es la única pieza que se escribe por protocolo", () => {
   assert.deepEqual(servoDelCatalogo.escritura, { terminal: "senal", mecanismo: "protocolo", protocolo: PROTOCOLO, periodo: SEG(0.02), pulsoEnMinimo: SEG(0.001), pulsoEnMaximo: SEG(0.002) })
-  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura !== undefined).map((c) => c.id), [SERVO])
+  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura?.mecanismo === "protocolo").map((c) => c.id), [SERVO])
+  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura !== undefined && c.escritura.mecanismo !== "protocolo").map((c) => [c.id, c.escritura.mecanismo]), [["buzzer-activo-5v", "nivel"]])
   assert.deepEqual(Object.keys(PROTOCOLOS_DE_ESCRITURA), [PROTOCOLO])
 })
 

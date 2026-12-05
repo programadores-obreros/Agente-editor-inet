@@ -33,6 +33,8 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // Llave con transistor (L2): textos PROPUESTOS, pendientes de aprobación del dueño.
   "transistor-pn2222a": "Transistor NPN PN2222A",
   "diodo-1n4007": "Diodo 1N4007",
+  // Buzzer (L5): PROPUESTO. «activo» = suena solo con tensión, no hace falta mandarle un tono.
+  "buzzer-activo-5v": "Buzzer activo",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -66,6 +68,8 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // la carga cuando el pin pone la base en alto; el diodo frena el golpe de tensión de una bobina.
   "transistor-pn2222a": ["llave con transistor", "transistor NPN", "corriente de base"],
   "diodo-1n4007": ["diodo de rueda libre", "polaridad"],
+  // Buzzer (L5): PROPUESTOS. Suena mientras tiene tensión; la placa lo prende con una llave.
+  "buzzer-activo-5v": ["salida digital", "llave con transistor", "sonido"],
 }
 
 /**
@@ -94,6 +98,8 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   // entre paréntesis, porque esa pata no se elige.
   "transistor-pn2222a": { base: "base (B)", colector: "colector (C)", emisor: "emisor (E, a GND)" },
   "diodo-1n4007": { anodo: "ánodo", catodo: "cátodo (la raya, a 5 V)" },
+  // Buzzer (L5): PROPUESTOS. La pata + es la más larga y suele venir marcada con «+».
+  "buzzer-activo-5v": { positivo: "pata + (5 V)", llave: "pata − (a la llave)" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como
