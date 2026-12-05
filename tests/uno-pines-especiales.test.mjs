@@ -190,20 +190,27 @@ test("7. el motivo nuevo le llega al alumno con su texto", () => {
   servicio.cerrar()
 })
 
-test("8. identidad: el catálogo activo es el 2.8.0 fijado y la identidad anterior es la 2.7.0", () => {
-  assert.equal(K.catalogo.version, "2.8.0")
+/** La identidad que el corte U-1 reemplazó. Literal: `CATALOGO_FIJADO.anterior` ya no es ella. */
+const IDENTIDAD_270 = Object.freeze({ version: "2.7.0", hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf" })
+
+// REESCRITO A PROPÓSITO en el corte de la familia A (catálogo 2.9.0), como anunciaba el comentario
+// de abajo: decía `version === "2.8.0"` y `anterior` = 2.7.0. Ahora el activo es la 2.9.0 y
+// `anterior` es la 2.8.0 (lo protege `familia-a-contacto.test.mjs`, ID-1). Lo que este test sigue
+// protegiendo de U-1 es que la 2.7.0 quedó atrás: su hash no es el activo.
+test("8. identidad: el catálogo activo es el fijado y la 2.7.0 que U-1 reemplazó ya no es la activa", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  // Estos dos literales valen mientras 2.8.0 sea la versión activa. Cuando el catálogo vuelva a
-  // subir, `anterior` pasa a ser 2.8.0 y este bloque se actualiza junto con el fixture (les pasó
-  // lo mismo a `ck-hcsr04` y `ck-cg1-lectura`): lo que se protege es que el corte U-1 haya
-  // subido la versión y dejado registrada la que reemplazó, no el número para siempre.
-  assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.7.0", hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf" })
-  assert.notEqual(CATALOGO_FIJADO.anterior.hash, K.catalogo.hash, "el dato del UNO entra al hash")
+  // Antes: «Estos dos literales valen mientras 2.8.0 sea la versión activa. Cuando el catálogo
+  // vuelva a subir, `anterior` pasa a ser 2.8.0 y este bloque se actualiza junto con el fixture».
+  assert.notEqual(IDENTIDAD_270.hash, K.catalogo.hash, "el dato del UNO entra al hash")
 })
 
+// REESCRITO A PROPÓSITO en el corte de la familia A: usaba `CATALOGO_FIJADO.anterior`, que era la
+// 2.7.0. Al subir a 2.9.0, `anterior` pasó a ser la 2.8.0, que YA trae el aviso de D13: el test
+// seguía verde, pero dejaba de probar lo que dice su título (un proyecto de ANTES del aviso). Se
+// fija la 2.7.0 literal.
 test("9. un proyecto de UNO guardado con el catálogo 2.7.0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y los avisos nuevos", () => {
-  const { anterior } = CATALOGO_FIJADO
+  const anterior = IDENTIDAD_270
   const { servicio, idComponente, directorio, idProyecto } = proyectoUnoCon("uno-recarga-270", "pulsador", "senal", "D13")
   servicio.cerrar()
   const ruta = join(directorio, `${idProyecto}.json`)

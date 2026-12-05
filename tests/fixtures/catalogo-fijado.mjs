@@ -72,10 +72,20 @@
 // oficiales por su par con el ESP32. La línea de arriba («el UNO sigue SIN ser oficial») describe
 // el estado al cerrar U-1 y se deja como historia.
 
+// 2.9.0 — Familia A (tanda 1 de la meta de 30 piezas, aprobada por el dueño el 2026-12-04): se
+// agregan `sensor-inclinacion`, `final-de-carrera`, `reed` y `boya`, con la forma del
+// `interruptor`. Cambio menor: cuatro tipos más, ningún registro nuevo. `componentesShippeados`
+// suma los cuatro; `oficiales` NO cambia a propósito: ninguna de las cuatro tiene todavía revisión
+// eléctrica humana firmada, y sin ella la admisión no las da por oficiales (cuando el dueño firme
+// sus pares, entrarán como resultado DERIVADO, igual que el interruptor). `anterior` pasa a ser
+// 2.8.0. El hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y antes de
+// tocarlos se comprobó que la misma cuenta daba el hash fijado de la 2.8.0; no se copió de un test
+// en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.8.0",
-  hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130",
-  componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia", "servo-sg90"]),
+  version: "2.9.0",
+  hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.7.0", hash: "9b452f6281c024e16bec0e5be7433c22ecbc092563d73e3401b8c9bf38256fbf" }),
+  anterior: Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" }),
 })

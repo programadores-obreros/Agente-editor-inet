@@ -316,8 +316,10 @@ test("7. este corte habilita SÓLO el servo: ultrasónico y DHT en UNO siguen si
 // El catálogo no cambió
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("8. la revisión es dato de madurez: el catálogo sigue en 2.8.0 con el mismo hash", () => {
-  assert.equal(K.catalogo.version, "2.8.0")
+// REESCRITO A PROPÓSITO en el corte de la familia A: decía «sigue en 2.8.0» con el literal. El
+// catálogo subió a 2.9.0 por las cuatro piezas nuevas, no por esta revisión. Lo que se protege
+// (que firmar una revisión no toca la identidad) es que el activo sea el fijado, sin literal.
+test("8. la revisión es dato de madurez: el catálogo es el fijado, con el mismo hash", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })

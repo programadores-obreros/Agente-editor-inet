@@ -24,6 +24,12 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   hcsr04: "Sensor ultrasónico HC-SR04",
   // CK-SERVO: el micro servo de 9 g y tres cables.
   "servo-sg90": "Servo SG90",
+  // Familia A (contacto seco): textos PROPUESTOS, pendientes de aprobación del dueño. Van en
+  // masculino porque la frase de la regla dice «Mientras el …».
+  "sensor-inclinacion": "Sensor de inclinación",
+  "final-de-carrera": "Final de carrera",
+  reed: "Interruptor reed",
+  boya: "Flotante de nivel",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -47,6 +53,12 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // CK-SERVO: no se prende ni se apaga: va a una posición y se queda ahí. La placa le dice cuál
   // con el ancho de un pulso. Es la primera pieza que puede pedir más corriente de la que da la placa.
   "servo-sg90": ["salida digital", "posición", "ángulo", "ancho de pulso", "alimentación"],
+  // Familia A: los cuatro se leen igual que el interruptor; lo que cambia es qué cierra el
+  // contacto. PROPUESTOS, pendientes del dueño.
+  "sensor-inclinacion": ["entrada digital", "INPUT_PULLUP", "inclinación"],
+  "final-de-carrera": ["entrada digital", "INPUT_PULLUP", "fin de recorrido"],
+  reed: ["entrada digital", "INPUT_PULLUP", "imán"],
+  boya: ["entrada digital", "INPUT_PULLUP", "nivel de líquido"],
 }
 
 /**
@@ -59,6 +71,11 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   resistencia: { a: "pata A", b: "pata B" },
   pulsador: { senal: "señal", gnd: "GND" },
   interruptor: { senal: "señal", gnd: "GND" },
+  // Familia A: dos patas sin polaridad, nombradas como las del interruptor.
+  "sensor-inclinacion": { senal: "señal", gnd: "GND" },
+  "final-de-carrera": { senal: "señal", gnd: "GND" },
+  reed: { senal: "señal", gnd: "GND" },
+  boya: { senal: "señal", gnd: "GND" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
@@ -222,6 +239,16 @@ export const ETIQUETA_DE_ESTADO_BOOLEANO: Readonly<Record<string, Readonly<Recor
   pulsador: { estadoBooleano: { verdadero: "presionado", falso: "suelto" } },
   // D0: mismo significado que el pulsador (verdadero = contacto cerrado), otro rótulo.
   interruptor: { estadoBooleano: { verdadero: "cerrado", falso: "abierto" } },
+  // Familia A: mismo significado que el interruptor (verdadero = contacto cerrado), otro rótulo:
+  // lo que el alumno ve que pasa cuando el contacto se cierra. Textos PROPUESTOS, pendientes de
+  // aprobación del dueño. Los cuatro se leen en «Mientras el … esté ___».
+  // - Inclinación: «derecho» = contacto cerrado se ASUMIÓ sin fuente (dato SW520D-POSICION-01, en
+  //   `nucleo/catalogo-datos.ts`); si la revisión eléctrica dice lo contrario, se dan vuelta acá.
+  "sensor-inclinacion": { estadoBooleano: { verdadero: "derecho", falso: "inclinado" } },
+  "final-de-carrera": { estadoBooleano: { verdadero: "apretado", falso: "suelto" } },
+  reed: { estadoBooleano: { verdadero: "con un imán cerca", falso: "sin un imán cerca" } },
+  // La boya arriba es el nivel alcanzado.
+  boya: { estadoBooleano: { verdadero: "arriba", falso: "abajo" } },
 }
 
 /**
