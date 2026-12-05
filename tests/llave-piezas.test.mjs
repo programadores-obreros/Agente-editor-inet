@@ -24,6 +24,7 @@
 // - sumarle el UNO a las placas del transistor → CAT-1
 // - volver asignable el ánodo del diodo (digital, salida) → CAT-1
 // No se mutó: darle una revisión eléctrica en el anexo (ADM-1 lo afirma; la firma es del dueño).
+// CK-FAMILIA-C (2026-12-05): el dueño la firmó; CAT-2 y ADM-1 se reescribieron (ver su comentario).
 //
 // LO QUE NO PRUEBA: que un PN2222A o un 1N4007 reales sean los de la hoja (nada se probó en una
 // placa); que la docente lea bien el dibujo (el dueño todavía no lo vio en un navegador); la llave
@@ -133,7 +134,10 @@ test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas (y el buz
   for (const id of PIEZAS) {
     assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(id), id)
     assert.ok(CATALOGO_FIJADO.sumaSobreAnterior.componentes.includes(id), id)
-    assert.ok(!CATALOGO_FIJADO.oficiales.includes(id), `${id} no puede ser oficial sin revisión eléctrica`)
+    // REESCRITO a propósito (CK-FAMILIA-C, 2026-12-05): decía «no puede ser oficial sin revisión
+    // eléctrica». El dueño firmó la de las dos en ESP32 y entraron a `oficiales` como resultado
+    // derivado; que lo sean SÓLO por esa firma lo prueba ADM-1 (sin el par, se caen).
+    assert.ok(CATALOGO_FIJADO.oficiales.includes(id), `${id}: con la revisión firmada es oficial`)
   }
   const sinLasDos = COMPONENTES_CATALOGO_MINIMO.filter((c) => !PIEZAS.includes(c.id) && c.id !== "buzzer-activo-5v")
   assert.equal(sinLasDos.length, COMPONENTES_CATALOGO_MINIMO.length - 3)
@@ -147,10 +151,18 @@ test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas (y el buz
 // Admisión
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ADM-1 admitidas en todo salvo lo eléctrico: sin revisión firmada no son oficiales y un proyecto que las usa no genera programa", () => {
+// REESCRITO a propósito (CK-FAMILIA-C, 2026-12-05): afirmaba que el anexo REAL no traía revisión de
+// ninguna de las dos y que por eso no eran oficiales. El dueño firmó las dos en ESP32 («sí, firmo la
+// base de la llave y las tres filas: buzzer, transistor y diodo»), así que esa afirmación pasó a ser
+// falsa. Lo que el test protegía sigue en pie, dicho al revés: lo ÚNICO que les faltaba era lo
+// eléctrico. Con el anexo real son oficiales; sacándoles su par vuelven exactamente a «admitidas en
+// todo salvo lo eléctrico», con un solo problema, y el proyecto que las usa no genera programa.
+// La firma en sí (texto, sha256, quién) la protege `familia-c-revision.test.mjs`.
+test("ADM-1 lo único que les faltaba era lo eléctrico: con la revisión firmada son oficiales, y sin su par vuelven a no serlo y el proyecto no genera programa", () => {
+  const sinElPar = (id) => ({ placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === id && r.placa === ESP32)) })
   for (const id of PIEZAS) {
-    assert.equal(REVISIONES_DEL_ANEXO.componentes.some((r) => r.tipo === id), false, `${id}: el anexo real NO tiene revisión (la firma es del dueño)`)
-    const informe = admitirComponente(K, id)
+    assert.equal(admitirComponente(K, id).officiallySupported, true, `${id}: con el anexo real`)
+    const informe = admitirComponente(K, id, sinElPar(id))
     assert.deepEqual(
       { ...informe.flags, representacion: { ...informe.flags.representacion } },
       { semantico: true, electrico: false, representacion: { wokwi: true }, pedagogia: true, procedencia: true, acciones: null },
@@ -158,11 +170,11 @@ test("ADM-1 admitidas en todo salvo lo eléctrico: sin revisión firmada no son 
     )
     assert.equal(informe.officiallySupported, false, id)
     assert.deepEqual(informe.problemas, ["electrico: sin revisión eléctrica humana"], id)
+    const r = generarPrograma(conLasDos(), K, { revisiones: sinElPar(id) })
+    assert.equal(r.ok, false, id)
+    assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO", id)
+    assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id), [id])
   }
-  const r = generarPrograma(conLasDos(), K)
-  assert.equal(r.ok, false)
-  assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
-  assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id).sort(), [...PIEZAS].sort())
 })
 
 test("ADM-2 persistible ⇒ recargable: el proyecto con las dos piezas unidas vuelve del disco igual", () => {

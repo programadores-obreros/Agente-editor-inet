@@ -65,6 +65,8 @@ const REVISADA_EN_U5 = ["servo-sg90"]
 const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04"]
 /** CK-FAMILIA-A: revisadas en ESP32 DevKit V1 y en ninguna otra placa. */
 const FAMILIA_A_SOLO_ESP32 = ["sensor-inclinacion", "final-de-carrera", "reed", "boya"]
+/** CK-FAMILIA-C: la llave con transistor (buzzer, transistor y diodo), revisada sólo en ESP32 DevKit V1. */
+const LLAVE_SOLO_ESP32 = ["buzzer-activo-5v", "transistor-pn2222a", "diodo-1n4007"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
@@ -359,8 +361,10 @@ test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interrup
   // CK-FAMILIA-A: entraron las cuatro de contacto seco, revisadas SÓLO en ESP32; caen del lado de
   // las que no tienen revisión en el UNO (lo prueba `familia-a-contacto.test.mjs`, GEN-1).
   const conRevision = [...new Set(REVISIONES_DE_COMPONENTE.map((r) => r.tipo))].sort()
-  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO, ...FAMILIA_A_SOLO_ESP32].sort())
-  for (const tipo of FAMILIA_A_SOLO_ESP32) {
+  // CK-FAMILIA-C (2026-12-05): entraron las tres piezas de la llave, revisadas SÓLO en ESP32 (el UNO
+  // no entra en esa firma); caen del mismo lado que la familia A (lo prueba `familia-c-revision.test.mjs`).
+  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO, ...FAMILIA_A_SOLO_ESP32, ...LLAVE_SOLO_ESP32].sort())
+  for (const tipo of [...FAMILIA_A_SOLO_ESP32, ...LLAVE_SOLO_ESP32]) {
     assert.deepEqual(de(tipo).generableEn, [ESP32], tipo)
     assert.equal(de(tipo).porPlaca.find((a) => a.placa === UNO).admitido, false, tipo)
   }
