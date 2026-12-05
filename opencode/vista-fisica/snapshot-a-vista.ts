@@ -629,26 +629,45 @@ interface PiezaAuxiliar {
   readonly ohmios: unknown
 }
 
+/** Las familias de piezas auxiliares, en el orden en que se juntan por defecto. */
+export const FAMILIAS_DE_AUXILIARES = Object.freeze(["serie", "divisor", "llave", "pull"] as const)
+export type FamiliaDeAuxiliares = (typeof FAMILIAS_DE_AUXILIARES)[number]
+
+/**
+ * Rama de integración (2026-12-05): con la llave y la LDR juntas en un proyecto apareció la duda de
+ * si el orden de las familias importa. No importa, y por construcción: cada consumidor agrupa por
+ * ancla (`reordenarParaAdyacencia`) o busca por pieza (`Map` de valor, de zona, de camino), y dos
+ * familias nunca comparten ancla ni pieza (cada fusión exige que la pieza tenga UNA sola conexión,
+ * la de su dueña). Dentro de una familia el orden sí importa (resistencia, transistor, diodo; serie,
+ * masa) y no cambia. `orden` existe para que un test corra todas las permutaciones y compare.
+ */
 function piezasAuxiliares(
-  fusionesSerie: ReadonlyMap<string, FusionSerie>,
-  fusionesDivisor: ReadonlyMap<string, FusionDivisor>,
-  fusionesLlave: ReadonlyMap<string, FusionLlave>,
-  fusionesPull: ReadonlyMap<string, FusionPull>,
+  fusiones: {
+    readonly serie: ReadonlyMap<string, FusionSerie>
+    readonly divisor: ReadonlyMap<string, FusionDivisor>
+    readonly llave: ReadonlyMap<string, FusionLlave>
+    readonly pull: ReadonlyMap<string, FusionPull>
+  },
+  orden: readonly FamiliaDeAuxiliares[] = FAMILIAS_DE_AUXILIARES,
 ): readonly PiezaAuxiliar[] {
-  const lista: PiezaAuxiliar[] = []
-  for (const f of fusionesSerie.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
-  for (const f of fusionesDivisor.values()) {
-    lista.push({ piezaId: f.serieId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosSerie })
-    lista.push({ piezaId: f.masaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosMasa })
+  const deFamilia: Record<FamiliaDeAuxiliares, () => readonly PiezaAuxiliar[]> = {
+    serie: () => [...fusiones.serie.values()].map((f) => ({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })),
+    divisor: () =>
+      [...fusiones.divisor.values()].flatMap((f) => [
+        { piezaId: f.serieId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosSerie },
+        { piezaId: f.masaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosMasa },
+      ]),
+    // Llave con transistor (L4): en el orden en que se lee desde el pin: resistencia, transistor, diodo.
+    llave: () =>
+      [...fusiones.llave.values()].flatMap((f) => [
+        { piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: "llave-transistor" as const, ohmios: f.ohmios },
+        { piezaId: f.transistorId, anclaId: f.componenteId, requisito: "llave-transistor" as const, ohmios: undefined },
+        ...(f.diodoId !== null ? [{ piezaId: f.diodoId, anclaId: f.componenteId, requisito: "diodo-de-rueda-libre" as const, ohmios: undefined }] : []),
+      ]),
+    pull: () => [...fusiones.pull.values()].map((f) => ({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })),
   }
-  // Llave con transistor (L4): en el orden en que se lee desde el pin: resistencia, transistor, diodo.
-  for (const f of fusionesLlave.values()) {
-    lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: "llave-transistor", ohmios: f.ohmios })
-    lista.push({ piezaId: f.transistorId, anclaId: f.componenteId, requisito: "llave-transistor", ohmios: undefined })
-    if (f.diodoId !== null) lista.push({ piezaId: f.diodoId, anclaId: f.componenteId, requisito: "diodo-de-rueda-libre", ohmios: undefined })
-  }
-  for (const f of fusionesPull.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
-  return lista
+  if (orden.length !== FAMILIAS_DE_AUXILIARES.length || FAMILIAS_DE_AUXILIARES.some((f) => !orden.includes(f))) throw new Error(`orden de familias inválido: ${orden.join(", ")}`)
+  return orden.flatMap((familia) => deFamilia[familia]())
 }
 
 /**
@@ -700,9 +719,10 @@ function reordenarParaAdyacencia(componentes: readonly ComponenteVista[], auxili
 /**
  * `conocimiento` es la fachada de Component Knowledge; por defecto, la del propio `catalogo`.
  * Sólo un test la inyecta (p. ej. la fachada de un catálogo de prueba): la vista nunca
- * construye conocimiento propio.
+ * construye conocimiento propio. `ordenDeAuxiliares`, lo mismo: sólo un test lo pasa, para
+ * probar que el resultado no depende del orden de las familias (ver `piezasAuxiliares`).
  */
-export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimientoInyectado?: ComponentKnowledge): ModeloDeVista {
+export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimientoInyectado?: ComponentKnowledge, ordenDeAuxiliares: readonly FamiliaDeAuxiliares[] = FAMILIAS_DE_AUXILIARES): ModeloDeVista {
   const placaId = proyecto.placa
   const placaCatalogo: Placa | undefined = placaId !== null ? catalogo.placas.find((p) => p.id === placaId) : undefined
   const placa: PlacaVista | null = placaCatalogo
@@ -759,7 +779,7 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   const fusionesLlave = resolverFusionesLlave(proyecto, catalogo, terminalesDe)
   // LDR suelta: la fija de un terminal con `resistencia-pull`.
   const fusionesPull = resolverFusionesPull(proyecto, catalogo, terminalesDe)
-  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor, fusionesLlave, fusionesPull)
+  const auxiliares = piezasAuxiliares({ serie: fusionesSerie, divisor: fusionesDivisor, llave: fusionesLlave, pull: fusionesPull }, ordenDeAuxiliares)
 
   // Corrección pedagógica del orquestador (diseño §2, "si visualmente sigue
   // pareciendo colgante → FAIL, aunque los tests estén en verde", verificado real en

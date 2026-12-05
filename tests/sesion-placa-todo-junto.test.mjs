@@ -1,0 +1,210 @@
+// Sesión de prueba en placa (rama de integración, 2026-12-05): TODAS las piezas de la sesión en UN
+// solo proyecto de ESP32, con una regla por actuador.
+//   LDR en GPIO35 con su fija de 4,7 kΩ · buzzer por llave en GPIO25 · ventilador por llave en GPIO26
+//   pote en GPIO34 · SW-520D en GPIO18 · LED en GPIO4 con su resistencia
+//   reglas: SW-520D derecho → buzzer; pote > 50 % → ventilador; luz < 20 % → LED
+//
+// POR QUÉ EXISTE. Cada cadena probó sus piezas por separado. Juntas aparecen cosas que ningún test
+// de una cadena podía ver: cuatro resistencias en el mismo proyecto (la fija de la LDR, dos de base,
+// la del LED) que la vista tiene que fundir cada una con SU dueña; y la lista de piezas auxiliares
+// de la vista, que junta familias de las dos cadenas en un orden que alguien eligió.
+//
+// QUÉ PROTEGE, y con qué se rompe:
+//   TODO  el proyecto queda listo (sólo los avisos de pieza, que no bloquean), genera programa con
+//         el anexo REAL y cada pin del programa es el de la IR.
+//   VIS   cada pieza auxiliar va agrupada con su dueña; la fija de la LDR cuelga del punto medio y
+//         va a GND, nunca a una base; las de base nunca van a GND; ningún GPIO va directo al
+//         terminal de una carga ni a una pieza que no sea la de su dueña. Lo mismo con las piezas
+//         agregadas en el orden inverso (otros ids): no es suerte de numeración.
+//   ORD   las 24 permutaciones del orden de las familias de piezas auxiliares dan la MISMA vista,
+//         byte a byte. Un orden inválido se rechaza (no se dibuja con una familia de menos).
+//   PIO   (opt-in, TECNIA_CODEGEN_PIO=1) compila con PlatformIO, -Wall -Wextra, sin advertencias.
+//
+// LA LDR Y EL GPIO, a propósito: el cable de GPIO35 va al terminal `senal` de la LDR. No es un GPIO
+// «directo a la LDR» sin nada: ese terminal ES el punto medio del divisor, y la fija cuelga del
+// mismo punto hacia GND (así lo diseñó y lo firmó la familia D). Lo que el test exige es que la fija
+// esté ahí, colgada de ESE punto y yendo a GND.
+//
+// LO QUE NO PRUEBA: nada en una placa, en un navegador ni con el agente en una conversación. Que
+// el ESP32 aguante todo junto desde el USB (buzzer y ventilador a la vez en VIN) no lo mide nadie
+// acá: es de la prueba en placa.
+
+import test from "node:test"
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { REPO } from "./phase2-helpers.mjs"
+
+const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
+const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
+const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
+const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/nucleo/validar.ts"))
+const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
+const { proyectarVista, FAMILIAS_DE_AUXILIARES } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
+
+const ESP32 = "esp32-devkit-v1"
+const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
+const verdadero = (tipo) => K.estadosDeEntrada(tipo).find((e) => e.valor === "verdadero").condicion
+
+/**
+ * Cada grupo: sus piezas (nombre local → tipo), y lo que se hace con ellas por nombre local. Los
+ * ids reales salen de un contador que también avanza con conexiones y reglas: por eso todas las
+ * piezas se agregan primero, en el orden de los grupos, y recién después lo demás.
+ */
+const GRUPOS = [
+  { piezas: { ldr: "ldr", fija: "resistencia" }, pines: [["ldr", "senal", "GPIO35"]], uniones: [["fija", "a", "ldr", "senal"]] },
+  { piezas: { buzzer: "buzzer-activo-5v", tBuzzer: "transistor-pn2222a", rBuzzer: "resistencia", dBuzzer: "diodo-1n4007" }, pines: [["buzzer", "llave", "GPIO25"]], uniones: [["buzzer", "llave", "tBuzzer", "colector"], ["tBuzzer", "base", "rBuzzer", "a"], ["buzzer", "llave", "dBuzzer", "anodo"]] },
+  { piezas: { ventilador: "ventilador-5v", tVentilador: "transistor-pn2222a", rVentilador: "resistencia", dVentilador: "diodo-1n4007" }, pines: [["ventilador", "llave", "GPIO26"]], uniones: [["ventilador", "llave", "tVentilador", "colector"], ["tVentilador", "base", "rVentilador", "a"], ["ventilador", "llave", "dVentilador", "anodo"]] },
+  { piezas: { pote: "potenciometro" }, pines: [["pote", "senal", "GPIO34"]], uniones: [] },
+  { piezas: { inclinacion: "sensor-inclinacion" }, pines: [["inclinacion", "senal", "GPIO18"]], uniones: [] },
+  { piezas: { led: "led", rLed: "resistencia" }, pines: [["led", "anodo", "GPIO4"]], uniones: [["rLed", "a", "led", "anodo"]] },
+]
+/** Quién es dueño de cada pieza auxiliar, por nombre local. */
+const DUENA = { fija: "ldr", tBuzzer: "buzzer", rBuzzer: "buzzer", dBuzzer: "buzzer", tVentilador: "ventilador", rVentilador: "ventilador", dVentilador: "ventilador", rLed: "led" }
+
+/** Arma el proyecto con los grupos en ese orden. Devuelve el proyecto y `id`: nombre local → id real. */
+function armar(grupos) {
+  const id = {}
+  const piezas = grupos.flatMap((g) => Object.entries(g.piezas))
+  piezas.forEach(([nombre], i) => (id[nombre] = `cmp-${i}`))
+  const reglas = [
+    { sensor: "inclinacion", cuando: verdadero("sensor-inclinacion"), actuador: "buzzer" },
+    { sensor: "pote", cuando: { capacidad: "posicion", comparador: ">", umbral: PCT(50) }, actuador: "ventilador" },
+    { sensor: "ldr", cuando: { capacidad: "luz", comparador: "<", umbral: PCT(20) }, actuador: "led" },
+  ]
+  const ops = [
+    ["SetPlaca", { placa: ESP32 }],
+    ...piezas.map(([, tipo]) => ["AgregarComponente", { tipo }]),
+    ...grupos.flatMap((g) => g.pines.map(([n, terminal, pin]) => ["AsignarPin", { componente: id[n], terminal, pin }])),
+    ...grupos.flatMap((g) => g.uniones.map(([a, ta, b, tb]) => ["Conectar", { desde: { componente: id[a], terminal: ta }, hasta: { componente: id[b], terminal: tb } }])),
+    ...reglas.map((r) => ["SetComportamiento", { comportamiento: { cuando: { sensor: id[r.sensor], ...r.cuando }, entonces: { actuador: id[r.actuador], accion: "encender" } } }]),
+  ]
+  let p = crearProyecto({ catalogoVersion: K.catalogo.version, catalogoHash: K.catalogo.hash, generadorId: () => "proyecto-sesion-todo-junto", ahora: () => "2026-12-05T00:00:00.000Z" })
+  ops.forEach(([tipo, payload], i) => {
+    const r = ejecutarOperacion(p, { idOperacion: `op-${i}`, actor: "agente", baseRevision: p.revision, tipo, payload }, K.catalogo)
+    if (!r.ok) assert.fail(`${tipo}: ${JSON.stringify(r.motivos)}`)
+    p = r.proyecto
+  })
+  return { p, id }
+}
+
+const DIRECTO = armar(GRUPOS)
+const INVERSO = armar([...GRUPOS].reverse())
+
+test("TODO-1 todo junto en ESP32: listo, sin nada que bloquee (sólo los avisos de pieza), y con programa del anexo real con cada pin de la IR", () => {
+  for (const { p, id } of [DIRECTO, INVERSO]) {
+    const motivos = validarProyecto(p, K.catalogo)
+    assert.deepEqual(motivos.filter((m) => m.severidad === "blocking"), [])
+    assert.deepEqual(motivos.map((m) => [m.codigo, m.datos?.aviso]).sort(), [["AVISO_DE_COMPONENTE", "montaje-invertido-no-detectable"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"]])
+    assert.equal(derivarReadiness(p, motivos).listo, true)
+    const g = generarPrograma(p, K)
+    assert.equal(g.ok, true, JSON.stringify(g.error ?? null))
+    const main = g.archivos["src/main.cpp"]
+    for (const [nombre, terminal, numero] of [["ldr", "senal", 35], ["buzzer", "llave", 25], ["ventilador", "llave", 26], ["pote", "senal", 34], ["inclinacion", "senal", 18], ["led", "anodo", 4]]) {
+      const constante = `PIN_${id[nombre].toUpperCase().replace("-", "_")}_${terminal.toUpperCase()}`
+      assert.match(main, new RegExp(`static const uint8_t ${constante} = ${numero};`), `${nombre}: ${constante}`)
+      assert.match(main, new RegExp(`digitalWrite\\(${constante}|conversor_sumar\\(${constante}|digitalRead\\(${constante}`), `${nombre}: el programa usa su pin`)
+    }
+    // Tres reglas, tres salidas: cada actuador se escribe en el loop.
+    assert.equal(main.match(/digitalWrite\(PIN_[A-Z0-9_]+, beh_\d+ \? HIGH : LOW\);/g)?.length, 3)
+  }
+})
+
+/** Los cables de la vista, en `componente.terminal`, `pin:GPIOxx` o `riel:XX`. */
+const extremo = (e) => (e.tipo === "pinPlaca" ? `pin:${e.pinSemantico}` : e.tipo === "rielFijo" ? `riel:${e.destino}` : `${e.componente}.${e.terminal}`)
+const cablesDe = (v) => v.cables.map((c) => [extremo(c.desde), extremo(c.hasta)])
+
+test("VIS-1 cada pieza auxiliar va agrupada con SU dueña, y cada pin llega a donde debe: a la pata libre de su resistencia, o al punto medio de la LDR", () => {
+  for (const { p, id } of [DIRECTO, INVERSO]) {
+    const v = proyectarVista(p, K.catalogo)
+    const agrupado = Object.fromEntries(v.componentes.map((c) => [c.id, c.agrupadoCon ?? null]))
+    for (const [aux, duena] of Object.entries(DUENA)) assert.equal(agrupado[id[aux]], id[duena], `${aux} agrupada con ${duena}`)
+    for (const n of ["ldr", "buzzer", "ventilador", "pote", "inclinacion", "led"]) assert.equal(agrupado[id[n]], null, `${n} no es auxiliar de nadie`)
+    // Cada auxiliar queda justo antes de su dueña o de otra auxiliar de la misma dueña (adyacencia).
+    const orden = v.componentes.map((c) => c.id)
+    for (const [aux, duena] of Object.entries(DUENA)) {
+      const siguientes = orden.slice(orden.indexOf(id[aux]) + 1)
+      const hastaLaDuena = siguientes.slice(0, siguientes.indexOf(id[duena]))
+      assert.ok(siguientes.includes(id[duena]), `${aux} va antes de ${duena}`)
+      for (const entre of hastaLaDuena) assert.equal(agrupado[entre], id[duena], `${aux}: entre ella y ${duena} sólo hay piezas de ${duena}`)
+    }
+    const cables = cablesDe(v)
+    const delPin = (gpio) => cables.filter(([a, b]) => a === `pin:${gpio}` || b === `pin:${gpio}`).map(([a, b]) => (a === `pin:${gpio}` ? b : a))
+    assert.deepEqual(delPin("GPIO25"), [`${id.rBuzzer}.b`], "buzzer: el pin va a la pata libre de SU resistencia de base")
+    assert.deepEqual(delPin("GPIO26"), [`${id.rVentilador}.b`], "ventilador: el pin va a la pata libre de SU resistencia de base")
+    assert.deepEqual(delPin("GPIO4"), [`${id.rLed}.b`], "LED: el pin va a la pata libre de SU resistencia")
+    assert.deepEqual(delPin("GPIO35"), [`${id.ldr}.senal`], "LDR: el pin va al punto medio del divisor")
+    assert.deepEqual(delPin("GPIO34"), [`${id.pote}.senal`])
+    assert.deepEqual(delPin("GPIO18"), [`${id.inclinacion}.senal`])
+    // Ningún pin a un terminal de carga, ni a la pata de una resistencia que no es libre.
+    const tieneCable = (x, y) => cables.some(([a, b]) => (a === x && b === y) || (a === y && b === x))
+    for (const gpio of ["GPIO4", "GPIO18", "GPIO25", "GPIO26", "GPIO34", "GPIO35"]) {
+      for (const destino of delPin(gpio)) assert.ok(![`${id.buzzer}.llave`, `${id.ventilador}.llave`, `${id.led}.anodo`].includes(destino), `${gpio} directo a una carga: ${destino}`)
+    }
+    // La fija de la LDR: una pata en el punto medio, la otra a GND; nunca a una base.
+    assert.ok(tieneCable(`${id.fija}.a`, `${id.ldr}.senal`))
+    assert.ok(tieneCable(`${id.fija}.b`, "riel:GND"))
+    for (const t of [id.tBuzzer, id.tVentilador]) for (const pata of ["a", "b"]) assert.ok(!tieneCable(`${id.fija}.${pata}`, `${t}.base`), "la fija de la LDR no es resistencia de base")
+    // Las de base: una pata en SU base, la otra al pin; nunca a GND ni al punto medio de la LDR.
+    for (const [r, t] of [[id.rBuzzer, id.tBuzzer], [id.rVentilador, id.tVentilador]]) {
+      assert.ok(tieneCable(`${r}.a`, `${t}.base`))
+      for (const pata of ["a", "b"]) {
+        assert.ok(!tieneCable(`${r}.${pata}`, "riel:GND"), `${r}.${pata} no va a GND`)
+        assert.ok(!tieneCable(`${r}.${pata}`, `${id.ldr}.senal`), `${r}.${pata} no va a la LDR`)
+      }
+    }
+    assert.ok(!cables.some(([a, b]) => [a, b].includes(`${id.rBuzzer}.a`) && [a, b].includes(`${id.tVentilador}.base`)), "la base de un transistor no se cruza con la del otro")
+    // El valor de cada resistencia, el de SU requisito.
+    const valor = Object.fromEntries(v.componentes.map((c) => [c.id, c.atributos?.value ?? null]))
+    assert.equal(valor[id.fija], "4700")
+    assert.equal(valor[id.rBuzzer], "330")
+    assert.equal(valor[id.rVentilador], "330")
+  }
+})
+
+/** Todas las permutaciones de una lista. */
+const permutaciones = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutaciones([...xs.slice(0, i), ...xs.slice(i + 1)]).map((resto) => [x, ...resto])))
+
+test("ORD-1 el orden de las familias de piezas auxiliares no cambia la vista: las 24 permutaciones dan lo mismo, byte a byte; un orden incompleto se rechaza", () => {
+  assert.deepEqual([...FAMILIAS_DE_AUXILIARES], ["serie", "divisor", "llave", "pull"])
+  const todas = permutaciones([...FAMILIAS_DE_AUXILIARES])
+  assert.equal(todas.length, 24)
+  for (const { p } of [DIRECTO, INVERSO]) {
+    const base = JSON.stringify(proyectarVista(p, K.catalogo))
+    assert.equal(JSON.stringify(proyectarVista(p, K.catalogo, undefined, [...FAMILIAS_DE_AUXILIARES])), base, "control: el orden por defecto pasado a mano es el mismo")
+    for (const orden of todas) assert.equal(JSON.stringify(proyectarVista(p, K.catalogo, undefined, orden)), base, orden.join(","))
+    // El pedido del coordinador, explícito: primero la LDR, después la llave.
+    assert.equal(JSON.stringify(proyectarVista(p, K.catalogo, undefined, ["pull", "llave", "divisor", "serie"])), base)
+  }
+  assert.throws(() => proyectarVista(DIRECTO.p, K.catalogo, undefined, ["serie", "divisor", "llave"]), /orden de familias inválido/)
+  assert.throws(() => proyectarVista(DIRECTO.p, K.catalogo, undefined, ["serie", "divisor", "llave", "llave"]), /orden de familias inválido/)
+})
+
+const ACTIVO = process.env.TECNIA_CODEGEN_PIO === "1"
+test(
+  "PIO-1 todo junto compila con PlatformIO (espressif32 fijado), con -Wall -Wextra y sin una sola advertencia en el programa",
+  { skip: ACTIVO ? false : "opt-in: TECNIA_CODEGEN_PIO=1 (necesita PlatformIO instalado)", timeout: 15 * 60 * 1000 },
+  async () => {
+    const { pioCandidatos } = await import(join(REPO, "opencode/tool/platformio.ts"))
+    const g = generarPrograma(DIRECTO.p, K)
+    assert.equal(g.ok, true)
+    const dir = mkdtempSync(join(tmpdir(), "tecnia-todo-junto-"))
+    try {
+      for (const [ruta, contenido] of Object.entries(g.archivos)) {
+        mkdirSync(join(dir, ruta, ".."), { recursive: true })
+        writeFileSync(join(dir, ruta), contenido)
+      }
+      const pio = process.env.TECNIA_PIO_BIN ?? pioCandidatos().find((c) => existsSync(c)) ?? "pio"
+      const corrida = spawnSync(pio, ["run", "-v", "-d", dir, "-e", g.environment], { encoding: "utf8", env: { ...process.env, PLATFORMIO_SETTING_ENABLE_TELEMETRY: "no", PLATFORMIO_BUILD_FLAGS: "-Wall -Wextra" }, maxBuffer: 64 * 1024 * 1024 })
+      const log = `${corrida.stdout ?? ""}${corrida.stderr ?? ""}`
+      assert.equal(corrida.status, 0, log.slice(-4000))
+      // El instrumento: los flags llegaron a la línea que compila main.cpp (si no, «sin advertencias» no dice nada).
+      assert.ok(log.split("\n").some((l) => l.includes("src/main.cpp") && l.includes("-Wall") && l.includes("-Wextra")), "los flags no llegaron a main.cpp")
+      assert.deepEqual(log.split("\n").filter((l) => /src\/main\.cpp:\d+:\d+: warning/.test(l)), [])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+)
