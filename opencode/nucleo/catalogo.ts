@@ -212,8 +212,11 @@ export interface Requisito {
   readonly tipo: "resistencia-serie" | "adaptacion-nivel" | "capacidad-pin" | "resistencia-pull" | "componente-auxiliar"
   readonly enTerminal?: string
   /** `serie`/`aMasa` (CK-HCSR04, requisito `adaptacion-nivel`): los dos valores del divisor, la
-   * pieza entre el terminal y el pin y la pieza entre el pin y masa. */
-  readonly spec: Readonly<Record<string, unknown>> & { readonly tipoComponente?: string; readonly valor?: Cantidad; readonly serie?: Cantidad; readonly aMasa?: Cantidad }
+   * pieza entre el terminal y el pin y la pieza entre el pin y masa.
+   * `hacia` (requisito `resistencia-pull`): a qué riel va la otra pata de la pieza pedida
+   * (`RIELES_DE_PULL`). Es lo que el requisito SIGNIFICA: la IR no tiene nodos de riel, así que el
+   * motor no lo puede ver montado (ver `evaluarRequisito`). */
+  readonly spec: Readonly<Record<string, unknown>> & { readonly tipoComponente?: string; readonly valor?: Cantidad; readonly serie?: Cantidad; readonly aMasa?: Cantidad; readonly hacia?: string }
 }
 
 /**
@@ -579,13 +582,28 @@ export function construirCatalogo(datos: DatosCatalogo, hasher: (texto: string) 
 /** Tipos de requisito con evaluador REAL en `evaluarRequisito` (abajo). La admisión de
  * componentes (`conocimiento/admision.ts`) no da por verificado un requisito cuyo tipo
  * no esté acá: nunca se finge una validación que el motor no hace. */
-export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie", "adaptacion-nivel"])
+export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie", "adaptacion-nivel", "resistencia-pull"])
 
-/** Qué tipo de pieza pide un requisito «resistencia-serie». Una sola definición: la usan
- * `evaluarRequisito` (¿hay alguna?) y `validar-tecnico.ts` (¿es propia de este componente?),
- * y si cada una tuviera su propio valor por defecto podrían no coincidir. */
+/** Qué tipo de pieza pide un requisito «resistencia-serie» (y «resistencia-pull», que se arma con
+ * una pieza igual). Una sola definición: la usan `evaluarRequisito` (¿hay alguna?) y
+ * `validar-tecnico.ts` (¿es propia de este componente?), y si cada una tuviera su propio valor por
+ * defecto podrían no coincidir. */
 export function tipoDePiezaEnSerie(req: Requisito): string {
   return typeof req.spec.tipoComponente === "string" ? req.spec.tipoComponente : "resistencia"
+}
+
+/**
+ * Requisito `resistencia-pull` (LDR suelta, tanda 3; addendum «sueltas primero» §2-§3, opción (b)):
+ * a qué riel puede ir la otra pata de la resistencia fija. Sólo los dos de la lógica: GND (la fija
+ * abajo) o VLOGICA (la fija arriba). Otro riel (5 V en una placa de 3,3 V) no arma un divisor que
+ * la placa pueda leer sin riesgo, y no se admite.
+ */
+export const RIELES_DE_PULL = Object.freeze(["GND", "VLOGICA"] as const)
+
+/** Los requisitos que piden una pieza PROPIA colgada de un terminal: la del LED en serie y la fija
+ * de un divisor `resistencia-pull`. Una pieza que cumple uno de éstos no puede cumplir otro. */
+export function pideUnaPiezaPropia(req: Requisito): boolean {
+  return req.tipo === "resistencia-serie" || req.tipo === "resistencia-pull"
 }
 
 /**
@@ -704,7 +722,30 @@ export function evaluarRequisito(
         }
         break
       }
-      // "capacidad-pin"/"resistencia-pull"/"componente-auxiliar": sin evidencia real
+      // LDR suelta (tanda 3; addendum «sueltas primero», opción (b) del 2026-12-04): la pieza es la
+      // mitad de un divisor de tensión y la otra mitad es una resistencia fija PROPIA entre el
+      // terminal y el riel `spec.hacia`. Acá sólo se mira que haya una pieza del tipo pedido en el
+      // terminal, igual que «resistencia-serie»; que sea propia (no compartida, no puenteada, una
+      // sola, con la otra pata libre para ir al riel) lo mira `validar-tecnico.ts`, que camina la IR.
+      // No depende de la placa: sin la fija el pin lee siempre un riel, en cualquier placa.
+      // LO QUE NO SE VERIFICA (deuda LDR-PULL-01): el VALOR de la resistencia (la pieza no tiene
+      // valor en el catálogo) ni que su otra pata vaya de verdad al riel (la IR no tiene nodos de
+      // riel). El valor y el riel viajan en el motivo para que la vista los diga.
+      case "resistencia-pull": {
+        const tipoEsperado = tipoDePiezaEnSerie(req)
+        const conectados = (req.enTerminal ? conectadosPorTerminal[req.enTerminal] : undefined) ?? []
+        if (!conectados.includes(tipoEsperado)) {
+          motivos.push({
+            codigo: "REQUISITO_INSATISFECHO",
+            categoria: "componente",
+            severidad: "blocking",
+            clasificacion: "representable",
+            datos: { componente: catalogoComponente.id, requisito: req.tipo, terminal: req.enTerminal, esperado: tipoEsperado, valor: req.spec.valor, hacia: req.spec.hacia },
+          })
+        }
+        break
+      }
+      // "capacidad-pin"/"componente-auxiliar": sin evidencia real
       // hoy en el set mínimo de Fase 1 (ningún componente shippeado los declara) — el
       // caso queda en el vocabulario del tipo para no reinventarlo en Gate 4+, pero no
       // se implementa una rama sin un requisito real que la ejercite (mismo criterio

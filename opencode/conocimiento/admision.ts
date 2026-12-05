@@ -19,7 +19,7 @@
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
 import type { Cantidad, ComponenteCatalogo, LecturaAnalogica, PuntoDeCurva, Requisito } from "../nucleo/catalogo.ts"
-import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion } from "../nucleo/catalogo.ts"
+import { DEFINICIONES_ACCION, RIELES_DE_PULL, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
 import { AVISOS_DE_COMPONENTE, CLASES, CURVAS_ANALOGICAS, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
@@ -197,7 +197,61 @@ function chequearRequisito(componente: ComponenteCatalogo, requisito: Requisito,
       }
     }
   }
+  // LDR suelta (tanda 3): la fija de un divisor se declara entera. Dice con qué pieza se arma, su
+  // valor en ohm (que el motor no verifica pero el dibujo muestra) y a qué riel va su otra pata.
+  if (requisito.tipo === "resistencia-pull") {
+    if (typeof requisito.spec.tipoComponente !== "string") {
+      problemas.push(`electrico: el requisito "resistencia-pull" no dice con qué pieza se arma (tipoComponente)`)
+      ok = false
+    }
+    const valor = requisito.spec.valor
+    if (valor === undefined || !esCantidadValida(valor) || valor.unidad !== "ohm" || valor.valor <= 0) {
+      problemas.push(`electrico: el requisito "resistencia-pull" no trae un valor en ohm válido`)
+      ok = false
+    }
+    if (!(RIELES_DE_PULL as readonly unknown[]).includes(requisito.spec.hacia)) {
+      problemas.push(`electrico: el requisito "resistencia-pull" no dice a qué riel va la fija (hacia: "${String(requisito.spec.hacia)}")`)
+      ok = false
+    }
+  }
   return ok
+}
+
+/**
+ * LDR suelta (tanda 3; addendum «sueltas primero» §3): el sentido de la curva se CHEQUEA contra el
+ * montaje, no se cree. Un `resistencia-pull` arma un divisor con la pieza: en el terminal, la pieza
+ * va a un riel y la fija al otro. Lo que se exige, con `hacia` de la fija:
+ * - el terminal es una entrada analógica (lo que se lee es la tensión del punto medio);
+ * - la pieza tiene exactamente UNA pata más, que va al riel OPUESTO a `hacia` (si van las dos al
+ *   mismo riel no hay divisor: el pin lee ese riel siempre);
+ * - toda lectura analógica de ese terminal tiene la curva en el sentido del montaje. Con la fija a
+ *   GND, cuanto más conduce la pieza, más sube la tensión: la curva SUBE. Con la fija a VLOGICA,
+ *   BAJA. La regla supone que la capacidad crece cuando la pieza conduce más (la luz en una LDR, la
+ *   temperatura en un NTC); una pieza al revés de eso no puede usar este requisito sin otro dato.
+ * Una contradicción no se admite: el recorrido del umbral calcula el comparador desde la curva, así
+ * que curva, requisito y comparador quedan atados a un mismo dato.
+ */
+function problemasDeResistenciaPull(componente: ComponenteCatalogo, requisito: Requisito): readonly string[] {
+  const problemas: string[] = []
+  const terminal = componente.terminales.find((t) => t.id === requisito.enTerminal)
+  if (!terminal) return problemas // el requisito apuntando a un terminal inexistente ya lo marca `chequearRequisito`
+  if (terminal.electrica !== "analogica" || terminal.direccion !== "entrada") problemas.push(`el requisito "resistencia-pull" está en un terminal que no es una entrada analógica "${terminal.id}"`)
+  const hacia = requisito.spec.hacia
+  if (hacia !== "GND" && hacia !== "VLOGICA") return problemas // sin riel no hay sentido que chequear (lo marca `chequearRequisito`)
+  const opuesto = hacia === "GND" ? "VLOGICA" : "GND"
+  const otras = componente.terminales.filter((t) => t.id !== terminal.id)
+  if (otras.length !== 1 || otras[0]?.asignable !== false || otras[0]?.destinoFijo !== opuesto) {
+    problemas.push(`el requisito "resistencia-pull" pide la fija hacia ${hacia} y la pieza no tiene una sola pata más, al riel ${opuesto}: no hay divisor`)
+  }
+  for (const capacidad of componente.capacidades) {
+    const lectura = capacidad.lectura
+    if (lectura?.mecanismo !== "analogica" || lectura.terminal !== terminal.id) continue
+    const [a, b] = lectura.curva?.puntos ?? []
+    if (a === undefined || b === undefined || a.escala === b.escala) continue // una curva rota ya la marca la lectura analógica
+    const sube = (b.valor.valor - a.valor.valor) / (b.escala - a.escala) > 0
+    if (sube !== (hacia === "GND")) problemas.push(`capacidad "${capacidad.id}": la curva ${sube ? "sube" : "baja"} y la fija va a ${hacia}: con ese montaje tiene que ${hacia === "GND" ? "subir" : "bajar"}`)
+  }
+  return problemas
 }
 
 /**
@@ -386,6 +440,8 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       if (primera && !(primera.rango?.min?.valor < primera.rango?.max?.valor)) fallaSemantica("escritura: el rango de las propiedades no tiene ancho")
     }
   }
+  // LDR suelta (tanda 3): un divisor con una fija tiene que ser coherente con su curva.
+  for (const r of componente.requisitos) if (r.tipo === "resistencia-pull") for (const texto of problemasDeResistenciaPull(componente, r)) fallaSemantica(texto)
   const placasCompatibles = componente.compatibilidades?.placas ?? []
   for (const p of placasCompatibles) if (!conocimiento.placa(p)) fallaSemantica(`compatibilidad con placa inexistente "${p}"`)
 

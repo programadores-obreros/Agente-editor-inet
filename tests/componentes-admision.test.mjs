@@ -199,9 +199,12 @@ function catalogoCon(componentes) {
   return construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
 }
 
+// REESCRITO A PROPÓSITO (LDR suelta, 2026-12-05): usaba «resistencia-pull» como el requisito sin
+// evaluador. Ese corte le dio evaluador, así que el caso pasó a «componente-auxiliar», que sigue sin
+// él. Lo que se fija es lo mismo: un tipo que el motor no evalúa apaga `electrico`.
 test("F7 sensibilidad: un requisito sin evaluador apaga `electrico` (no se finge validación)", () => {
   const led = COMPONENTES_CATALOGO_MINIMO.find((c) => c.id === "led")
-  const ledConPull = { ...led, requisitos: [...led.requisitos, { tipo: "resistencia-pull", enTerminal: "anodo", spec: {} }] }
+  const ledConPull = { ...led, requisitos: [...led.requisitos, { tipo: "componente-auxiliar", enTerminal: "anodo", spec: {} }] }
   const otro = crearConocimiento(catalogoCon(COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === "led" ? ledConPull : c))))
   const informe = admitirComponente(otro, "led")
   assert.equal(informe.flags.electrico, false)
