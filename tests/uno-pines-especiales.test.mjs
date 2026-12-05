@@ -243,14 +243,19 @@ test("9. un proyecto de UNO guardado con el catálogo 2.7.0 recarga, conserva cr
 // huella cruda se movió, como tenía que pasar. Ahora se compara la MISMA huella con esa restricción
 // quitada (prueba de que U-1 no tocó el ESP32 y de que CK-FAMILIA-A tocó sólo eso), y se afirma
 // aparte que la restricción nueva está en GPIO0 y en ningún otro pin.
-test("10. el ESP32 no cambia por U-1: sus pines, restricciones y pool quedan idénticos (salvo la restricción de GPIO0 de CK-FAMILIA-A)", () => {
+// REESCRITO OTRA VEZ en la llave con transistor (2.11.0, 2026-12-05): la restricción `altoAlArrancar`
+// (GPIO0, 1, 3, 5, 14 y 15) también es posterior a U-1. Se quita igual que la de la familia A, y se
+// afirma aparte en qué pines está: la huella de 2.7.0 sigue probando que U-1 no tocó el ESP32.
+test("10. el ESP32 no cambia por U-1: sus pines, restricciones y pool quedan idénticos (salvo las restricciones posteriores: GPIO0 de CK-FAMILIA-A y `altoAlArrancar` de la llave)", () => {
   const pines = K.placa(ESP32).pines
   // Huella de `JSON.stringify(pines)` medida en el commit 8f9eaeb (catálogo 2.7.0), ANTES de este
   // corte, con el mismo cálculo. Cubre id, banco, número, etiquetas, capacidades, restricciones y
   // pool de los 32 pines: cualquier cambio en el ESP32 la mueve.
   assert.equal(pines.length, 32)
   assert.deepEqual(pines.filter((p) => p.restricciones.includes("arranqueEnBajoSinPrograma")).map((p) => p.id), ["GPIO0"])
-  const sinLaDeFamiliaA = pines.map((p) => ({ ...p, restricciones: p.restricciones.filter((r) => r !== "arranqueEnBajoSinPrograma") }))
+  assert.deepEqual(pines.filter((p) => p.restricciones.includes("altoAlArrancar")).map((p) => p.id), ["GPIO0", "GPIO1", "GPIO3", "GPIO5", "GPIO14", "GPIO15"])
+  const posteriores = ["arranqueEnBajoSinPrograma", "altoAlArrancar"]
+  const sinLaDeFamiliaA = pines.map((p) => ({ ...p, restricciones: p.restricciones.filter((r) => !posteriores.includes(r)) }))
   assert.equal(createHash("sha256").update(JSON.stringify(sinLaDeFamiliaA)).digest("hex"), "677ad85ed7b1943e0c5d86591f3e69df796362c8f3f3df9ba47e6a3359dfd6a4")
   // Y, legible: la restricción nueva es sólo del UNO.
   assert.ok(!pines.some((p) => p.restricciones.includes("ledDePlaca")), "ningún pin del ESP32 lleva ledDePlaca")

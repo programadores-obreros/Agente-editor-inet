@@ -85,6 +85,16 @@ export interface TerminalDatos {
    */
   readonly nivelDeSalida?: string
   /**
+   * Llave con transistor (corte L1): con ESTE nivel en el pin, la pieza consume o actúa (una carga
+   * manejada por una llave NPN a masa se prende con el pin en alto). Es un hecho de la pieza, no de
+   * su escritura: un terminal que todavía no genera programa igual tiene que quedar protegido. Lo
+   * consume `evaluarRestriccionesPin`: un terminal activo en alto no puede ir a un pin
+   * `altoAlArrancar`, porque la pieza se prendería sola antes de que corra el programa. Entra al
+   * hash. Ausente = la pieza no declara un nivel que la active (un LED no lo declara: su nivel sale
+   * de la forma, y en GPIO5 sigue como siempre).
+   */
+  readonly nivelActivo?: NivelLogico
+  /**
    * Sentido eléctrico real del terminal — NO se infiere del `rol` (un rol es un
    * nombre de dominio, no una propiedad eléctrica): un ánodo de LED necesariamente
    * empuja corriente ("salida"), pero un terminal "senal" puede ser cualquiera de
@@ -162,11 +172,25 @@ export interface Capacidad {
  * "no verificado por el motor" en la admisión (nunca se finge que se valida).
  */
 export interface Requisito {
-  readonly tipo: "resistencia-serie" | "adaptacion-nivel" | "capacidad-pin" | "resistencia-pull" | "componente-auxiliar"
+  /**
+   * Llave con transistor (L3): `llave-transistor` (la pata de control de la carga va al colector de
+   * un transistor de `spec.tipoComponente`, con el emisor a GND y la base al pin por una pieza de
+   * `spec.resistenciaDeBase.tipoComponente`) y `diodo-de-rueda-libre` (un diodo de
+   * `spec.tipoComponente` con el ánodo en la pata de control). Ver `evaluarLlaveTransistor`.
+   */
+  readonly tipo: "resistencia-serie" | "adaptacion-nivel" | "llave-transistor" | "diodo-de-rueda-libre" | "capacidad-pin" | "resistencia-pull" | "componente-auxiliar"
   readonly enTerminal?: string
   /** `serie`/`aMasa` (CK-HCSR04, requisito `adaptacion-nivel`): los dos valores del divisor, la
-   * pieza entre el terminal y el pin y la pieza entre el pin y masa. */
-  readonly spec: Readonly<Record<string, unknown>> & { readonly tipoComponente?: string; readonly valor?: Cantidad; readonly serie?: Cantidad; readonly aMasa?: Cantidad }
+   * pieza entre el terminal y el pin y la pieza entre el pin y masa.
+   * `resistenciaDeBase` (llave con transistor): con qué pieza va la base al pin y de qué valor. El
+   * valor viaja para el texto y la vista; el motor no lo comprueba (igual que los 220 Ω del LED). */
+  readonly spec: Readonly<Record<string, unknown>> & {
+    readonly tipoComponente?: string
+    readonly valor?: Cantidad
+    readonly serie?: Cantidad
+    readonly aMasa?: Cantidad
+    readonly resistenciaDeBase?: { readonly tipoComponente?: string; readonly valor?: Cantidad }
+  }
 }
 
 /**
@@ -383,7 +407,7 @@ export interface DatosCatalogo {
 // dato de presentación no puede colarse por accidente.
 //
 // ENTRA: ids de tipo, clase, terminales (rol, eléctrica, dirección, requisitos de pin,
-// destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
+// destinoFijo, nivelDeSalida, nivelActivo) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
 // requisitos con su `Cantidad`, acciones declaradas, propiedades declaradas, máximo por proyecto,
 // avisos, compatibilidades, placas (pines
 // con capacidades/restricciones/pool, terminales de potencia, destinos de riel, i2c,
@@ -411,6 +435,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
     nivelDeSalida: terminal.nivelDeSalida,
+    nivelActivo: terminal.nivelActivo,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
   })
@@ -528,13 +553,21 @@ export function construirCatalogo(datos: DatosCatalogo, hasher: (texto: string) 
 /** Tipos de requisito con evaluador REAL en `evaluarRequisito` (abajo). La admisión de
  * componentes (`conocimiento/admision.ts`) no da por verificado un requisito cuyo tipo
  * no esté acá: nunca se finge una validación que el motor no hace. */
-export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie", "adaptacion-nivel"])
+export const TIPOS_DE_REQUISITO_CON_EVALUADOR: ReadonlySet<Requisito["tipo"]> = new Set(["resistencia-serie", "adaptacion-nivel", "llave-transistor", "diodo-de-rueda-libre"])
 
 /** Qué tipo de pieza pide un requisito «resistencia-serie». Una sola definición: la usan
  * `evaluarRequisito` (¿hay alguna?) y `validar-tecnico.ts` (¿es propia de este componente?),
  * y si cada una tuviera su propio valor por defecto podrían no coincidir. */
 export function tipoDePiezaEnSerie(req: Requisito): string {
   return typeof req.spec.tipoComponente === "string" ? req.spec.tipoComponente : "resistencia"
+}
+
+/** Llave con transistor (L3): con qué pieza va la base al pin y de qué valor, tal como lo declara el
+ * requisito `llave-transistor` (sin valores por defecto: lo que falta, falta). Una sola lectura del
+ * spec, para el evaluador y para la admisión. */
+export function piezaDeBase(req: Requisito): { readonly tipoComponente?: string; readonly valor?: Cantidad } {
+  const deBase = req.spec.resistenciaDeBase
+  return { tipoComponente: typeof deBase?.tipoComponente === "string" ? deBase.tipoComponente : undefined, valor: deBase?.valor }
 }
 
 /**
@@ -551,6 +584,176 @@ export interface ContextoDeRequisito {
    * sigue de forma única.
    */
   readonly cadenaPorTerminal?: Readonly<Record<string, readonly string[]>>
+  /**
+   * Llave con transistor (L3): para cada terminal del componente que pide `llave-transistor` o
+   * `diodo-de-rueda-libre`, quién toca qué alrededor de él (`VecindarioDeLlave`). Lo arma el
+   * llamador sin decidir nada; las causas las decide `evaluarRequisito`. Si falta, el requisito se
+   * evalúa como si no hubiera nada conectado (nunca se da por sana una llave que no se miró).
+   */
+  readonly llavePorTerminal?: Readonly<Record<string, VecindarioDeLlave>>
+}
+
+/** Una pata de OTRA pieza que toca a la pata que se está mirando. */
+export interface PataVecina {
+  readonly componente: string
+  readonly tipo: string
+  readonly terminal: string
+  /** Rol de esa pata en el catálogo (`undefined` si el tipo no se conoce). */
+  readonly rol?: string
+  /** Tipos de requisito que la pieza declara EN esa pata (p. ej. otra carga que pide llave). */
+  readonly pide: readonly string[]
+}
+
+/** Una pieza cerca de la carga, con lo que toca cada una de sus patas. */
+export interface PiezaDeLlave {
+  readonly tipo: string
+  /** Por id de terminal: su rol y las patas de otras piezas que la tocan. */
+  readonly patas: Readonly<Record<string, { readonly rol?: string; readonly vecinos: readonly PataVecina[] }>>
+  /** Hay una conexión de la pieza consigo misma entre dos patas distintas (la pieza está puenteada). */
+  readonly unidaConsigoMisma: boolean
+}
+
+/**
+ * Llave con transistor (L3): el insumo puro de `evaluarRequisito` para un terminal de la carga.
+ * - `carga`: la pata de la carga; `enTerminal`: lo que la toca.
+ * - `piezas`: cada pieza a uno o dos saltos del terminal (el transistor y el diodo, y lo que toca a
+ *   sus patas, como la resistencia de base), con lo que toca a cada pata.
+ * - `cantidadPorTipo`: cuántas piezas de cada tipo hay en todo el proyecto (para el texto).
+ */
+export interface VecindarioDeLlave {
+  /** La pata de la carga que se está mirando (instancia y terminal). */
+  readonly carga: { readonly componente: string; readonly terminal: string }
+  readonly enTerminal: readonly PataVecina[]
+  readonly piezas: Readonly<Record<string, PiezaDeLlave>>
+  readonly cantidadPorTipo: Readonly<Record<string, number>>
+}
+
+const VECINDARIO_VACIO: VecindarioDeLlave = Object.freeze({ carga: { componente: "", terminal: "" }, enTerminal: [], piezas: {}, cantidadPorTipo: {} })
+
+type DefectoDeLlave = { readonly causa: string } & Readonly<Record<string, unknown>>
+
+/** Las patas de `pieza` con rol `rol` (por rol, nunca por id de terminal). */
+function patasConRol(pieza: PiezaDeLlave, rol: string): readonly string[] {
+  return Object.entries(pieza.patas).filter(([, p]) => p.rol === rol).map(([id]) => id)
+}
+
+/**
+ * Llave con transistor (L3): ¿está sana la llave de UN transistor que toca a la carga? `null` si sí;
+ * si no, la primera causa, en el orden en que el alumno la tiene que arreglar. Puro: sólo lee el
+ * vecindario que armó el llamador.
+ */
+function defectoDeTransistor(v: VecindarioDeLlave, carga: { readonly componente: string; readonly terminal: string }, transistorId: string, tipoResistencia: string): DefectoDeLlave | null {
+  const transistor = v.piezas[transistorId]
+  if (!transistor) return { causa: "sin-llave", pieza: transistorId }
+  const esLaCarga = (p: PataVecina) => p.componente === carga.componente && p.terminal === carga.terminal
+  // B2: la carga tiene que llegar por el colector, y sólo por él.
+  for (const [id, pata] of Object.entries(transistor.patas)) {
+    if (pata.rol !== "colector" && pata.vecinos.some(esLaCarga)) return { causa: "pata-equivocada", pieza: transistorId, rol: pata.rol ?? id }
+  }
+  const [colector] = patasConRol(transistor, "colector")
+  const [base] = patasConRol(transistor, "base")
+  const [emisor] = patasConRol(transistor, "emisor")
+  const pataColector = colector === undefined ? undefined : transistor.patas[colector]
+  const pataBase = base === undefined ? undefined : transistor.patas[base]
+  const pataEmisor = emisor === undefined ? undefined : transistor.patas[emisor]
+  if (!pataColector || !pataBase || !pataEmisor) return { causa: "pata-equivocada", pieza: transistorId }
+  if (transistor.unidaConsigoMisma) return { causa: "colector-con-otra-conexion", pieza: transistorId }
+  // B3: el colector va sólo a la carga. Si toca la pata de otra carga que pide llave, es compartida.
+  const otrosEnColector = pataColector.vecinos.filter((p) => !esLaCarga(p))
+  const otraCarga = otrosEnColector.find((p) => p.pide.includes("llave-transistor"))
+  if (otraCarga) return { causa: "compartida", pieza: transistorId, compartidaCon: otraCarga.componente }
+  if (otrosEnColector.length > 0) return { causa: "colector-con-otra-conexion", pieza: transistorId }
+  // B7: el emisor ya va a GND por dato; cualquier conexión más lo saca de la llave.
+  if (pataEmisor.vecinos.length > 0) return { causa: "emisor-con-otra-conexion", pieza: transistorId }
+  // B4/B5: la base va sólo a su resistencia.
+  const enBase = pataBase.vecinos
+  const resistencias = enBase.filter((p) => p.tipo === tipoResistencia)
+  if (resistencias.length === 0) return { causa: "sin-resistencia-de-base", pieza: transistorId }
+  if (enBase.some((p) => p.tipo !== tipoResistencia)) return { causa: "base-con-otra-conexion", pieza: transistorId }
+  // B6: alcanza con UNA resistencia sana: una pata en esta base y nada más, la otra pata libre (es el pin).
+  let primerDefecto: DefectoDeLlave | null = null
+  for (const r of resistencias) {
+    const resistencia = v.piezas[r.componente]
+    const defecto = ((): DefectoDeLlave | null => {
+      if (!resistencia) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+      const patasEnLaBase = Object.entries(resistencia.patas).filter(([, p]) => p.vecinos.some((x) => x.componente === transistorId && x.terminal === base))
+      if (patasEnLaBase.length > 1 || resistencia.unidaConsigoMisma) return { causa: "resistencia-de-base-puenteada", pieza: transistorId, resistencia: r.componente }
+      const enLaBase = patasEnLaBase[0]
+      if (!enLaBase) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+      const [pataEnBase, enBaseR] = enLaBase
+      const otrosEnEsaPata = enBaseR.vecinos.filter((x) => !(x.componente === transistorId && x.terminal === base))
+      if (otrosEnEsaPata.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
+      if (otrosEnEsaPata.length > 0) return { causa: "base-con-otra-conexion", pieza: transistorId }
+      const libres = Object.entries(resistencia.patas).filter(([id]) => id !== pataEnBase)
+      const libre = libres.length === 1 ? libres[0]?.[1] : undefined
+      if (!libre) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+      if (libre.vecinos.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
+      if (libre.vecinos.length > 0) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+      return null
+    })()
+    if (defecto === null) return null
+    primerDefecto ??= defecto
+  }
+  return primerDefecto
+}
+
+/** Llave con transistor (L3): ¿está sano UN diodo que toca a la carga? `null` si sí. */
+function defectoDeDiodo(v: VecindarioDeLlave, carga: { readonly componente: string; readonly terminal: string }, diodoId: string): DefectoDeLlave | null {
+  const diodo = v.piezas[diodoId]
+  if (!diodo) return { causa: "sin-diodo", pieza: diodoId }
+  const esLaCarga = (p: PataVecina) => p.componente === carga.componente && p.terminal === carga.terminal
+  const tocan = Object.entries(diodo.patas).filter(([, p]) => p.vecinos.some(esLaCarga))
+  // B9: con el cátodo fijo a 5 V (decisión 2), el diodo al revés es el que llega a la carga por el cátodo.
+  if (tocan.some(([, p]) => p.rol === "catodo")) return { causa: "al-reves", pieza: diodoId }
+  const [anodo] = patasConRol(diodo, "anodo")
+  if (anodo === undefined || diodo.unidaConsigoMisma) return { causa: "diodo-con-otra-conexion", pieza: diodoId }
+  const otros = Object.entries(diodo.patas).flatMap(([id, p]) => p.vecinos.filter((x) => !(id === anodo && esLaCarga(x))))
+  const otraCarga = otros.find((x) => x.pide.includes("diodo-de-rueda-libre"))
+  if (otraCarga) return { causa: "compartida", pieza: diodoId, compartidaCon: otraCarga.componente }
+  if (otros.length > 0) return { causa: "diodo-con-otra-conexion", pieza: diodoId }
+  return null
+}
+
+/**
+ * Llave con transistor (L3): el evaluador de los dos requisitos de la llave, para un terminal. Alcanza
+ * con UNA pieza sana (mismo criterio que `resistencia-serie`); si no hay ninguna, va la primera causa.
+ */
+function evaluarLlave(catalogoComponente: ComponenteCatalogo, req: Requisito, contexto: ContextoDeRequisito): Motivo | null {
+  if (req.enTerminal === undefined || typeof req.spec.tipoComponente !== "string") return null // la admisión lo marca
+  const tipoEsperado = req.spec.tipoComponente
+  const v = contexto.llavePorTerminal?.[req.enTerminal] ?? VECINDARIO_VACIO
+  const carga = v.carga
+  const candidatos = [...new Set(v.enTerminal.filter((p) => p.tipo === tipoEsperado).map((p) => p.componente))]
+  const base = { componente: catalogoComponente.id, requisito: req.tipo, terminal: req.enTerminal, esperado: tipoEsperado }
+  let defecto: DefectoDeLlave | null
+  if (req.tipo === "llave-transistor") {
+    // Sin la pieza de base declarada no se adivina una: ninguna base queda sana (la admisión lo marca).
+    const deBase = piezaDeBase(req)
+    const tipoResistencia = deBase.tipoComponente ?? ""
+    const extra = { resistenciaDeBase: deBase.tipoComponente, valor: deBase.valor }
+    if (candidatos.length === 0) defecto = { causa: "sin-llave", transistoresEnProyecto: v.cantidadPorTipo[tipoEsperado] ?? 0 }
+    else {
+      defecto = null
+      for (const id of candidatos) {
+        const d = defectoDeTransistor(v, carga, id, tipoResistencia)
+        if (d === null) return null
+        defecto ??= d
+      }
+    }
+    if (defecto === null) return null
+    return { codigo: "REQUISITO_INSATISFECHO", categoria: "componente", severidad: "blocking", clasificacion: "representable", datos: { ...base, ...extra, ...defecto } }
+  }
+  if (candidatos.length === 0) defecto = { causa: "sin-diodo" }
+  else {
+    defecto = null
+    for (const id of candidatos) {
+      const d = defectoDeDiodo(v, carga, id)
+      if (d === null) return null
+      defecto ??= d
+    }
+  }
+  if (defecto === null) return null
+  return { codigo: "REQUISITO_INSATISFECHO", categoria: "componente", severidad: "blocking", clasificacion: "representable", datos: { ...base, ...defecto } }
 }
 
 type RielDePlaca = keyof Placa["destinosDeRiel"]
@@ -651,6 +854,13 @@ export function evaluarRequisito(
             },
           })
         }
+        break
+      }
+      // Llave con transistor (L3): la carga no va al pin directo. Ver `evaluarLlave`.
+      case "llave-transistor":
+      case "diodo-de-rueda-libre": {
+        const motivo = evaluarLlave(catalogoComponente, req, contexto)
+        if (motivo) motivos.push(motivo)
         break
       }
       // "capacidad-pin"/"resistencia-pull"/"componente-auxiliar": sin evidencia real
@@ -763,6 +973,9 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  * - `PIN_ARRANQUE_CON_CONTACTO` (CK-FAMILIA-A) SÍ depende del terminal: sólo dispara si
  *   `terminal.requierePullUpInterno` es `true` Y el pin tiene `arranqueEnBajoSinPrograma`
  *   (hoy, sólo GPIO0 del ESP32, `placas.ts`). Bloquea; el `PIN_STRAPPING` informativo sigue.
+ * - `PIN_ACTIVA_CARGA_AL_ARRANCAR` (llave con transistor, L1) SÍ depende del terminal: sólo
+ *   dispara si `terminal.nivelActivo === "alto"` Y el pin tiene `altoAlArrancar` (GPIO0, 1, 3, 5,
+ *   14 y 15 del ESP32). Bloquea; los avisos de strapping y UART de esos pines siguen.
  * - Nunca duplica `CAPACIDAD_PIN_INCOMPATIBLE`: un LED (salida) en GPIO34 ya lo
  *   recibe de `asignarPin`, y como su terminal no declara `requierePullUpInterno`,
  *   esta función no agrega nada más para ese caso.
@@ -852,6 +1065,22 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       severidad: "blocking",
       clasificacion: "representable",
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "arranqueEnBajoSinPrograma" satisfies Restriccion },
+    })
+  }
+
+  // Llave con transistor, corte L1 (decisión 3 del dueño, 2026-12-05): un terminal que activa su
+  // pieza con el pin en alto no puede ir a un pin que queda en alto entre el reset y el programa:
+  // la pieza se prendería sola cada vez que se enchufa o se resetea la placa. Por dato del terminal
+  // (`nivelActivo`) × dato del pin (`altoAlArrancar`), nunca por número de pin. `representable`,
+  // nunca `rechazo` (un proyecto viejo recarga, pero no queda listo). Los avisos que ese pin ya daba
+  // (strapping, UART) se siguen emitiendo aparte.
+  if (terminal.nivelActivo === "alto" && pin.restricciones.includes("altoAlArrancar")) {
+    motivos.push({
+      codigo: "PIN_ACTIVA_CARGA_AL_ARRANCAR",
+      categoria: "tecnica",
+      severidad: "blocking",
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id, restriccion: "altoAlArrancar" satisfies Restriccion },
     })
   }
 

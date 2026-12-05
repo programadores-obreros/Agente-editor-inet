@@ -73,9 +73,14 @@ const contactoEn = (tipo, pin) =>
 const deLaPieza = (p, id = "cmp-0") => validarProyecto(p, K.catalogo).filter((m) => m.entidad?.id === id && m.codigo.startsWith("PIN_"))
 const listo = (p) => derivarReadiness(p, validarProyecto(p, K.catalogo)).listo
 
+// REESCRITO A PROPÓSITO en la llave con transistor (catálogo 2.11.0, 2026-12-05): decía que las
+// restricciones de GPIO0 eran EXACTAMENTE strapping + arranqueEnBajoSinPrograma. La decisión 3 del
+// dueño (2026-12-05) le suma `altoAlArrancar` (queda en alto entre el reset y el programa), que es otro
+// hecho del mismo pin. Lo que este test protege no cambia: sólo GPIO0 lleva la de la familia A, y
+// sigue siendo strapping; la lista exacta ahora tiene las tres.
 test("G1 el dato: sólo GPIO0 lleva `arranqueEnBajoSinPrograma`, y además sigue siendo strapping", () => {
   assert.deepEqual(K.placa(ESP32).pines.filter((p) => p.restricciones.includes("arranqueEnBajoSinPrograma")).map((p) => p.id), ["GPIO0"])
-  assert.deepEqual(pinDe("GPIO0").restricciones, ["strapping", "arranqueEnBajoSinPrograma"])
+  assert.deepEqual(pinDe("GPIO0").restricciones, ["strapping", "arranqueEnBajoSinPrograma", "altoAlArrancar"])
   // El UNO no tiene pines de arranque: ninguno lo lleva.
   assert.ok(!K.placa("arduino-uno").pines.some((p) => p.restricciones.includes("arranqueEnBajoSinPrograma")))
 })
@@ -126,9 +131,13 @@ test("G4 el pulsador en GPIO2, GPIO12 y GPIO15 conserva lo que daba antes (sólo
   }
 })
 
+// REESCRITO A PROPÓSITO en la llave con transistor (2.11.0): leía la 2.9.0 de
+// `CATALOGO_FIJADO.anterior`, que ahora es la 2.10.0. Lo que prueba es la recarga de un proyecto de
+// ANTES de que GPIO0 se bloqueara (2.9.0): esa identidad queda literal acá, no se corre con el fijado.
+const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 test("G5 un proyecto guardado con la 2.9.0 con el pulsador en GPIO0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y queda NO listo", () => {
-  assert.equal(CATALOGO_FIJADO.anterior.version, "2.9.0")
-  const anterior = CATALOGO_FIJADO.anterior
+  assert.notEqual(CATALOGO_FIJADO.hash, IDENTIDAD_290.hash)
+  const anterior = IDENTIDAD_290
   const directorio = nuevoDir("gpio0-recarga-290")
   const idProyecto = nuevoIdProyecto("gpio0-recarga-290")
   const servicio = obtenerServicioDeProyecto({ directorio, idProyecto })

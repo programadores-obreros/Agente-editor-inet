@@ -433,7 +433,80 @@ export const BOYA: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA]
+// ── Llave con transistor (tanda 2): las piezas sueltas de la llave ───────────────────
+// Decisión del dueño del 2026-12-05 (decisión 1 de DISENO-LLAVE-TRANSISTOR.md, opción A): el
+// transistor y el diodo son piezas elementales del catálogo, que el alumno pincha y el agente conecta.
+// Las cargas que las necesitan (buzzer, ventilador, relé) las piden con los requisitos
+// `llave-transistor` y `diodo-de-rueda-libre`. Acá no hay ningún dato eléctrico de corriente o
+// tensión: eso lo dice la revisión eléctrica humana de cada par (pieza, placa), y sin ella no son
+// oficiales ni llegan a programa. Sólo ESP32: el UNO no está en esta tanda.
+
+// Transistor NPN PN2222A (onsemi, TO-92). Tres patas, ninguna va a un pin de la placa: la base se une
+// a una resistencia (cuya otra pata es el pin, como en el LED), el colector a la pata de control de la
+// carga, y el emisor a GND por dato. Que el emisor sólo pueda ir a GND por dato vuelve imposible de
+// representar un emisor que no va a masa (DISENO §2.1). El orden físico de las patas cambia según el
+// modelo (el PN2222A de onsemi es E-B-C mirando la cara plana; el BC547 es C-B-E): la pieza lo avisa.
+export const TRANSISTOR_PN2222A: ComponenteDatos = {
+  id: "transistor-pn2222a",
+  clase: "pasivo",
+  terminales: [
+    { id: "base", rol: "base", electrica: "riel-fijo" },
+    { id: "colector", rol: "colector", electrica: "riel-fijo" },
+    { id: "emisor", rol: "emisor", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  avisos: ["patas-segun-modelo"],
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+// Diodo 1N4007 (rueda libre). El cátodo (la raya) va fijo a 5 V por dato (decisión 2 del dueño,
+// 2026-12-05): el alumno sólo une el ánodo a la pata de control de la carga. Así un diodo puesto al
+// revés sobre la bobina no se puede armar en el proyecto (lo que nadie ve es cómo se pinchó en la mesa).
+export const DIODO_1N4007: ComponenteDatos = {
+  id: "diodo-1n4007",
+  clase: "pasivo",
+  terminales: [
+    { id: "anodo", rol: "anodo", electrica: "riel-fijo" },
+    { id: "catodo", rol: "catodo", electrica: "riel-fijo", destinoFijo: "V5" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+// ── buzzer activo de 5 V (tanda 2, primera carga por llave) ───────────────────────────
+// Decisión del dueño del 2026-12-04: el buzzer va SUELTO, manejado por una llave con un PN2222A y una
+// resistencia de 330 Ω en la base, con diodo 1N4007 también en el buzzer magnético. Se alimenta de
+// 5 V (VIN en el ESP32) y su pata − va al colector: no puede ir directo al pin (pide más corriente
+// de la que da la placa). En la IR el pin se asigna a la pata `llave` (la convención del repo: el pin
+// va en la pieza que lo necesita y los requisitos dicen qué va en el medio); por eso se llama `llave`
+// y no `negativo` («llave en GPIO25» no miente). Con la base en ALTO el NPN conduce y el buzzer suena:
+// `nivelActivo: "alto"` y `encender` en alto (regla 3 de la admisión). Uno por proyecto (revisión
+// de la familia C, §3.2). Sin revisión eléctrica firmada no es oficial ni llega a programa.
+export const BUZZER_ACTIVO_5V: ComponenteDatos = {
+  id: "buzzer-activo-5v",
+  clase: "actuador",
+  terminales: [
+    { id: "positivo", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "llave", rol: "senal", electrica: "digital", direccion: "salida", nivelActivo: "alto" },
+  ],
+  capacidades: [],
+  requisitos: [
+    {
+      tipo: "llave-transistor",
+      enTerminal: "llave",
+      spec: { tipoComponente: "transistor-pn2222a", resistenciaDeBase: { tipoComponente: "resistencia", valor: { valor: 330, unidad: "ohm", magnitud: "resistencia" } } },
+    },
+    { tipo: "diodo-de-rueda-libre", enTerminal: "llave", spec: { tipoComponente: "diodo-1n4007" } },
+  ],
+  acciones: ["encender", "apagar"],
+  escritura: { terminal: "llave", mecanismo: "nivel", nivelDe: { encender: "alto", apagar: "bajo" } },
+  maximoPorProyecto: 1,
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -501,4 +574,18 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
 // se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.10.0"
+// 2.11.0 — Llave con transistor (rama del buzzer, decisiones del dueño del 2026-12-05). Una sola
+// versión para toda la rama; se fue armando por cortes:
+// - L1: los pines del ESP32 que quedan en alto entre el reset y el programa (GPIO0, 1, 3, 5, 14 y 15)
+//   llevan la restricción nueva `altoAlArrancar`, y el dato del terminal `nivelActivo` entra al
+//   hash. Un terminal con `nivelActivo: "alto"` en uno de esos pines da `PIN_ACTIVA_CARGA_AL_ARRANCAR`
+//   (bloquea). Ninguna pieza existente declara `nivelActivo`: ninguna cambia de significado. El UNO
+//   no cambia.
+// - L2: se agregan `transistor-pn2222a` y `diodo-1n4007` (pasivos de la llave), con los roles nuevos
+//   `base`, `colector` y `emisor` y el aviso de pieza `patas-segun-modelo`. Ninguna pieza anterior
+//   usa los roles ni el aviso nuevos. Sin revisión eléctrica firmada no son oficiales.
+// - L5: se agrega `buzzer-activo-5v`, la primera pieza que pide `llave-transistor` y
+//   `diodo-de-rueda-libre` y que declara `nivelActivo`. Sin revisión eléctrica firmada no es oficial.
+// Cambio MENOR, mismo criterio que 2.8.0 y 2.10.0: cambia el significado de una placa existente. Los
+// proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.11.0"

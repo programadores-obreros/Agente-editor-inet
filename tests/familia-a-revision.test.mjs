@@ -299,8 +299,10 @@ test("5. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
 
 // REESCRITO A PROPÓSITO: decía «sigue la 2.9.0 fijada». Las revisiones siguen sin tocar la
 // identidad; el catálogo subió a 2.10.0 por la restricción de GPIO0, que es otro dato.
-test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.10.0, por la restricción de GPIO0, no por ellas)", () => {
-  assert.equal(K.catalogo.version, "2.10.0")
+// REESCRITO OTRA VEZ en la llave con transistor (2.11.0): el literal «2.10.0» ataba este test a una
+// versión que no es la suya. Lo que prueba es que las revisiones no mueven la identidad: el catálogo
+// activo es el FIJADO, sea cual sea su número (la versión la protegen `catalogo-fijado.mjs` y sus tests).
+test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (la mueven otros datos, no ellas)", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })

@@ -80,6 +80,59 @@ function listaHumana(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`
 }
 
+/** «330 Ω» si el motivo trae el valor de la resistencia de base en ohm; `null` si no (no se inventa). */
+function ohmDe(datos: Datos): string | null {
+  const valor = datos.valor as { valor?: unknown; unidad?: unknown } | undefined
+  return valor && typeof valor.valor === "number" && valor.unidad === "ohm" ? `${numeroEsAR(valor.valor)} Ω` : null
+}
+
+/** «a la base» / «al emisor»: la pata del transistor, con su artículo. */
+const PATA_DEL_TRANSISTOR: Readonly<Record<string, string>> = { base: "a la base", emisor: "al emisor", colector: "al colector" }
+
+/**
+ * Llave con transistor (L3): una frase por `causa` de `llave-transistor` y `diodo-de-rueda-libre`.
+ * Textos PROPUESTOS, sin aprobar. `{pieza}` es el nombre de la carga; nada más que los datos del motivo.
+ */
+function textoDeLlave(datos: Datos, nombres: ResolverNombreDeComponente): string | null {
+  const pieza = nombreDe(datos, "componente", nombres)
+  const ohm = ohmDe(datos)
+  switch (datos.causa) {
+    case "sin-llave":
+      if (typeof datos.transistoresEnProyecto === "number" && datos.transistoresEnProyecto > 0) return `Hay un transistor en el proyecto, pero la pata − del ${pieza} no está unida a su colector.`
+      return `El ${pieza} no puede ir directo al pin: pide más corriente de la que da la placa. Va con una llave de transistor: la pata − del ${pieza} al colector, el emisor a GND, y el pin a la base a través de una resistencia${ohm === null ? "" : ` de ${ohm}`}.`
+    case "pata-equivocada": {
+      const pata = typeof datos.rol === "string" ? PATA_DEL_TRANSISTOR[datos.rol] : undefined
+      return pata === undefined ? null : `La pata − del ${pieza} está unida ${pata} del transistor. Tiene que ir al colector.`
+    }
+    case "compartida":
+      return datos.requisito === "llave-transistor"
+        ? `El ${pieza} comparte el transistor con ${nombreDe(datos, "compartidaCon", nombres)}. Cada carga lleva su propia llave.`
+        : `El ${pieza} comparte el diodo con ${nombreDe(datos, "compartidaCon", nombres)}. Cada carga lleva el suyo.`
+    case "colector-con-otra-conexion":
+      return `El colector del transistor del ${pieza} va sólo a la pata − del ${pieza}, y a nada más.`
+    case "sin-resistencia-de-base":
+      return `Falta la resistencia entre el pin y la base del transistor. Sin ella el pin entrega más corriente de la que aguanta y se puede dañar.${ohm === null ? "" : ` Poné una de ${ohm}.`}`
+    case "base-con-otra-conexion":
+      return `La base del transistor del ${pieza} está unida a algo más que su resistencia. La base va sólo a la resistencia, y la resistencia al pin.`
+    case "resistencia-de-base-compartida":
+      return `La resistencia de la base del ${pieza} la comparte con otra pieza. Una pata va a la base y la otra al pin, y a nada más.`
+    case "resistencia-de-base-puenteada":
+      return `La resistencia de la base del ${pieza} tiene las dos patas en el mismo lugar. Una pata va a la base y la otra al pin, y a nada más.`
+    case "resistencia-de-base-sin-pata-libre":
+      return `La resistencia de la base del ${pieza} tiene la otra pata ocupada. Una pata va a la base y la otra al pin, y a nada más.`
+    case "emisor-con-otra-conexion":
+      return `El emisor del transistor va sólo a GND. Así como está, la corriente del ${pieza} no pasa por la llave.`
+    case "sin-diodo":
+      return `Al ${pieza} le falta el diodo entre sus dos patas. Cada vez que se apaga, su bobina devuelve un golpe de tensión, y sin el diodo ese golpe puede quemar el transistor. Poné el diodo con la raya del lado de los 5 V.`
+    case "al-reves":
+      return `El diodo del ${pieza} está al revés. La raya tiene que quedar del lado de los 5 V. Así como está, cuando se prende, la corriente pasa por el diodo y puede quemar el transistor.`
+    case "diodo-con-otra-conexion":
+      return `El diodo del ${pieza} va con el ánodo a la pata − del ${pieza} y con la raya a 5 V, y a nada más.`
+    default:
+      return null
+  }
+}
+
 const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   COMPORTAMIENTO_INCOMPLETO: (datos) => {
     const faltan = Array.isArray(datos.faltan) ? datos.faltan.map((f) => FALTANTE_EN_LENGUAJE_HUMANO[String(f)]).filter((t): t is string => t !== undefined) : []
@@ -110,6 +163,10 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
     if (datos.requisito === "adaptacion-nivel" && typeof datos.tensionEntregada === "number" && typeof datos.tensionLogica === "number") {
       return `El ${nombreDe(datos, "componente", nombres)} entrega ${numeroEsAR(datos.tensionEntregada)} V por ${campo(datos, "terminal")} y esta placa trabaja con ${numeroEsAR(datos.tensionLogica)} V: conectado directo la puede dañar. Poné un divisor de tensión: dos resistencias en serie entre esa pata y GND, con el pin de la placa en el medio.`
     }
+    // Llave con transistor (L3): textos PROPUESTOS (DISENO-LLAVE-TRANSISTOR.md §2.4), pendientes de
+    // aprobación del dueño; el código estructurado es la verdad. Van ANTES que las ramas de NUC-03
+    // porque comparten la causa «compartida» y no dicen lo mismo.
+    if (datos.requisito === "llave-transistor" || datos.requisito === "diodo-de-rueda-libre") return textoDeLlave(datos, nombres)
     // NUC-03 (2026-11-23): hay una resistencia conectada pero no sirve para ESTA pieza.
     // Los dos textos de `causa` son NUEVOS y quedan pendientes de aprobación del owner;
     // el de abajo es el aprobado y no cambia.
@@ -149,6 +206,9 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // CK-FAMILIA-A: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
   PIN_ARRANQUE_CON_CONTACTO: (datos, nombres) =>
     `${campo(datos, "pin")} decide cómo arranca la placa: si el ${nombreDe(datos, "componente", nombres)} está cerrado al encenderla, la placa no corre el programa. Elegí otro pin.`,
+  // Llave con transistor (L1): texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
+  PIN_ACTIVA_CARGA_AL_ARRANCAR: (datos, nombres) =>
+    `${campo(datos, "pin")} queda en alto mientras la placa arranca, antes de que corra el programa: el ${nombreDe(datos, "componente", nombres)} se prendería solo cada vez que la enchufás o la reseteás. Elegí otro pin.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

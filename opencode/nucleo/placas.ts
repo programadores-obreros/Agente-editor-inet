@@ -47,8 +47,15 @@ export type Banco = "GPIO" | "D" | "A"
  * Espressif, ESP32 Series Datasheet v5.3, Tablas 3-1 (GPIO0 con pull-up por defecto) y 3-3 (con
  * GPIO0 = 0 arranca en «Joint Download Boot»). Decisión del dueño del 2026-12-04 (recomendación 2
  * de la revisión de la familia A, firmada).
+ *
+ * La llave con transistor (corte L1) lo reabrió otra vez: `altoAlArrancar` = el pin queda en ALTO
+ * entre el reset y el momento en que corre el programa, por un pull-up interno o porque es la
+ * salida de la UART. Una pieza que se activa con el pin en alto se prendería sola al enchufar la
+ * placa o al resetearla. Evidencia: Espressif, ESP32 Series Datasheet v5.3, Tabla 3-1 y tabla
+ * IO_MUX («At Reset / After Reset»). Decisión del dueño del 2026-12-05 (decisión 3 de la llave:
+ * bloquear GPIO0, 1, 3, 5, 14 y 15 para la base).
  */
-export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca" | "arranqueEnBajoSinPrograma"
+export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca" | "arranqueEnBajoSinPrograma" | "altoAlArrancar"
 
 /** Capacidades eléctricas del pin. `touch` se DIFIERE (ningún proyecto lo usa hoy). */
 export interface Capacidades {
@@ -213,6 +220,15 @@ const ESP32_GPIO_STRAPPING_VDD_SDIO: readonly number[] = [12]
 // usa): en ninguno de los tres un contacto cerrado al arrancar frena el programa (§2 de
 // REVISION-FAMILIA-A-ESP32.md, firmado). Lo consume `catalogo.ts::evaluarRestriccionesPin`.
 const ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA: readonly number[] = [0]
+// Llave con transistor, corte L1 (decisión 3 del dueño, 2026-12-05): pines que quedan en ALTO entre
+// el reset y el programa. Espressif, ESP32 Series Datasheet v5.3, tabla IO_MUX, columnas «At Reset»
+// y «After Reset»: con pull-up GPIO0, GPIO5 y GPIO15 (MTDO); GPIO14 (MTMS) con pull-up después del
+// reset; GPIO1 (U0TXD) y GPIO3 (U0RXD) con pull-up, y GPIO1 queda además en su función 0, la UART que
+// manda el mensaje de arranque. Los de pull-down (2, 4, 12, 13) dejan apagada a una pieza activa en
+// alto: no van acá. Los ~75 µA de un pull-up entrando a una base por 330 Ω son ≥ 2,6 mA de colector
+// con la ganancia mínima del PN2222A (CALCULADO en DISENO-LLAVE-TRANSISTOR.md §4.1; no medido).
+// Lo consume `catalogo.ts::evaluarRestriccionesPin`, sólo para un terminal con `nivelActivo: "alto"`.
+const ESP32_GPIO_ALTO_AL_ARRANCAR: readonly number[] = [0, 1, 3, 5, 14, 15]
 // circuito.ts:344
 const ESP32_GPIO_SOLO_ENTRADA: readonly number[] = [34, 35, 36, 39]
 // circuito.ts:348
@@ -233,6 +249,7 @@ function crearPinEsp32(n: number): RegistroPin {
   if (uartUsb) restricciones.push("uartUsb")
   if (ESP32_GPIO_STRAPPING_VDD_SDIO.includes(n)) restricciones.push("strappingVddSdio")
   if (ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA.includes(n)) restricciones.push("arranqueEnBajoSinPrograma")
+  if (ESP32_GPIO_ALTO_AL_ARRANCAR.includes(n)) restricciones.push("altoAlArrancar")
 
   const salidaDigital = !soloEntrada
   const etiquetaAlternativa = ESP32_ETIQUETAS_ALTERNATIVAS[n]

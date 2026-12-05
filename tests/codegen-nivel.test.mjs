@@ -172,8 +172,11 @@ const manejadoPor = (corrida) => corrida.placa.historia.filter((h) => h.pin === 
 // El dato
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("N1-DAT-1 ninguna pieza real declara todavía una escritura por nivel, y el catálogo sigue siendo el fijado", () => {
-  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura?.mecanismo === "nivel").map((c) => c.id), [])
+// REESCRITO a propósito (llave con transistor L5, 2026-12-05): decía «ninguna pieza real declara
+// todavía una escritura por nivel». El buzzer activo es la primera, con «encender» en alto (lo exige
+// la regla 3 de la admisión para una carga por llave NPN). Se fija la lista exacta, con su polaridad.
+test("N1-DAT-1 la única pieza real con escritura por nivel es el buzzer activo, que enciende en alto; y el catálogo sigue siendo el fijado", () => {
+  assert.deepEqual(K.catalogo.componentes.filter((c) => c.escritura?.mecanismo === "nivel").map((c) => [c.id, c.escritura.terminal, { ...c.escritura.nivelDe }]), [["buzzer-activo-5v", "llave", { encender: "alto", apagar: "bajo" }]])
   // El corte agrega una forma al tipo, no un dato: la identidad del catálogo no se mueve.
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
@@ -350,35 +353,51 @@ test("N1-GEN-1 pieza activa en bajo, regla «encender»: el reposo es ALTO, se e
   assert.equal(l.filter((x) => x.startsWith("  digitalWrite(PIN_CMP_1_ANODO")).length, 2)
 })
 
-test("N1-GEN-2 la misma pieza con la regla «apagar»: el reposo es encendida, o sea BAJO, y el setup vuelve al orden de siempre", () => {
+// REESCRITO a propósito (llave con transistor L5, decisión 4 del dueño del 2026-12-05): decía que con
+// el reposo en BAJO «el setup vuelve al orden de siempre». Ahora toda pieza que DECLARA sus niveles
+// escribe el reposo antes de `pinMode`, sea cual sea el nivel; el comentario del `pinMode` cambia
+// porque acá el pin no arrancaría en bajo por error: el reposo ES bajo.
+test("N1-GEN-2 la misma pieza con la regla «apagar»: el reposo es encendida, o sea BAJO, y también se escribe antes de pinMode (decisión 4)", () => {
   const r = programaDe(K_BAJO, "apagar")
   assert.deepEqual(setupDe(r), [
     "void setup() {",
     "  pinMode(PIN_CMP_0_SENAL, INPUT_PULLUP);",
-    "  pinMode(PIN_CMP_1_ANODO, OUTPUT);",
     "  digitalWrite(PIN_CMP_1_ANODO, LOW);  // cmp-1 arranca en reposo (encender)",
+    "  pinMode(PIN_CMP_1_ANODO, OUTPUT);  // el reposo ya esta escrito antes de hacer el pin salida",
     "}",
   ])
   assert.ok(lineasDe(r).includes("  digitalWrite(PIN_CMP_1_ANODO, beh_4 ? HIGH : LOW);"))
 })
 
-test("N1-GEN-3 una pieza que declara «encender» en alto genera el programa del LED; con «apagar» sólo cambia el orden del arranque", () => {
+// REESCRITO a propósito (llave con transistor L5, decisión 4 del dueño del 2026-12-05): decía que con
+// el reposo en BAJO «declarar no agrega ni cambia nada» y que el programa era el del LED byte a byte.
+// Ahora la pieza que declara sus niveles escribe el reposo antes de `pinMode` con CUALQUIER nivel, así
+// que con «encender» también cambia el orden del arranque. Lo que este test sigue protegiendo: el LED
+// (que saca el nivel de su forma) no cambia, y fuera de esas dos líneas los programas son el mismo.
+test("N1-GEN-3 una pieza que declara «encender» en alto genera el programa del LED salvo el arranque, que escribe el reposo antes de pinMode con las dos reglas", () => {
   const declarada = conocimientoCon({ ...LED, escritura: porNivel(ACTIVA_EN_ALTO) })
   assert.notEqual(declarada.catalogo.hash, K.catalogo.hash, "precondición: son dos catálogos distintos")
-  // Reposo en bajo: declarar no agrega ni cambia nada.
-  assert.equal(sinHashDeCatalogo(programaDe(declarada, "encender"), declarada), sinHashDeCatalogo(programaDe(K, "encender"), K))
-  // Reposo en alto: la que DECLARA arranca escribiendo; el LED, que saca el nivel de su forma, no.
-  const conDato = programaDe(declarada, "apagar")
-  const conForma = programaDe(K, "apagar")
-  assert.deepEqual(setupDe(conDato).slice(2, 4), [
-    "  digitalWrite(PIN_CMP_1_ANODO, HIGH);  // cmp-1 arranca en reposo (encender)",
-    "  pinMode(PIN_CMP_1_ANODO, OUTPUT);  // el reposo ya esta escrito: asi el pin no arranca como salida en bajo",
-  ])
-  assert.deepEqual(setupDe(conForma).slice(2, 4), ["  pinMode(PIN_CMP_1_ANODO, OUTPUT);", "  digitalWrite(PIN_CMP_1_ANODO, HIGH);  // cmp-1 arranca en reposo (encender)"])
-  // Fuera de esas dos líneas, los dos programas son el mismo.
-  const sinArranque = (r, k) => sinHashDeCatalogo(r, k).replace(setupDe(r).slice(2, 4).join("\n"), "<arranque>")
-  assert.equal(sinArranque(conDato, declarada), sinArranque(conForma, K))
-  assert.match(sinArranque(conForma, K), /<arranque>/)
+  const ARRANQUE = {
+    encender: [
+      "  digitalWrite(PIN_CMP_1_ANODO, LOW);  // cmp-1 arranca en reposo (apagar)",
+      "  pinMode(PIN_CMP_1_ANODO, OUTPUT);  // el reposo ya esta escrito antes de hacer el pin salida",
+    ],
+    apagar: [
+      "  digitalWrite(PIN_CMP_1_ANODO, HIGH);  // cmp-1 arranca en reposo (encender)",
+      "  pinMode(PIN_CMP_1_ANODO, OUTPUT);  // el reposo ya esta escrito: asi el pin no arranca como salida en bajo",
+    ],
+  }
+  for (const accion of ["encender", "apagar"]) {
+    const conDato = programaDe(declarada, accion)
+    const conForma = programaDe(K, accion)
+    // La que DECLARA arranca escribiendo; el LED, que saca el nivel de su forma, configura primero.
+    assert.deepEqual(setupDe(conDato).slice(2, 4), ARRANQUE[accion], accion)
+    assert.deepEqual(setupDe(conForma).slice(2, 4), ["  pinMode(PIN_CMP_1_ANODO, OUTPUT);", ARRANQUE[accion][0]], accion)
+    // Fuera de esas dos líneas, los dos programas son el mismo.
+    const sinArranque = (r, k) => sinHashDeCatalogo(r, k).replace(setupDe(r).slice(2, 4).join("\n"), "<arranque>")
+    assert.equal(sinArranque(conDato, declarada), sinArranque(conForma, K), accion)
+    assert.match(sinArranque(conForma, K), /<arranque>/, accion)
+  }
 })
 
 test("N1-GEN-4 el mapa del programa señala las dos líneas del arranque también cuando van en el otro orden", () => {
@@ -429,10 +448,13 @@ test("N1-ARR-2 la placa de mentira se prueba a sí misma: con el orden de antes 
   const corrida = ejecutar(l.join("\n"))
   corrida.setup()
   assert.deepEqual(manejadoPor(corrida), [0, 1], "configurar antes de escribir deja el pin como salida en bajo un instante")
-  // Y una pieza activa en ALTO con el orden de siempre no pasa por alto: su reposo es bajo desde el principio.
+  // Y una pieza activa en ALTO nunca pasa por alto: su reposo es bajo desde el principio.
+  // REESCRITO a propósito (llave con transistor L5, decisión 4 del dueño del 2026-12-05): esperaba
+  // [0, 0] porque esta pieza configuraba primero. Ahora escribe el reposo antes de `pinMode` (el pin
+  // todavía no maneja nada: null) y después es salida en bajo. Lo que protege sigue igual: ningún 1.
   const enAlto = ejecutar(programaDe(K_ALTO, "encender").archivos["src/main.cpp"])
   enAlto.setup()
-  assert.deepEqual(manejadoPor(enAlto), [0, 0])
+  assert.deepEqual(manejadoPor(enAlto), [null, 0])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════

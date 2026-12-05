@@ -58,8 +58,13 @@ export const MAGNITUDES = congelarProfundo({
 
 export type IdMagnitud = keyof typeof MAGNITUDES
 
-/** Qué es una pata (dominio), no cómo se comporta eléctricamente. */
-export const ROLES_DE_TERMINAL = congelarProfundo(["alimentacion", "tierra", "senal", "anodo", "catodo"] as const)
+/**
+ * Qué es una pata (dominio), no cómo se comporta eléctricamente.
+ *
+ * Llave con transistor (L2): `base`, `colector` y `emisor` son las tres patas de un transistor
+ * bipolar. El evaluador de la llave busca las patas por estos roles, nunca por id de terminal.
+ */
+export const ROLES_DE_TERMINAL = congelarProfundo(["alimentacion", "tierra", "senal", "anodo", "catodo", "base", "colector", "emisor"] as const)
 
 /** Tipo eléctrico de un terminal. `riel-fijo` = no acepta un GPIO lógico (D-04). */
 export const ELECTRICAS = congelarProfundo(["digital", "analogica", "riel-fijo"] as const)
@@ -138,8 +143,11 @@ export const NIVELES_LOGICOS = congelarProfundo(["alto", "bajo"] as const)
  * que el alumno tiene que saber y que el motor no puede comprobar. Entra al hash con la pieza.
  * - `alimentacion-no-garantizada`: la pieza puede pedir más corriente de la que entrega el riel
  *   de la placa del que se alimenta. Tecnia Bot no modela corriente, así que no lo calcula: avisa.
+ * - `patas-segun-modelo` (llave con transistor, L2): el orden físico de las patas depende del modelo
+ *   y del fabricante (el PN2222A de onsemi es E-B-C, el BC547 de onsemi es C-B-E). El motor no ve
+ *   qué pieza hay en la mesa: avisa que hay que leerlo antes de pincharla.
  */
-export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada"] as const)
+export const AVISOS_DE_COMPONENTE = congelarProfundo(["alimentacion-no-garantizada", "patas-segun-modelo"] as const)
 
 export const CLASES = congelarProfundo(["sensor", "actuador", "pasivo", "entrada"] as const)
 
