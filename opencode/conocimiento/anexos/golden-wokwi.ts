@@ -33,6 +33,10 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // CK-SERVO: el `pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-03
   // (`this.pinInfo=[{name:"GND"…},{name:"V+"…},{name:"PWM"…}]`) = docs/wokwi-pinout-dump.md:80.
   "wokwi-servo": ["GND", "V+", "PWM"],
+  // Familia A: el `pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-04
+  // (`this.pinInfo=[{name:"GND"…},{name:"VCC"…},{name:"OUT"…}]`, justo antes de
+  // `d("wokwi-tilt-switch")`). No está en docs/wokwi-pinout-dump.md.
+  "wokwi-tilt-switch": ["GND", "VCC", "OUT"],
   // CK-CG2: pieza PROPIA (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), no
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).

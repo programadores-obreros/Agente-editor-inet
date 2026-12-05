@@ -129,8 +129,11 @@ test("DAT-U1 el UNO declara su temporizador y por qué pines sale: D9 y D10, que
   assert.equal(admitirPlaca(K, UNO).officiallySupported, true)
 })
 
+// REESCRITO A PROPÓSITO en el corte de la familia A: la primera línea decía `version === "2.8.0"`.
+// El catálogo subió a 2.9.0 por las cuatro piezas nuevas, no por este dato. Lo que el test protege
+// (que el dato del temporizador no entra al hash) lo dicen las dos últimas líneas, que no cambiaron;
+// la versión se compara contra la fijada, que es la fuente única.
 test("DAT-U2 el dato va en `backends`: no cambia la versión ni el hash del catálogo, y otro dato ahí tampoco lo cambia", () => {
-  assert.equal(K.catalogo.version, "2.8.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.equal(conocimientoCon(UNO, sinSalidas).catalogo.hash, K.catalogo.hash)
@@ -431,9 +434,21 @@ test("ESP-1 los programas del servo en ESP32 son los mismos, byte a byte, que an
   // Los sha256 se tomaron generando con el commit anterior a U-5a (`a322909`) y se compararon con
   // lo que genera este corte: iguales. Si cambia el programa del ESP32 a propósito, hay que volver
   // a compilarlo y actualizar estos valores; si cambia sin querer, este test es el que avisa.
+  //
+  // REESCRITO A PROPÓSITO en el corte de la familia A (catálogo 2.9.0). El `main.cpp` lleva en su
+  // cabecera el hash del catálogo con el que se generó, y ese hash cambió porque se sumaron cuatro
+  // piezas: el sha256 del archivo entero dejó de coincidir sin que cambiara una sola línea de
+  // código. Para seguir midiendo lo que este test protege (el programa, byte a byte), el hash del
+  // catálogo activo se reemplaza por el de la 2.8.0, con el que se tomaron los valores; se
+  // comprueba antes que aparece una sola vez, para no tapar un cambio de verdad.
+  const HASH_DE_LA_280 = "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130"
+  const comoEnLa280 = (cpp) => {
+    assert.equal(cpp.split(`catalogo: ${K.catalogo.hash} |`).length, 2, "el hash del catálogo aparece una sola vez, en la cabecera")
+    return cpp.replace(`catalogo: ${K.catalogo.hash} |`, `catalogo: ${HASH_DE_LA_280} |`)
+  }
   const servo = generarPrograma(enEsp32("GPIO18"), K)
   assert.equal(servo.ok, true)
-  assert.equal(sha256Hex(servo.archivos["src/main.cpp"]), "57cfe3070faa7ffb45b24c3f4bb4630dd44b8613e35dce56f3d5691bf5cd6a3b")
+  assert.equal(sha256Hex(comoEnLa280(servo.archivos["src/main.cpp"])), "57cfe3070faa7ffb45b24c3f4bb4630dd44b8613e35dce56f3d5691bf5cd6a3b")
   assert.equal(sha256Hex(servo.archivos["platformio.ini"]), "b4ea2df4fc2401ec488b0254ff714176119e561447817a99631de64da7321fde")
   const barrera = generarPrograma(
     proyecto([
@@ -452,7 +467,7 @@ test("ESP-1 los programas del servo en ESP32 son los mismos, byte a byte, que an
     K,
   )
   assert.equal(barrera.ok, true)
-  assert.equal(sha256Hex(barrera.archivos["src/main.cpp"]), "d19ca79e5c2794c8f89c901f72f1fd5fd9e6d799ee11f2f65a42c2fff45912e7")
+  assert.equal(sha256Hex(comoEnLa280(barrera.archivos["src/main.cpp"])), "d19ca79e5c2794c8f89c901f72f1fd5fd9e6d799ee11f2f65a42c2fff45912e7")
   // Y el driver del ESP32 no trae nada del temporizador nuevo.
   assert.doesNotMatch(servo.archivos["src/main.cpp"], /TCCR1|ICR1|OCR1|F_CPU|POSICION_CANALES/)
   assert.match(servo.archivos["src/main.cpp"], /ledcAttachPin\(pin, canal\);/)

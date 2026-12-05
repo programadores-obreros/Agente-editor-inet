@@ -145,6 +145,18 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // CK-SERVO: `wokwi-servo`, ya definido en el mismo bundle (sin asset nuevo). `pinInfo` leído de
   // la clase en el bundle vendorizado el 2026-12-03: GND, V+, PWM (= docs/wokwi-pinout-dump.md:80).
   "servo-sg90": "wokwi-servo",
+  // Familia A (contacto seco), sin asset nuevo:
+  // - `sensor-inclinacion` → `wokwi-tilt-switch`, ya definido en el bundle. OJO: dibuja el MÓDULO
+  //   de tres patas (`pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-04: GND, VCC,
+  //   OUT), no el SW-520D suelto de dos. Se usan OUT y GND; VCC queda sin conectar (presentación).
+  // - `final-de-carrera`, `reed` y `boya` no tienen dibujo propio en el bundle (01-LISTA-CANDIDATA
+  //   §1.5) y uno nuevo es más que dato. Se PRESTA el del pulsador (`wokwi-pushbutton`): es un
+  //   contacto normalmente abierto que se cierra mientras algo lo acciona, que es lo que las tres
+  //   modelan. El nombre de la pieza en la vista dice cuál es. Dibujo propio: pendiente.
+  "sensor-inclinacion": "wokwi-tilt-switch",
+  "final-de-carrera": "wokwi-pushbutton",
+  reed: "wokwi-pushbutton",
+  boya: "wokwi-pushbutton",
 }
 
 /**
@@ -193,6 +205,12 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
   // CK-SERVO: los tres cables del modelo van a las tres patas de la pieza.
   "servo-sg90": { vcc: "V+", senal: "PWM", gnd: "GND" },
+  // Familia A: el sensor de inclinación usa OUT y GND del módulo dibujado (VCC sin conectar); las
+  // otras tres, el mismo mapeo que el pulsador (un contacto a cada lado).
+  "sensor-inclinacion": { senal: "OUT", gnd: "GND" },
+  "final-de-carrera": { senal: "1.l", gnd: "2.l" },
+  reed: { senal: "1.l", gnd: "2.l" },
+  boya: { senal: "1.l", gnd: "2.l" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`
@@ -217,6 +235,10 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
  */
 export const ANCLAS_EQUIVALENTES_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   pulsador: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  // Familia A: las tres que prestan el dibujo del pulsador tienen sus mismos puntos unidos.
+  "final-de-carrera": { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  reed: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  boya: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
 }
 
 export const ATRIBUTOS_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {

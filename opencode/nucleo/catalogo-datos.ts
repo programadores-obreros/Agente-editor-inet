@@ -352,7 +352,85 @@ export const SERVO_SG90: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90]
+// ── Familia A: contacto seco con pull-up interno ────────────────────────────────────
+// Tanda 1 de la meta de 30 piezas (aprobada por el dueño el 2026-12-04). Las cuatro tienen la
+// MISMA forma que el `interruptor`: un contacto que se abre o se cierra, con una pata a un pin
+// con pull-up interno y la otra a GND. Por eso el generador las lee sin código nuevo (lectura
+// por nivel derivada de la topología: `INPUT_PULLUP`, verdadero = el pin en BAJO = contacto
+// cerrado). En las cuatro, `estadoBooleano` verdadero = contacto cerrado, igual que el interruptor.
+// Lo que cambia es QUÉ cierra el contacto, y eso es pedagogía (los rótulos viven en el anexo).
+//
+// Acá no hay ningún dato eléctrico: tensiones, corrientes y qué modelo concreto se cubre los
+// dice la revisión eléctrica humana de cada par (componente, placa), que todavía NO está firmada.
+// Sin ella la admisión no las da por oficiales y el generador no les escribe programa
+// (`CODEGEN_NO_ADMITIDO`): se pueden agregar, cablear y dibujar, nada más.
+
+// Sensor de inclinación de bolita (SW-520D): una bolita de metal adentro de un tubito que, según
+// la posición, une o separa las dos patas. Verdadero = contacto cerrado. Qué posición lo cierra
+// (derecho o inclinado) NO tiene fuente en este corte: se asume «derecho = cerrado» sólo para el
+// rótulo del alumno, y queda pendiente de la revisión eléctrica (dato SW520D-POSICION-01).
+export const SENSOR_INCLINACION: ComponenteDatos = {
+  id: "sensor-inclinacion",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Final de carrera (microinterruptor de palanca): se modela por su contacto normalmente abierto
+// (NA), que se cierra mientras algo aprieta la palanca. Verdadero = contacto cerrado = apretado.
+// El contacto normalmente cerrado (NC) de la misma pieza no se modela.
+export const FINAL_DE_CARRERA: ComponenteDatos = {
+  id: "final-de-carrera",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Interruptor reed (ampolla de vidrio con dos láminas): se modela el normalmente abierto, que se
+// cierra mientras hay un imán cerca. Verdadero = contacto cerrado = imán cerca. El imán no es una
+// pieza del catálogo (no se conecta a nada).
+export const REED: ComponenteDatos = {
+  id: "reed",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Interruptor de nivel de boya (flotante): se modela montado de modo que el contacto se cierra
+// cuando el líquido sube la boya. Verdadero = contacto cerrado = nivel alcanzado. Si un modelo
+// concreto se monta al revés (abre al subir), eso lo dice su revisión eléctrica, no este dato.
+export const BOYA: ComponenteDatos = {
+  id: "boya",
+  clase: "entrada",
+  terminales: [
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "entrada", requierePullUpInterno: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [{ id: "estadoBooleano", magnitud: "estadoBooleano", unidad: "ninguna" }],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -406,4 +484,10 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // aviso, sin dejar de estar listo); `restricciones` y `enPoolAutomatico` entran al hash. El ESP32
 // no cambia. Los proyectos 2.7.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith`
 // no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.8.0"
+// 2.9.0 — Familia A (tanda 1 de la meta de 30 piezas): se agregan `sensor-inclinacion`,
+// `final-de-carrera`, `reed` y `boya`, con la misma forma que el `interruptor` (contacto seco a GND
+// con pull-up interno). Cambio MENOR, mismo criterio que 2.2.0: se suman tipos sin cambiar el
+// significado de los existentes ni del registro. Sin revisión eléctrica firmada no son oficiales ni
+// generan programa. Los proyectos 2.8.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo;
+// `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.9.0"

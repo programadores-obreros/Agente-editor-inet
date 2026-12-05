@@ -323,8 +323,10 @@ test("5c. cada revisión sostiene lo suyo: sin la de la placa o sin la de un par
   assert.deepEqual(conInterruptor.error?.datos.noAdmitidos.map((x) => `${x.kind}:${x.id}`), ["componente:interruptor"])
 })
 
-test("5d. estas revisiones no tocan la identidad del catálogo: sigue en 2.8.0 con el hash fijado", () => {
-  assert.equal(K.catalogo.version, "2.8.0")
+// REESCRITO A PROPÓSITO en el corte de la familia A: decía «sigue en 2.8.0» con el literal. El
+// catálogo subió a 2.9.0 por las cuatro piezas nuevas, no por estas revisiones; se compara contra
+// la identidad fijada, que es la fuente única.
+test("5d. estas revisiones no tocan la identidad del catálogo: es la fijada, con su hash", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })
