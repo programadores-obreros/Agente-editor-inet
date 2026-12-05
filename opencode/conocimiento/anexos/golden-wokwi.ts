@@ -46,10 +46,12 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // `d("wokwi-photoresistor-sensor")`: `[{name:"VCC",x:172,y:16…},{name:"GND",x:172,y:26…},
   // {name:"DO",x:172,y:35.8…},{name:"AO",x:172,y:45.5…}]`. No está en docs/wokwi-pinout-dump.md.
   "wokwi-photoresistor-sensor": ["VCC", "GND", "DO", "AO"],
-  // LM35 suelto (2026-12-05): el `pinInfo` de la clase en el bundle vendorizado (sha256
-  // 4f860e90…a06d), leído el 2026-12-05 junto a `d("wokwi-ntc-temperature-sensor")`:
-  // `[{name:"GND",y:26.2,x:135},{name:"VCC",y:35.8,x:135},{name:"OUT",y:45.5,x:135}]`.
-  "wokwi-ntc-temperature-sensor": ["GND", "VCC", "OUT"],
+  // LM35 suelto (2026-12-05): pieza PROPIA de `piezas-tecnia.js` (antes se prestaba el módulo NTC,
+  // con otro orden de patas; su entrada se sacó porque ya nadie lo usa). `el.pinInfo` leído en
+  // Chromium headless (`chromium --headless=new --dump-dom`, dx = dy = 0) contra el archivo del
+  // worktree el 2026-12-05, con el sha256 que registra `procedencia.ts`: [{"+VS", x 16, y 92},
+  // {"VOUT", x 40, y 92}, {"GND", x 64, y 92}]. Lo fija `lm35-esp32` (VIS-1b).
+  "pb-lm35": ["+VS", "VOUT", "GND"],
   // CK-CG2: pieza PROPIA (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), no
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).

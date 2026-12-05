@@ -20,7 +20,8 @@
 //   MON  el montaje: con los 2 kΩ queda listo con el aviso; sin ellos, o puenteados, bloquea
 //   AVI  el texto del aviso (PROPUESTO) y que el DHT22 que recomienda existe y genera en el ESP32
 //   ADM  la admisión acepta la curva real y rechaza una curva en tensión rota, de a una cosa
-//   VIS  el dibujo prestado (no hay TO-92 en el bundle), la resistencia en el medio del cable al pin
+//   VIS  el dibujo propio TO-92 (`pb-lm35`): patas +VS, VOUT, GND de izquierda a derecha, con su
+//        nombre debajo, nunca el módulo NTC prestado; la resistencia en el medio del cable al pin
 //   GEN  con el anexo REAL no hay programa (no hay revisión firmada); con una revisión INYECTADA,
 //        «> 28 °C» es «suma >= 17921», 2,5 dB en el pin y el monitor en «C»; °F da el mismo límite
 //   COH  para CADA milivoltio posible, el número del monitor y el LED dicen lo mismo
@@ -37,6 +38,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { join } from "node:path"
+import vm from "node:vm"
+import { readFileSync } from "node:fs"
 import { REPO } from "./phase2-helpers.mjs"
 import { ejecutar } from "./fixtures/placa-analogica.mjs"
 import { huellasDeLaLdr } from "./fixtures/programas-de-regresion.mjs"
@@ -297,19 +300,77 @@ test("ADM-2 una fija de divisor (`resistencia-pull`) con una curva en tensión n
 // El dibujo
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("VIS-1 se dibuja con el módulo NTC prestado (no hay TO-92 en el bundle), con un ancla VERIFICADA por pata y las etiquetas de la hoja de TI", () => {
-  assert.deepEqual(PINES_VERIFICADOS_WOKWI["wokwi-ntc-temperature-sensor"], ["GND", "VCC", "OUT"])
+// Reescrito a propósito el 2026-12-05. Antes fijaba el módulo NTC prestado (GND, VCC, OUT), con las
+// patas en otro orden que el LM35. Decisión del dueño, literal: «el LM35 no va a la sesión de placa
+// con un dibujo que tenga las patas en otro orden: o el dibujo muestra el orden real con el nombre de
+// cada pata, o el LM35 espera». Ahora es `pb-lm35`, pieza propia en `piezas-tecnia.js`.
+test("VIS-1 se dibuja con `pb-lm35` (pieza propia, nunca el módulo NTC prestado), con un ancla VERIFICADA por pata y las etiquetas de la hoja de TI", () => {
+  assert.equal(PINES_VERIFICADOS_WOKWI["wokwi-ntc-temperature-sensor"], undefined, "el módulo NTC ya no respalda a nadie")
+  assert.deepEqual(PINES_VERIFICADOS_WOKWI["pb-lm35"], ["+VS", "VOUT", "GND"])
   const r = K.representacionWokwi("componente", LM35)
-  assert.equal(r.elemento, "wokwi-ntc-temperature-sensor")
-  assert.deepEqual({ ...r.terminales }, { vcc: "VCC", senal: "OUT", gnd: "GND" })
+  assert.equal(r.elemento, "pb-lm35")
+  assert.notEqual(r.elemento, "wokwi-ntc-temperature-sensor")
+  assert.equal(r.assetId, "tecnia-piezas-propias")
+  assert.deepEqual({ ...r.terminales }, { vcc: "+VS", senal: "VOUT", gnd: "GND" })
   const pieza = proyectarVista(proyecto(ejemplo()), K.catalogo).componentes.find((c) => c.id === "cmp-0")
   assert.equal(pieza.nombre, "Sensor de temperatura LM35")
-  assert.equal(pieza.elementoWokwi, "wokwi-ntc-temperature-sensor")
+  assert.equal(pieza.elementoWokwi, "pb-lm35")
   assert.deepEqual(Object.fromEntries(Object.entries(pieza.terminales).map(([id, t]) => [id, [t.estado, t.nombreWokwiPieza, t.etiqueta]])), {
-    vcc: ["rielFijo", "VCC", "+VS (a VIN)"],
-    senal: ["asignado", "OUT", "VOUT (señal)"],
+    vcc: ["rielFijo", "+VS", "+VS (a VIN)"],
+    senal: ["asignado", "VOUT", "VOUT (señal)"],
     gnd: ["rielFijo", "GND", "GND"],
   })
+})
+
+/** Corre piezas-tecnia.js con un customElements postizo y devuelve `pb-lm35` dibujado. */
+function lm35Dibujado() {
+  const registro = new Map()
+  const contexto = { customElements: { get: (n) => registro.get(n), define: (n, c) => registro.set(n, c) }, HTMLElement: class {} }
+  vm.createContext(contexto)
+  vm.runInContext(readFileSync(join(REPO, "opencode/tecniabot-web/piezas-tecnia.js"), "utf8"), contexto, { filename: "piezas-tecnia.js" })
+  const Pieza = registro.get("pb-lm35")
+  assert.ok(Pieza, "piezas-tecnia.js no define pb-lm35")
+  const el = new Pieza()
+  el.style = {}
+  el.connectedCallback()
+  return el
+}
+
+// El orden de las patas es lo que el dueño pidió cuidar. Fuente: TI SNIS159H, p. 3, «LP Package
+// 3-Pin TO-92 (Bottom View)», cara plana arriba: 1 = +VS, 2 = VOUT, 3 = GND de izquierda a derecha;
+// pasado a la vista de frente (cara plana hacia el que mira) el orden no cambia (la cuenta está en el
+// comentario de la pieza). Lo que se mide es la x de cada ancla, no el orden de la lista: una lista
+// en orden con las x cruzadas dibujaría las patas cambiadas.
+test("VIS-1b de izquierda a derecha, las anclas de `pb-lm35` son +VS, VOUT, GND (TI p. 3), cada una sobre la punta de una pata y con su nombre escrito debajo", () => {
+  const el = lm35Dibujado()
+  const pines = Array.from(el.pinInfo)
+  const porX = [...pines].sort((a, b) => a.x - b.x).map((p) => p.name)
+  assert.deepEqual(porX, ["+VS", "VOUT", "GND"], "el orden de las patas en el dibujo no es el de la hoja de TI")
+  assert.deepEqual(pines.map((p) => p.name), PINES_VERIFICADOS_WOKWI["pb-lm35"])
+  const svg = el.innerHTML
+  assert.match(svg, /<svg width="80" height="112" viewBox="0 0 80 112"/, "SVG 1:1: pinInfo en píxeles desde el borde")
+  for (const p of pines) {
+    assert.match(svg, new RegExp(`<circle cx="${p.x}" cy="${p.y}" r="3"`), `el pin ${p.name} no es la punta de una pata dibujada`)
+    // La etiqueta visible: un <text> con el nombre de la pata, a la misma x y DEBAJO de la punta.
+    const rotulo = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].find((m) => m[3] === p.name)
+    assert.ok(rotulo, `la pata ${p.name} no tiene su nombre escrito en el dibujo`)
+    assert.equal(Number(rotulo[1]), p.x, `el nombre ${p.name} no está debajo de su pata`)
+    assert.ok(Number(rotulo[2]) > p.y, `el nombre ${p.name} no está debajo de la punta`)
+  }
+  assert.match(svg, />LM35<\/text>/, "la cara plana dice LM35")
+  assert.doesNotMatch(svg, /NTC/)
+})
+
+test("VIS-1c el pinInfo que leyó Chromium real (2026-12-05, dx = dy = 0) queda fijado acá y coincide con el archivo", () => {
+  // Leído con `chromium --headless=new --dump-dom` contra una página que carga piezas-tecnia.js (sha256
+  // del archivo = el de `procedencia.ts`) y vuelca `el.pinInfo`; el <svg> arranca en el borde del
+  // elemento (dx = dy = 0). Si el dibujo cambia, este literal se vuelve a leer en el navegador.
+  const leidoEnChromium = [
+    { name: "+VS", x: 16, y: 92, signals: [{ type: "power", signal: "VCC" }] },
+    { name: "VOUT", x: 40, y: 92, signals: [] },
+    { name: "GND", x: 64, y: 92, signals: [{ type: "power", signal: "GND" }] },
+  ]
+  assert.deepEqual(JSON.parse(JSON.stringify(lm35Dibujado().pinInfo)), leidoEnChromium)
 })
 
 test("VIS-2 la resistencia de 2 kΩ queda EN EL MEDIO: el cable del pin llega a su pata libre y la otra a la salida; +VS va a VIN; su explicación es la del LM35, no la del LED", () => {
