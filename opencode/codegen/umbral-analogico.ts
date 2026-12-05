@@ -158,6 +158,81 @@ export function umbralAnalogico(curva: CurvaAnalogica, comparador: Comparador, u
   return { ok: true, operador, limite, lecturaDelUmbral: lectura.valor, lecturaExacta: lectura.exacta }
 }
 
+/** Cuántos decimales tiene el número tal como lo escribe JS (`50` → 0, `0.3` → 1, `1e-7` → 7). */
+export function decimalesDe(x: number): number {
+  const m = Number.isFinite(x) ? DECIMAL.exec(String(x)) : null
+  if (!m) return 0
+  return Math.max(0, (m[3] ?? "").length - Number(m[4] ?? "0"))
+}
+
+/**
+ * Corte 4: el valor de la curva en la unidad de la regla, para mostrarlo por el puerto serie. Es la
+ * misma recta que usa `umbralAnalogico`, al derecho: de la suma `s` al valor. El programa lo calcula
+ * con enteros como `valor × paso = (multiplicador·s + sumando) / divisor`, con `paso` = 10^decimales,
+ * y redondea el cociente hacia el lado que le indique quien imprime.
+ *
+ * Por qué el lado importa (D5, «sin ver el número el alumno elige el umbral a ciegas»): con un
+ * decimal, la suma 131 041 vale 50,0004 %. Redondeado hacia abajo se muestra «50,0 %» y la regla
+ * «> 50 %» ya se cumple: el monitor diría 50 y el LED estaría prendido. Hacia arriba se muestra
+ * «50,1 %». Con un umbral que cae justo en un escalón de `paso` (por eso los decimales se eligen a
+ * partir de los umbrales), «hacia arriba» deja coherentes a `>` y `<=`, y «hacia abajo» a `>=` y `<`:
+ * lo que muestra el monitor cruza el umbral en la misma suma en que lo cruza la regla.
+ *
+ * Los tres enteros se reducen y tienen que entrar en lo que el programa sabe operar sin perder nada:
+ * `multiplicador·s + sumando` y `divisor` como enteros exactos de JS (que el programa opera en 64
+ * bits) y el valor mostrado, por `paso`, en 31 bits con signo. Si no entran, `undefined`: el
+ * programa imprime sólo la lectura, sin un número que podría salir mal.
+ */
+export interface ValorParaMostrar {
+  readonly multiplicador: number
+  readonly sumando: number
+  readonly divisor: number
+  readonly paso: number
+}
+
+const MAXIMO_MOSTRABLE = 2n ** 31n - 1n
+
+export function valorParaMostrar(curva: CurvaAnalogica, tope: number, muestras: number, decimales: number): ValorParaMostrar | undefined {
+  const maximo = tope * muestras
+  if (!Number.isSafeInteger(maximo) || maximo < 1 || !Number.isSafeInteger(decimales) || decimales < 0) return undefined
+  if (curva.forma !== "proporcional" || curva.puntos.length !== 2) return undefined
+  const [p0, p1] = curva.puntos
+  const e0 = fraccion(p0.escala)
+  const e1 = fraccion(p1.escala)
+  const v0 = fraccion(p0.valor.valor)
+  const v1 = fraccion(p1.valor.valor)
+  if (!e0 || !e1 || !v0 || !v1) return undefined
+  // valor(s) = v0 + (v1 − v0)·(s/T − e0)/D  ⇒  valor(s)·T·D = a·s + c, con a = v1 − v0 y c = v0·T·D − a·e0·T.
+  const T = entera(BigInt(maximo))
+  const D = menos(e1, e0)
+  if (D.n === 0n) return undefined
+  const a = menos(v1, v0)
+  const c = menos(por(por(v0, T), D), por(por(a, e0), T))
+  // valor·paso = paso·(a·s + c)/(T·D); a común denominador y con el divisor positivo.
+  const paso = 10n ** BigInt(decimales)
+  let multiplicador = paso * a.n * c.d * D.d
+  let sumando = paso * c.n * a.d * D.d
+  let divisor = a.d * c.d * T.n * D.n
+  if (divisor < 0n) [multiplicador, sumando, divisor] = [-multiplicador, -sumando, -divisor]
+  const comun = mcd(mcd(multiplicador, sumando), divisor)
+  multiplicador /= comun
+  sumando /= comun
+  divisor /= comun
+  const seguro = BigInt(Number.MAX_SAFE_INTEGER)
+  const extremos = [sumando, multiplicador * T.n + sumando]
+  if ([multiplicador, divisor, ...extremos].some((x) => abs(x) > seguro)) return undefined
+  // El cociente redondeado no pasa de |extremo|/divisor + 1.
+  if (extremos.some((x) => abs(x) / divisor + 1n > MAXIMO_MOSTRABLE)) return undefined
+  return { multiplicador: Number(multiplicador), sumando: Number(sumando), divisor: Number(divisor), paso: Number(paso) }
+}
+
+const abs = (x: bigint) => (x < 0n ? -x : x)
+function mcd(x: bigint, y: bigint): bigint {
+  let [p, q] = [abs(x), abs(y)]
+  while (q !== 0n) [p, q] = [q, p % q]
+  return p === 0n ? 1n : p
+}
+
 /**
  * La lectura de UNA conversión (de 0 a `tope`) en la que la curva vale `umbral`, para el comentario
  * del programa («30 porcentaje cae en la lectura 1228,5 de 4095»). Exacta si tiene a lo sumo tres

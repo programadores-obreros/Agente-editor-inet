@@ -33,7 +33,7 @@ import type { Cantidad, Capacidad, ComponenteCatalogo, CurvaAnalogica, NivelLogi
 import type { Placa } from "../nucleo/placas.ts"
 import { complementoDeAccion } from "../nucleo/catalogo.ts"
 import { derivarReadiness, validarProyecto } from "../nucleo/validar.ts"
-import { compararIdsLocales } from "../nucleo/id.ts"
+import { compararIdsLocales, ordinalPorTipo } from "../nucleo/id.ts"
 import type { ComponentKnowledge } from "../conocimiento/conocimiento.ts"
 import { admitirComponente, admitirPlaca, compatibilidadRevisada, REVISIONES_DEL_ANEXO, type RevisionesElectricas } from "../conocimiento/admision.ts"
 import { derivarEscritura, derivarLectura, pinArduino, type Lectura, type NivelDigital, type PinArduino } from "./derivaciones.ts"
@@ -63,7 +63,7 @@ import { renderizarPlatformioIni } from "./platformio-ini.ts"
 import { BACKENDS_DE_PROTOCOLO, backendDeProtocolo, type BackendDeProtocolo, type CampoDeProtocolo } from "./protocolos.ts"
 import { BACKENDS_DE_ESCRITURA, backendDeEscritura, type BackendDeEscritura } from "./escrituras.ts"
 import { BACKENDS_DE_CONVERSOR, backendDeConversor, bitsDelTope, type BackendDeConversor } from "./conversores.ts"
-import { umbralAnalogico } from "./umbral-analogico.ts"
+import { decimalesDe, umbralAnalogico, valorParaMostrar, type ValorParaMostrar } from "./umbral-analogico.ts"
 
 export type CodigoErrorCodegen =
   | "CODEGEN_PROYECTO_NO_LISTO"
@@ -250,10 +250,24 @@ interface LecturaProtocoloPlan {
 interface LecturaAnalogicaPlan {
   readonly kind: "analogica"
   readonly sensor: string
+  readonly tipo: string
   readonly capacidad: string
   readonly pin: PinPlan
   readonly curva: CurvaAnalogica
   readonly conversor: ConversorResuelto
+}
+
+/**
+ * Corte 4 (D5): cómo sale una lectura analógica por el puerto serie. `nombre`, `etiqueta` y
+ * `simbolo` son los que ve el alumno (pasados a ASCII, ver `paraElMonitor`); `valor` es la recta de
+ * la curva en enteros (`umbral-analogico.ts::valorParaMostrar`), `undefined` si no entra.
+ */
+interface ImpresionPlan {
+  readonly nombre: string
+  readonly etiqueta: string
+  readonly simbolo: string
+  readonly valor: ValorParaMostrar | undefined
+  readonly haciaArriba: boolean
 }
 
 type LecturaPlan = LecturaNivelPlan | LecturaProtocoloPlan | LecturaAnalogicaPlan
@@ -678,7 +692,7 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
       } else if (r.kind === "analogica") {
         const conversor = resolverConversor(placa, { tipo: sensor.tipo, capacidad: capacidad.id }, opciones.conversores)
         if (!conversor.ok) return falla(conversor.falla.codigo, { comportamiento: regla.id, componente: sensor.id, ...conversor.falla.datos })
-        lectura = { kind: "analogica", sensor: sensor.id, capacidad: capacidad.id, pin, curva: r.curva, conversor: conversor.valor }
+        lectura = { kind: "analogica", sensor: sensor.id, tipo: sensor.tipo, capacidad: capacidad.id, pin, curva: r.curva, conversor: conversor.valor }
       } else {
         const clave = claveBus(sensor.id, r.terminal, r.protocolo)
         let bus = buses.get(clave)
@@ -764,7 +778,7 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
   // serie. El monitor lee los baudios del `.ini`: van los dos desde la misma constante.
   const usaPuertoSerie = [...lecturas.values()].some((x) => x.kind === "analogica")
   const ini = renderizarPlatformioIni(placa, usaPuertoSerie ? { baudiosDelMonitor: BAUDIOS_DEL_MONITOR } : {})
-  const main = renderizarMain(proyecto, catalogo.hash, placa, [...lecturas.values()], [...buses.values()], salidas)
+  const main = renderizarMain(proyecto, catalogo.hash, placa, [...lecturas.values()], [...buses.values()], salidas, (lectura) => impresionDeLectura(conocimiento, proyecto, lectura, salidas))
   return Object.freeze({
     ok: true as const,
     archivos: Object.freeze({ "platformio.ini": ini.contenido, "src/main.cpp": main.texto }),
@@ -804,6 +818,57 @@ const MODOS_DE_REPOSO: Readonly<Record<string, string>> = Object.freeze({ INPUT:
 const BAUDIOS_DEL_MONITOR = 9600
 const IMPRESION_CADA_MS = 1000
 
+/** Corte 4: el signo del sumando y el lado del redondeo de `imprimir_valor`, tablas cerradas. */
+const SIGNOS: Readonly<Record<string, string>> = Object.freeze({ "+": "+", "-": "-" })
+const HACIA_ARRIBA: Readonly<Record<string, string>> = Object.freeze({ arriba: "true", abajo: "false" })
+
+/** Hasta cuántos decimales se muestra una lectura: un umbral con más ya no cae en un escalón del monitor. */
+const DECIMALES_MAXIMOS = 3
+
+/**
+ * Corte 4: un texto de la pedagogía, como puede salir por el puerto serie. El generador emite sólo
+ * ASCII visible (`emision.ts::cadena`), así que los acentos y la eñe se pierden: «Potenciómetro» sale
+ * «Potenciometro». Se descompone cada letra (NFD) y se sacan las marcas que quedan sueltas. Lo que
+ * aun así no es ASCII visible (un «°», por ejemplo) no se inventa: sale el id del catálogo.
+ *
+ * Por qué no se mandan los bytes UTF-8 tal cual: el monitor de la tool (`pio device monitor`) decodifica
+ * UTF-8 por defecto, pero se abre en una consola de Windows y cómo se dibujan ahí no está medido. Y
+ * escribirlos en el programa pide escapes en la cadena, que hoy `cadena` rechaza a propósito. Es una
+ * decisión pendiente, no un descuido.
+ */
+export function paraElMonitor(textoPedagogico: string | undefined, respaldo: string): string {
+  const ascii = (textoPedagogico ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  return /^[\x20-\x7e]+$/.test(ascii) && !/["\\]|\?\?/.test(ascii) ? ascii : respaldo
+}
+
+/**
+ * Corte 4 (D5): lo que imprime una lectura analógica. El nombre es el de la vista física: el del
+ * anexo pedagógico y, desde la segunda pieza del mismo tipo, con su número («Potenciómetro 2»), en el
+ * orden de `Proyecto.componentes`: la misma regla que la vista (`nucleo/id.ts::ordinalPorTipo`, F-09).
+ *
+ * El redondeo sale de las reglas que leen esta medición (ver `valorParaMostrar`): hacia arriba si
+ * todas son `>` o `<=`, hacia abajo si no. Con reglas de los dos grupos sobre la misma medición, el
+ * número del monitor queda coherente sólo con las de abajo; en ese caso puede mostrar el umbral
+ * justo cuando una regla `>` ya se cumple. Los decimales son los del umbral con más (al menos uno,
+ * hasta `DECIMALES_MAXIMOS`).
+ */
+function impresionDeLectura(conocimiento: ComponentKnowledge, proyecto: Proyecto, lectura: LecturaAnalogicaPlan, salidas: readonly SalidaPlan[]): ImpresionPlan {
+  const ocurrencia = ordinalPorTipo(proyecto.componentes, lectura.sensor)
+  const base = paraElMonitor(conocimiento.nombre("componente", lectura.tipo), lectura.tipo)
+  const capacidad = conocimiento.capacidadCuantitativa(lectura.tipo, lectura.capacidad)
+  const unidad = lectura.curva.puntos[0]?.valor.unidad ?? ""
+  const conocida = conocimiento.unidad(unidad)
+  const reglas = salidas.filter((s) => s.lectura === lectura)
+  const decimales = Math.min(DECIMALES_MAXIMOS, Math.max(1, ...reglas.map((s) => decimalesDe(s.umbral))))
+  return {
+    nombre: ocurrencia > 1 ? `${base} ${ocurrencia}` : base,
+    etiqueta: paraElMonitor(capacidad.ok ? (capacidad.valor.etiqueta ?? undefined) : undefined, lectura.capacidad),
+    simbolo: paraElMonitor(conocida.ok ? conocida.valor.simbolo : undefined, unidad),
+    valor: valorParaMostrar(lectura.curva, lectura.conversor.tope, lectura.conversor.muestras, decimales),
+    haciaArriba: reglas.every((s) => s.comparador === ">" || s.comparador === "<="),
+  }
+}
+
 /** Un número para el texto de un comentario, con coma decimal (`1228,5`), como lo lee el alumno. */
 const conComa = (valor: number, campo: string) => texto(numero(valor, campo).texto.replace(".", ","), campo)
 
@@ -816,6 +881,7 @@ function renderizarMain(
   lecturasSinOrden: readonly LecturaPlan[],
   busesSinOrden: readonly BusPlan[],
   salidasSinOrden: readonly SalidaPlan[],
+  impresionDe: (lectura: LecturaAnalogicaPlan) => ImpresionPlan,
 ): { readonly texto: string; readonly mapa: MapaDelPrograma } {
   const lecturas = [...lecturasSinOrden].sort((a, b) => compararIdsLocales(a.sensor, b.sensor) || (a.capacidad < b.capacidad ? -1 : a.capacidad > b.capacidad ? 1 : 0))
   const nivel = lecturas.filter((x): x is LecturaNivelPlan => x.kind === "nivel")
@@ -924,6 +990,27 @@ function renderizarMain(
     l.push(cpp`static uint32_t ultima_impresion = 0;`)
     l.push(cpp``)
     for (const linea of conversor.backend.driver) l.push(lineaDeBackend(linea, `conversor[${conversor.backend.conversor}].driver`))
+  }
+  // Corte 4: el valor de cada medición en la unidad de la regla, con enteros (`valorParaMostrar`).
+  // Sin ninguna que se pueda mostrar, la función no se escribe (quedaría sin usar).
+  if (analogicas.some((x) => impresionDe(x).valor)) {
+    l.push(cpp``)
+    l.push(cpp`${comentario`Imprime numerador / divisor, que es el valor por paso (10, 100 o 1000), con coma decimal.`}`)
+    l.push(cpp`${comentario`Redondea para el mismo lado que la regla: asi el numero del monitor cruza el umbral`}`)
+    l.push(cpp`${comentario`en la misma lectura en que la regla cambia.`}`)
+    l.push(cpp`static void imprimir_valor(int64_t numerador, int64_t divisor, bool hacia_arriba, int32_t paso) {`)
+    l.push(cpp`  int64_t valor = numerador / divisor;`)
+    l.push(cpp`  const int64_t resto = numerador % divisor;`)
+    l.push(cpp`  if (hacia_arriba && resto > 0) valor += 1;`)
+    l.push(cpp`  if (!hacia_arriba && resto < 0) valor -= 1;`)
+    l.push(cpp`  if (valor < 0) {`)
+    l.push(cpp`    Serial.print("-");`)
+    l.push(cpp`    valor = -valor;`)
+    l.push(cpp`  }`)
+    l.push(cpp`  Serial.print((int32_t)(valor / paso));`)
+    l.push(cpp`  Serial.print(",");`)
+    l.push(cpp`  for (int32_t cifra = paso / 10; cifra > 0; cifra /= 10) Serial.print((int32_t)((valor / cifra) % 10));`)
+    l.push(cpp`}`)
   }
   for (const s of dePosicion) {
     const e = s.escritura
@@ -1053,13 +1140,30 @@ function renderizarMain(
     l.push(cpp`  if (ahora - ultima_impresion >= IMPRESION_MS) {`)
     l.push(cpp`    ultima_impresion = ahora;`)
     for (const lectura of analogicas) {
+      // Corte 4: lo que ve el alumno («Potenciometro: posicion 47,3 %») y, al final, la lectura
+      // para el docente. Sin un valor que se pueda mostrar, sólo la lectura.
       const variable = variableDeLectura(lectura)
-      l.push(cpp`    Serial.print(${cadena`${componente(lectura.sensor).dato}.${texto(lectura.capacidad, "capacidad")}: lectura promedio `});`)
+      const impresion = impresionDe(lectura)
+      const nombre = texto(impresion.nombre, "impresion.nombre")
+      const etiqueta = texto(impresion.etiqueta, "impresion.etiqueta")
+      const v = impresion.valor
+      if (v) {
+        const signo = palabra(v.sumando < 0 ? "-" : "+", SIGNOS, "impresion.sumando")
+        const sumando = entero(Math.abs(v.sumando), "impresion.sumando", { max: Number.MAX_SAFE_INTEGER })
+        const multiplicador = entero(v.multiplicador, "impresion.multiplicador", { min: -Number.MAX_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER })
+        const divisor = entero(v.divisor, "impresion.divisor", { min: 1, max: Number.MAX_SAFE_INTEGER })
+        const paso = entero(v.paso, "impresion.paso", { min: 1, max: UINT16_MAX })
+        const redondeo = palabra(impresion.haciaArriba ? "arriba" : "abajo", HACIA_ARRIBA, "impresion.haciaArriba")
+        l.push(cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} `});`)
+        l.push(cpp`    imprimir_valor(${multiplicador}LL * ${variable} ${signo} ${sumando}LL, ${divisor}LL, ${redondeo}, ${paso});`)
+        l.push(cpp`    Serial.print(${cadena` ${texto(impresion.simbolo, "impresion.simbolo")} (lectura `});`)
+      } else {
+        l.push(cpp`    Serial.print(${cadena`${nombre}: ${etiqueta} (lectura `});`)
+      }
       l.push(cpp`    Serial.print(${variable} / CONVERSOR_MUESTRAS);`)
       l.push(cpp`    Serial.print(" de ");`)
       l.push(cpp`    Serial.print(CONVERSOR_TOPE);`)
-      l.push(cpp`    Serial.print(", suma ");`)
-      l.push(cpp`    Serial.println(${variable});`)
+      l.push(cpp`    Serial.println(")");`)
     }
     l.push(cpp`  }`)
   }

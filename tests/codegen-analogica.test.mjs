@@ -15,6 +15,8 @@
 //   INA  un umbral que el conversor no alcanza (o que alcanza siempre) no genera
 //   RES  la resolución sale de `adcMax`, nunca escrita a mano; un tope raro no genera
 //   SIM  el programa corrido: promedia, decide en el borde exacto e imprime una vez por segundo
+//   MON  (corte 4) lo que ve el alumno: el nombre de la vista, la capacidad y el valor en la unidad
+//        de la regla, redondeado para cruzar el umbral en la misma suma que la regla (todas las sumas)
 //   SIN  sin conversor en la placa (el UNO, o un registro vacío) no hay programa
 //   GNB  la generabilidad dice lo mismo que el generador, por placa
 //   REG  los programas sin lectura analógica son byte a byte los de antes del corte
@@ -37,14 +39,15 @@ const { construirCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
-const { generarPrograma, resolverLectura } = await import(join(REPO, "opencode/codegen/programa.ts"))
+const { generarPrograma, paraElMonitor, resolverLectura } = await import(join(REPO, "opencode/codegen/programa.ts"))
 const { generabilidad } = await import(join(REPO, "opencode/codegen/generabilidad.ts"))
 const { BACKENDS_DE_CONVERSOR, bitsDelTope } = await import(join(REPO, "opencode/codegen/conversores.ts"))
-const { umbralAnalogico } = await import(join(REPO, "opencode/codegen/umbral-analogico.ts"))
+const { decimalesDe, umbralAnalogico, valorParaMostrar } = await import(join(REPO, "opencode/codegen/umbral-analogico.ts"))
 const { cadena, texto } = await import(join(REPO, "opencode/codegen/emision.ts"))
 const { porQueNoHayPrograma } = await import(join(REPO, "opencode/codegen/por-que-no-hay-programa.ts"))
 const { estructuraParaVista } = await import(join(REPO, "opencode/vista-fisica/programa-para-vista.ts"))
 const { sha256Hex } = await import(join(REPO, "opencode/nucleo/adaptadores/hash-catalogo.node.ts"))
+const { ordinalPorTipo } = await import(join(REPO, "opencode/nucleo/id.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
 
 const ESP32 = "esp32-devkit-v1"
@@ -118,12 +121,17 @@ function ejecutar(mainCpp) {
     .join("\n")
     .replace(/static const uint(?:8|16|32)_t /g, "const ")
     .replace(/static uint32_t (\w+) = /g, "let $1 = ")
-    .replace(/static (?:void|uint32_t|float) (\w+)\(([^)]*)\) \{/g, (_, nombre, parametros) => `function ${nombre}(${parametros.replace(/\buint(?:8|16|32)_t /g, "")}) {`)
+    .replace(/static (?:void|uint32_t|float) (\w+)\(([^)]*)\) \{/g, (_, nombre, parametros) => `function ${nombre}(${parametros.replace(/\b(?:u?int(?:8|16|32|64)_t|bool) /g, "")}) {`)
     .replace(/\buint32_t suma = /g, "let suma = ")
-    .replace(/for \(uint16_t /g, "for (let ")
+    .replace(/for \((?:uint16_t|int32_t) /g, "for (let ")
     .replace(/void (setup|loop)\(\)/g, "function $1()")
-    .replace(/const (?:float|bool|uint32_t) /g, "const ")
-    .replace(/Serial\.print\((\w+) \/ (\w+)\)/g, "Serial.print(Math.trunc($1 / $2))")
+    .replace(/const (?:float|bool|uint32_t|int64_t) /g, "const ")
+    .replace(/\bint64_t (\w+) = /g, "let $1 = ")
+    .replace(/\(int32_t\)/g, "")
+    .replace(/\b(\d+)LL\b/g, "$1")
+    // Corte 4: toda división del programa es entera (los enteros del ejemplo entran exactos en un double).
+    .replace(/(\w+) \/= (\w+)/g, "$1 = Math.trunc($1 / $2)")
+    .replace(/(\w+) \/ (\w+)/g, "Math.trunc($1 / $2)")
   const placa = { ahora: 0, conversiones: 0, conversion: () => 0, salidas: new Map(), llamadas: [], renglones: [], renglon: "" }
   const hw = {
     HIGH: 1,
@@ -248,6 +256,23 @@ test("PRG-1 el programa de ejemplo (pote en GPIO34, LED en GPIO4, «posición ma
       "",
       ...BACKENDS_DE_CONVERSOR[0].driver,
       "",
+      "// Imprime numerador / divisor, que es el valor por paso (10, 100 o 1000), con coma decimal.",
+      "// Redondea para el mismo lado que la regla: asi el numero del monitor cruza el umbral",
+      "// en la misma lectura en que la regla cambia.",
+      "static void imprimir_valor(int64_t numerador, int64_t divisor, bool hacia_arriba, int32_t paso) {",
+      "  int64_t valor = numerador / divisor;",
+      "  const int64_t resto = numerador % divisor;",
+      "  if (hacia_arriba && resto > 0) valor += 1;",
+      "  if (!hacia_arriba && resto < 0) valor -= 1;",
+      "  if (valor < 0) {",
+      '    Serial.print("-");',
+      "    valor = -valor;",
+      "  }",
+      "  Serial.print((int32_t)(valor / paso));",
+      '  Serial.print(",");',
+      "  for (int32_t cifra = paso / 10; cifra > 0; cifra /= 10) Serial.print((int32_t)((valor / cifra) % 10));",
+      "}",
+      "",
       "void setup() {",
       "  Serial.begin(9600);  // para ver cada medicion en el monitor serie",
       "  conversor_iniciar(CONVERSOR_BITS);",
@@ -261,12 +286,14 @@ test("PRG-1 el programa de ejemplo (pote en GPIO34, LED en GPIO4, «posición ma
       "  const uint32_t cmp_0_posicion = conversor_sumar(PIN_CMP_0_SENAL, CONVERSOR_MUESTRAS);",
       "  if (ahora - ultima_impresion >= IMPRESION_MS) {",
       "    ultima_impresion = ahora;",
-      '    Serial.print("cmp-0.posicion: lectura promedio ");',
+      // Corte 4: 25 × suma / 6552 es la suma × 1000 / 262 080, el porcentaje en décimos.
+      '    Serial.print("Potenciometro: posicion ");',
+      "    imprimir_valor(25LL * cmp_0_posicion + 0LL, 6552LL, true, 10);",
+      '    Serial.print(" % (lectura ");',
       "    Serial.print(cmp_0_posicion / CONVERSOR_MUESTRAS);",
       '    Serial.print(" de ");',
       "    Serial.print(CONVERSOR_TOPE);",
-      '    Serial.print(", suma ");',
-      "    Serial.println(cmp_0_posicion);",
+      '    Serial.println(")");',
       "  }",
       "",
       "  // beh-4 -> cmp-1",
@@ -487,17 +514,183 @@ test("SIM-3 imprime cada medición una vez por segundo, sin bloquear: nada antes
   vueltaEn(999)
   assert.deepEqual(prog.placa.renglones, [], "antes del primer segundo no imprime")
   vueltaEn(1000)
-  assert.deepEqual(prog.placa.renglones, ["cmp-0.posicion: lectura promedio 1228 de 4095, suma 78592"])
+  // 78 592 / 262 080 = 29,987… %: hacia arriba, 30,0 (y la regla «> 50 %» no se cumple).
+  assert.deepEqual(prog.placa.renglones, ["Potenciometro: posicion 30,0 % (lectura 1228 de 4095)"])
   vueltaEn(1500)
   prog.placa.conversion = () => 3000
   vueltaEn(1999)
   assert.equal(prog.placa.renglones.length, 1, "no imprime de nuevo antes de otro segundo")
   assert.equal(prog.placa.salidas.get(4), 1, "pero la regla sí se evaluó entre medio")
   vueltaEn(2000)
-  assert.deepEqual(prog.placa.renglones.at(-1), "cmp-0.posicion: lectura promedio 3000 de 4095, suma 192000")
+  assert.deepEqual(prog.placa.renglones.at(-1), "Potenciometro: posicion 73,3 % (lectura 3000 de 4095)") // 73,26… hacia arriba
   // El reloj de 32 bits da la vuelta: la resta sin signo sigue contando bien en la placa. En JS no
   // hay desborde, así que esto sólo se fija como texto: la cuenta es `ahora - ultima_impresion`.
   assert.match(mainDe(), /^  if \(ahora - ultima_impresion >= IMPRESION_MS\) \{$/m)
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════
+// Lo que ve el alumno en el monitor (corte 4, D5)
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/** Una placa que entrega una suma dada: `r` conversiones de q + 1 y el resto de q, con s = muestras·q + r. */
+const conSuma = (s, muestras = 64) => (_pin, i) => Math.floor(s / muestras) + (i % muestras < s % muestras ? 1 : 0)
+/** Corre una vuelta del loop con la suma `s`, un segundo después de la anterior: lo impreso y el LED. */
+function medir(prog, s, muestras = 64) {
+  prog.placa.conversion = conSuma(s, muestras)
+  prog.placa.ahora += 1000
+  prog.loop()
+  return [prog.placa.renglones.at(-1), prog.placa.salidas.get(4)]
+}
+const CUMPLE = { ">": (a, b) => a > b, ">=": (a, b) => a >= b, "<": (a, b) => a < b, "<=": (a, b) => a <= b }
+
+test("MON-1 en el borde: si el monitor dice 50,0 %, la regla de 50 % está justo en el borde, para los cuatro comparadores", () => {
+  // `>` y `<=` redondean hacia arriba: 131 041 es 50,0004 % y se muestra 50,1 (ahí la regla `>` ya cambió).
+  // `>=` y `<` hacia abajo: 131 039 es 49,9996 % y se muestra 49,9 (ahí la regla `>=` todavía no se cumple).
+  // Con el redondeo al revés, el monitor diría 50,0 con el LED ya prendido: el umbral elegido a ciegas otra vez.
+  const casos = [
+    [">", [[131040, "50,0", 0], [131041, "50,1", 1]]],
+    ["<=", [[131040, "50,0", 1], [131041, "50,1", 0]]],
+    [">=", [[131039, "49,9", 0], [131040, "50,0", 1]]],
+    ["<", [[131039, "49,9", 1], [131040, "50,0", 0]]],
+  ]
+  for (const [comparador, medidas] of casos) {
+    const prog = ejecutar(mainDe({ comparador }))
+    prog.setup()
+    for (const [s, numero, led] of medidas) {
+      assert.deepEqual(medir(prog, s), [`Potenciometro: posicion ${numero} % (lectura ${Math.floor(s / 64)} de 4095)`, led], `${comparador} 50 con la suma ${s}`)
+    }
+  }
+})
+
+test("MON-2 para CADA suma posible, el número del monitor comparado con el umbral dice lo mismo que el LED (curvas que suben, que bajan y con negativos)", () => {
+  // Con 1 muestra hay 4096 sumas: se recorren todas, con el programa corrido. El oráculo lee el
+  // número que imprime el programa, no lo recalcula: si el monitor y la regla no cruzan el umbral
+  // en la misma suma, alguna de estas comparaciones da distinto.
+  const unaMuestra = { revisiones: REVISIONES, conversores: [{ ...BACKENDS_DE_CONVERSOR[0], muestras: 1 }] }
+  const conCurva = (desde, hasta) =>
+    conocimientoCon({ componentes: COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === POTE ? { ...c, capacidades: c.capacidades.map((k) => ({ ...k, lectura: { ...k.lectura, curva: { forma: "proporcional", puntos: [{ escala: 0, valor: PCT(desde) }, { escala: 1, valor: PCT(hasta) }] } } })) } : c)) })
+  const curvas = [
+    ["sube", K, [50, 30, 0.3, 12.25, 99.9]],
+    ["baja", conCurva(100, 0), [50, 30, 12.25]],
+    ["negativos", conCurva(-50, 50), [0, -10.5, 12.25]],
+  ]
+  let medidas = 0
+  for (const [nombre, k, umbrales] of curvas) {
+    for (const comparador of Object.keys(CUMPLE)) {
+      for (const valor of umbrales) {
+        const r = generar({ comparador, valor }, k, unaMuestra)
+        if (!r.ok) assert.fail(`${nombre} ${comparador} ${valor}: ${JSON.stringify(r.error)}`)
+        const prog = ejecutar(r.archivos["src/main.cpp"])
+        prog.setup()
+        const decimales = Math.max(1, (String(valor).split(".")[1] ?? "").length)
+        for (let s = 0; s <= 4095; s++) {
+          const [renglon, led] = medir(prog, s, 1)
+          const m = /^Potenciometro: posicion (-?\d+),(\d+) % \(lectura (\d+) de 4095\)$/.exec(renglon)
+          assert.ok(m, `${nombre}: renglón inesperado ${renglon}`)
+          assert.equal(m[2].length, decimales, `${nombre} ${valor}: los decimales del umbral`)
+          const mostrado = Number(`${m[1]}.${m[2]}`)
+          if (CUMPLE[comparador](mostrado, valor) !== (led === 1)) assert.fail(`${nombre} ${comparador} ${valor}: la suma ${s} muestra ${mostrado} y el LED está en ${led}`)
+          medidas++
+        }
+      }
+    }
+  }
+  assert.equal(medidas, 4096 * 4 * 11)
+})
+
+test("MON-3 el nombre es el de la vista: el segundo potenciómetro sale «Potenciometro 2», en el orden del proyecto", () => {
+  const ops = [
+    ["SetPlaca", { placa: ESP32 }],
+    ["AgregarComponente", { tipo: POTE }],
+    ["AgregarComponente", { tipo: POTE }],
+    ["AgregarComponente", { tipo: "led" }],
+    ["AgregarComponente", { tipo: "resistencia" }],
+    ["AgregarComponente", { tipo: "led" }],
+    ["AgregarComponente", { tipo: "resistencia" }],
+    ["AsignarPin", { componente: "cmp-0", terminal: "senal", pin: "GPIO35" }],
+    ["AsignarPin", { componente: "cmp-1", terminal: "senal", pin: "GPIO34" }],
+    ["AsignarPin", { componente: "cmp-2", terminal: "anodo", pin: "GPIO4" }],
+    ["AsignarPin", { componente: "cmp-4", terminal: "anodo", pin: "GPIO5" }],
+    ["Conectar", { desde: { componente: "cmp-3", terminal: "a" }, hasta: { componente: "cmp-2", terminal: "anodo" } }],
+    ["Conectar", { desde: { componente: "cmp-5", terminal: "a" }, hasta: { componente: "cmp-4", terminal: "anodo" } }],
+    ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-1", capacidad: "posicion", comparador: ">", umbral: PCT(50) }, entonces: { actuador: "cmp-2", accion: "encender" } } }],
+    ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad: "posicion", comparador: "<", umbral: PCT(20) }, entonces: { actuador: "cmp-4", accion: "encender" } } }],
+  ]
+  const r = generarPrograma(proyecto(ops), K, { revisiones: REVISIONES })
+  if (!r.ok) assert.fail(JSON.stringify(r.error))
+  const impresiones = r.archivos["src/main.cpp"].split("\n").filter((l) => /^    (Serial\.print\("Pot|imprimir_valor)/.test(l))
+  assert.deepEqual(impresiones, [
+    '    Serial.print("Potenciometro: posicion ");',
+    "    imprimir_valor(25LL * cmp_0_posicion + 0LL, 6552LL, false, 10);",
+    '    Serial.print("Potenciometro 2: posicion ");',
+    "    imprimir_valor(25LL * cmp_1_posicion + 0LL, 6552LL, true, 10);",
+  ])
+  // La regla es una sola, en `nucleo/id.ts`, y la usa también la vista física (F-09): lo que no está, 0.
+  const piezas = [{ id: "cmp-0", tipo: "a" }, { id: "cmp-1", tipo: "b" }, { id: "cmp-2", tipo: "a" }]
+  assert.deepEqual(["cmp-0", "cmp-1", "cmp-2", "cmp-9"].map((id) => ordinalPorTipo(piezas, id)), [1, 1, 2, 0])
+})
+
+test("MON-4 un valor que el programa no puede calcular sin perder nada no se imprime: queda sólo la lectura, y la función no se escribe", () => {
+  // 10^12 % a fondo de escala: en décimos no entra en 31 bits. Un número mal calculado sería peor que ninguno.
+  const enorme = conocimientoCon({ componentes: COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === POTE ? { ...c, capacidades: c.capacidades.map((k) => ({ ...k, lectura: { ...k.lectura, curva: { forma: "proporcional", puntos: [{ escala: 0, valor: PCT(0) }, { escala: 1, valor: PCT(1e12) }] } } })) } : c)) })
+  const cpp = mainDe({}, enorme)
+  assert.doesNotMatch(cpp, /imprimir_valor/)
+  const prog = ejecutar(cpp)
+  prog.setup()
+  assert.deepEqual(medir(prog, 64 * 1228), ["Potenciometro: posicion (lectura 1228 de 4095)", 1]) // con esta curva, 1228 ya es mucho más del 50 %
+  // Y el borde exacto de lo que entra: 2^31 − 1 décimos es lo más grande que se muestra.
+  assert.equal(valorParaMostrar({ forma: "proporcional", puntos: [{ escala: 0, valor: PCT(0) }, { escala: 1, valor: PCT(214748364.6) }] }, 1, 1, 1)?.paso, 10)
+  assert.equal(valorParaMostrar({ forma: "proporcional", puntos: [{ escala: 0, valor: PCT(0) }, { escala: 1, valor: PCT(214748364.7) }] }, 1, 1, 1), undefined)
+})
+
+test("MON-5 el redondeo y los decimales salen de las reglas: dos grupos mezclados redondean hacia abajo, y a lo sumo 3 decimales", () => {
+  const llamada = (cpp) => /^    imprimir_valor\((.*)\);$/m.exec(cpp)?.[1]
+  assert.equal(llamada(mainDe({ comparador: ">=", valor: 12.25 })), "125LL * cmp_0_posicion + 0LL, 3276LL, false, 100")
+  assert.equal(llamada(mainDe({ comparador: "<=", valor: 0.0001 })), "625LL * cmp_0_posicion + 0LL, 1638LL, true, 1000")
+  const ops = [...poteYLed(), ["AgregarComponente", { tipo: "led" }], ["AgregarComponente", { tipo: "resistencia" }], ["AsignarPin", { componente: "cmp-5", terminal: "anodo", pin: "GPIO5" }], ["Conectar", { desde: { componente: "cmp-6", terminal: "a" }, hasta: { componente: "cmp-5", terminal: "anodo" } }], ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad: "posicion", comparador: ">=", umbral: PCT(30) }, entonces: { actuador: "cmp-5", accion: "encender" } } }]]
+  const r = generarPrograma(proyecto(ops), K, { revisiones: REVISIONES })
+  if (!r.ok) assert.fail(JSON.stringify(r.error))
+  assert.equal(llamada(r.archivos["src/main.cpp"]), "25LL * cmp_0_posicion + 0LL, 6552LL, false, 10")
+})
+
+test("MON-6 los textos de la pedagogía, pasados a ASCII: sin acentos ni eñe, y lo que no se puede pasar sale como el id", () => {
+  assert.equal(paraElMonitor("Potenciómetro", "potenciometro"), "Potenciometro")
+  assert.equal(paraElMonitor("posición", "posicion"), "posicion")
+  assert.equal(paraElMonitor("Año Ünico", "x"), "Ano Unico")
+  assert.equal(paraElMonitor("°C", "celsius"), "celsius")
+  assert.equal(paraElMonitor('dice "hola"', "x"), "x")
+  assert.equal(paraElMonitor("barra \\ suelta", "x"), "x")
+  assert.equal(paraElMonitor("tri??grafo", "x"), "x")
+  assert.equal(paraElMonitor("", "x"), "x")
+  assert.equal(paraElMonitor(undefined, "x"), "x")
+  // Lo que se emite pasa igual por `cadena`, que sigue rechazando lo que no es ASCII visible.
+  assert.throws(() => cadena`${texto("Potenciómetro", "x")}`)
+  // La etiqueta sale de la pedagogía, no del id. Con «posicion» las dos se escriben igual una vez
+  // sin tilde, y la mutación «etiqueta = id» quedaba verde: por eso una capacidad de prueba que se
+  // llama «humedad», cuya etiqueta es «humedad relativa».
+  const conHumedad = conocimientoCon({ componentes: COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === POTE ? { ...c, capacidades: c.capacidades.map((k) => ({ ...k, id: "humedad" })) } : c)) })
+  const ops = poteYLed().map(([tipo, payload]) => (tipo === "SetComportamiento" ? [tipo, { comportamiento: { ...payload.comportamiento, cuando: { ...payload.comportamiento.cuando, capacidad: "humedad" } } }] : [tipo, payload]))
+  const r = generarPrograma(proyecto(ops, conHumedad), conHumedad, { revisiones: REVISIONES })
+  if (!r.ok) assert.fail(JSON.stringify(r.error))
+  assert.match(r.archivos["src/main.cpp"], /^    Serial\.print\("Potenciometro: humedad relativa "\);$/m)
+})
+
+test("MON-7 la recta del monitor es la de la curva aunque no arranque en 0, venga al revés o el número tenga exponente", () => {
+  // Cada mutación de abajo quedó verde la primera vez (corte 4): con la curva del potenciómetro
+  // (de 0 a 1, en orden) el término de e0 vale 0, el divisor ya es positivo y ningún umbral tiene
+  // exponente. Por eso estas curvas y números a propósito.
+  const curva = (...puntos) => ({ forma: "proporcional", puntos: puntos.map(([escala, valor]) => ({ escala, valor: PCT(valor) })) })
+  const mostrar = (v, s) => (v.multiplicador * s + v.sumando) / v.divisor / v.paso
+  // De 0,1 a 0,9 de la escala va de 0 a 100: con 10 lecturas de una muestra, la 5 es el 50 % justo.
+  for (const c of [curva([0.1, 0], [0.9, 100]), curva([0.9, 100], [0.1, 0])]) {
+    const v = valorParaMostrar(c, 10, 1, 1)
+    assert.ok(v && v.divisor > 0, "el divisor siempre positivo, aunque los puntos vengan al revés")
+    assert.deepEqual([0, 1, 5, 9, 10].map((s) => mostrar(v, s)), [-12.5, 0, 50, 100, 112.5])
+  }
+  // Una escala con muchos decimales: el valor es chico pero los enteros no entran exactos en JS.
+  assert.equal(valorParaMostrar(curva([0, 0], [0.123456789012345, 100]), 4095, 64, 1), undefined)
+  // Los decimales de un umbral con exponente (`String(1e-7)` es «1e-7»).
+  assert.deepEqual([decimalesDe(1e-7), decimalesDe(2.5e-7), decimalesDe(50), decimalesDe(12.25), decimalesDe(1e21)], [7, 8, 0, 2, 0])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
