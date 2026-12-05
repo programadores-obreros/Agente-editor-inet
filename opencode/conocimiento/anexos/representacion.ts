@@ -164,6 +164,10 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   "diodo-1n4007": "pb-diodo",
   // Buzzer (L5): el `wokwi-buzzer` del bundle vendorizado.
   "buzzer-activo-5v": "wokwi-buzzer",
+  // Ventilador (L6): el bundle no trae ventilador y el `pb-motor` legado es otra pieza (motor con
+  // escobillas) que la vista no carga. Pieza PROPIA mínima (`tecniabot-web/piezas-tecnia.js`, asset
+  // `tecnia-piezas-propias`), con su `pinInfo` leído en Chromium real (ver `golden-wokwi.ts`).
+  "ventilador-5v": "pb-ventilador",
 }
 
 /**
@@ -176,6 +180,8 @@ export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   // Llave con transistor (L2): mismo archivo, mismo asset.
   "pb-transistor-npn": "tecnia-piezas-propias",
   "pb-diodo": "tecnia-piezas-propias",
+  // Ventilador (L6): mismo archivo, mismo asset.
+  "pb-ventilador": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -227,6 +233,9 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // Buzzer (L5): en el bundle (sha256 4f860e90…a06d) el pin "1" es la pata de trazo negro (x 7,23 mm)
   // y el "2" la de trazo rojo (x 9,77 mm): «2» = +, «1» = −. `pinInfo` leído en Chromium headless.
   "buzzer-activo-5v": { positivo: "2", llave: "1" },
+  // Ventilador (L6): el cable rojo («+», a 5 V) y el negro («-», a la llave), con el nombre que
+  // publica el `pinInfo` de `pb-ventilador` leído en Chromium headless.
+  "ventilador-5v": { positivo: "+", llave: "-" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

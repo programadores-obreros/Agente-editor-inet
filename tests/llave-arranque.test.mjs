@@ -130,10 +130,16 @@ test("ARR-3 el guard se prueba a sí mismo: sin el dato, con «bajo», un LED re
   const anodo = K.terminales("led").find((t) => t.id === "anodo")
   assert.equal(anodo.nivelActivo, undefined)
   assert.deepEqual(evaluarRestriccionesPin(anodo, pinDe("GPIO14")), [])
-  assert.ok(!K.catalogo.componentes.some((c) => c.terminales.some((t) => t.nivelActivo !== undefined && !CATALOGO_FIJADO.sumaSobreAnterior.componentes.includes(c.id))), "ninguna pieza de antes de esta rama declara nivelActivo")
+  // REESCRITO a propósito (ventilador, L6, catálogo 2.12.0, 2026-12-05): miraba que sólo declararan
+  // `nivelActivo` las piezas de `sumaSobreAnterior`, que en la 2.11.0 eran las de esta rama. Con la
+  // 2.12.0 `anterior` es la 2.11.0 y el buzzer ya no está en esa lista. Lo que protege sigue igual
+  // (ninguna pieza de antes de la llave declara el dato), ahora con las dos cargas por llave, literales.
+  assert.deepEqual(K.catalogo.componentes.filter((c) => c.terminales.some((t) => t.nivelActivo !== undefined)).map((c) => c.id), ["buzzer-activo-5v", "ventilador-5v"], "sólo las cargas por llave declaran nivelActivo")
 })
 
-test("ARR-4 `nivelActivo` es significado: dos catálogos que sólo difieren en ese dato tienen hashes distintos; y la 2.11.0 sin lo que suma es exacto la 2.10.0", () => {
+// Título REESCRITO (L6, 2.12.0): decía «la 2.11.0 sin lo que suma es exacto la 2.10.0». La cuenta es
+// genérica (`CATALOGO_FIJADO.sumaSobreAnterior` contra `anterior`): ahora es la 2.12.0 contra la 2.11.0.
+test("ARR-4 `nivelActivo` es significado: dos catálogos que sólo difieren en ese dato tienen hashes distintos; y la versión fijada sin lo que suma es exacto la anterior", () => {
   const alto = catalogoCon(cargaDePrueba("alto")).hash
   assert.notEqual(alto, catalogoCon(cargaDePrueba(undefined)).hash)
   assert.notEqual(alto, catalogoCon(cargaDePrueba("bajo")).hash)

@@ -394,7 +394,9 @@ test("REP-4 procedencia propia: registro completo con el sha256 REAL del archivo
   // pieza propia. Ahora el mismo archivo dibuja también el transistor y el diodo de la llave. Lo que
   // este test protege sigue igual: que cada pieza propia apunte al asset propio y nunca al bundle.
   // Las tres claves quedan fijadas de una, para que una pieza propia nueva no entre sin que se vea.
-  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-transistor-npn": "tecnia-piezas-propias", "pb-diodo": "tecnia-piezas-propias" })
+  // REESCRITO OTRA VEZ (ventilador, L6, 2026-12-05): se suma `pb-ventilador`, cuarta pieza propia del
+  // mismo archivo. Mismo criterio: la lista entera, literal.
+  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-transistor-npn": "tecnia-piezas-propias", "pb-diodo": "tecnia-piezas-propias", "pb-ventilador": "tecnia-piezas-propias" })
   assert.equal(assetDeRepresentacionWokwi("pb-dht11"), "tecnia-piezas-propias")
   assert.equal(assetDeRepresentacionWokwi("wokwi-dht22"), "wokwi-elements-bundle")
   assert.equal(assetDeRepresentacionWokwi(), "wokwi-elements-bundle")

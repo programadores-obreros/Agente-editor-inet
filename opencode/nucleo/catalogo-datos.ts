@@ -506,7 +506,41 @@ export const BUZZER_ACTIVO_5V: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V]
+// ── ventilador de 5 V (tanda 2, corte L6: segunda carga por llave) ─────────────────────
+// Decisión del dueño del 2026-12-04: el ventilador va SUELTO, con la misma llave que el buzzer (un
+// PN2222A y 330 Ω en la base) y el diodo 1N4007 OBLIGATORIO («el ventilador, obligatorio»). Es un
+// ventilador axial de 5 V y dos cables (rojo +, negro −): el rojo va a 5 V (VIN en el ESP32) y el
+// negro al colector, nunca al pin. Mismo molde que el buzzer: el pin va en la pata `llave` (el cable
+// negro), `nivelActivo: "alto"`, «encender» en alto (gira) y arranca apagado. Sólo prender y apagar:
+// la hoja de referencia prohíbe variar la velocidad con PWM en la alimentación o la masa, y la
+// escritura por nivel sólo escribe ALTO o BAJO. Uno por proyecto: no hay presupuesto de corriente.
+// El tope de 110 mA en marcha (firmado el 2026-12-05 con la fila C7) NO es un dato de esta pieza: el
+// catálogo no tiene dónde declarar una corriente y Tecnia Bot no suma corrientes (texto base firmado).
+// Va en el texto de la fila C7, en la revisión eléctrica del par (ventilador, ESP32), como condición
+// de la firma, y lo verifica una persona con el rótulo o el multímetro (C7-FABRICANTE-01).
+export const VENTILADOR_5V: ComponenteDatos = {
+  id: "ventilador-5v",
+  clase: "actuador",
+  terminales: [
+    { id: "positivo", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "llave", rol: "senal", electrica: "digital", direccion: "salida", nivelActivo: "alto" },
+  ],
+  capacidades: [],
+  requisitos: [
+    {
+      tipo: "llave-transistor",
+      enTerminal: "llave",
+      spec: { tipoComponente: "transistor-pn2222a", resistenciaDeBase: { tipoComponente: "resistencia", valor: { valor: 330, unidad: "ohm", magnitud: "resistencia" } } },
+    },
+    { tipo: "diodo-de-rueda-libre", enTerminal: "llave", spec: { tipoComponente: "diodo-1n4007" } },
+  ],
+  acciones: ["encender", "apagar"],
+  escritura: { terminal: "llave", mecanismo: "nivel", nivelDe: { encender: "alto", apagar: "bajo" } },
+  maximoPorProyecto: 1,
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -588,4 +622,10 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 //   `diodo-de-rueda-libre` y que declara `nivelActivo`. Sin revisión eléctrica firmada no es oficial.
 // Cambio MENOR, mismo criterio que 2.8.0 y 2.10.0: cambia el significado de una placa existente. Los
 // proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.11.0"
+// 2.12.0 — Ventilador de 5 V (corte L6 de la llave con transistor; decisión del dueño del 2026-12-04:
+// suelto, con la misma llave y diodo obligatorio). Se agrega `ventilador-5v`, la segunda pieza que
+// pide `llave-transistor` y `diodo-de-rueda-libre`, con la misma forma que el buzzer. No cambia el
+// registro ni ninguna placa. Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0: se suma un tipo sin
+// cambiar el significado de los existentes. Sin revisión eléctrica firmada no es oficial. Los
+// proyectos 2.11.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.12.0"

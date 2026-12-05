@@ -132,20 +132,30 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // (la restricción `altoAlArrancar` y, en los cortes siguientes de la rama, sus piezas). El test sigue
 // probando lo mismo, un escalón más abajo: quitando eso da EXACTO la 2.10.0; quitando además la
 // restricción de GPIO0, la 2.9.0; y sin eso ni las cuatro, la 2.8.0. Las identidades viejas, literales.
+//
+// REESCRITO OTRA VEZ con el ventilador (catálogo 2.12.0, corte L6, 2026-12-05): `anterior` pasó a ser
+// la 2.11.0 y `sumaSobreAnterior` quedó sólo con el ventilador. Lo que sumó la 2.11.0 (la restricción
+// `altoAlArrancar` y las tres piezas de la llave) queda LITERAL acá, para seguir bajando escalón por
+// escalón: sin el ventilador da EXACTO la 2.11.0; sin lo de la 2.11.0, la 2.10.0; y así hasta la 2.8.0.
+const IDENTIDAD_2110 = Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" })
+const SUMADO_EN_2110 = Object.freeze({ restricciones: ["altoAlArrancar"], componentes: ["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"] })
 const IDENTIDAD_2100 = Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" })
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-test("ID-1 el catálogo activo es el fijado; sin lo que sumó la 2.11.0 da EXACTO la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
+test("ID-1 el catálogo activo es el fijado; sin el ventilador da EXACTO la 2.11.0, sin lo que sumó la 2.11.0 la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2100)
-  const { restricciones: sumadas, componentes: piezasSumadas } = CATALOGO_FIJADO.sumaSobreAnterior
+  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
+  const { restricciones: sumadas2120, componentes: piezas2120 } = CATALOGO_FIJADO.sumaSobreAnterior
   const sinRestricciones = (quitar) => PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !quitar.includes(r)) })) }))
   const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
-  const de2100 = COMPONENTES_CATALOGO_MINIMO.filter((c) => !piezasSumadas.includes(c.id))
+  const de2110 = COMPONENTES_CATALOGO_MINIMO.filter((c) => !piezas2120.includes(c.id))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
-  assert.equal(hashDe(de2100, sinRestricciones(sumadas)), IDENTIDAD_2100.hash, "la 2.11.0 sólo sumó lo que declara sumaSobreAnterior")
+  assert.equal(hashDe(de2110, sinRestricciones(sumadas2120)), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó lo que declara sumaSobreAnterior")
+  const sumadas = [...sumadas2120, ...SUMADO_EN_2110.restricciones]
+  const de2100 = de2110.filter((c) => !SUMADO_EN_2110.componentes.includes(c.id))
+  assert.equal(hashDe(de2100, sinRestricciones(sumadas)), IDENTIDAD_2100.hash, "la 2.11.0 sólo sumó la restricción y las tres piezas de la llave")
   const sinRestriccionNueva = sinRestricciones([...sumadas, "arranqueEnBajoSinPrograma"])
   assert.equal(hashDe(de2100, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
   assert.equal(hashDe(de2100.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")

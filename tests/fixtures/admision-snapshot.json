@@ -308,5 +308,22 @@
     },
     "officiallySupported": true,
     "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "ventilador-5v",
+    "categoria": "actuador",
+    "flags": {
+      "semantico": true,
+      "electrico": true,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": true,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": true,
+    "problemas": []
   }
 ]

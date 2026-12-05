@@ -351,6 +351,10 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // `problemas` queda vacío) al entrar sus revisiones eléctricas humanas en ESP32. El script sólo
 // escribía si en las tres cambiaban EXACTAMENTE esos tres campos y si todas las demás entradas
 // salían idénticas; así fue.
+//
+// Ventilador L6 (catálogo 2.12.0, 2026-12-05): se AGREGÓ al final `ventilador-5v`, con el mismo único
+// problema («sin revisión eléctrica humana»). Mismo script: sólo escribía si todas las entradas
+// anteriores salían idénticas y la nueva era exactamente esa, al final.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)

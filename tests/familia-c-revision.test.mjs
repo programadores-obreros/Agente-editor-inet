@@ -37,6 +37,17 @@
 // el montaje de la familia A, con las tres condiciones de la firma (buzzer del aula de 5 V y ≤ 30 mA;
 // transistor identificado antes de armar; VIN ≥ 4,3 V medido). Los textos del alumno (aviso
 // `patas-segun-modelo`, motivos de la llave, nombres de las piezas) siguen PROPUESTOS.
+//
+// FILA C7, EL VENTILADOR (2026-12-05). El dueño escribió «sí al merge del LED con CI verde, sí al
+// texto, y firmo la analógica y el ventilador» sobre FIRMA-FAMILIA-C-ESP32-VENTILADOR.md (misma
+// carpeta, sha256 193a14dc4c859e95b51d168f72653f9b35b8670c06a3a08fa452cd0afbf2e734): la fila de §a,
+// literal, sobre la MISMA base ya firmada. El par (ventilador-5v, esp32-devkit-v1) entra a FAMILIA y
+// pasa por 1, 1b, 2, 3, 3b y 6 igual que los otros tres. REESCRITO a propósito: 1b ahora espera cuatro
+// pares con «CK-FAMILIA-C» (eran tres); 5b deja de recorrer FAMILIA y recorre la llave del BUZZER
+// (su ejemplo no tiene ventilador: sacar ese par no cambiaría nada y el test lo daría por bueno sin
+// medirlo); 4e mira los niveles y el límite de las DOS cargas. El ventilador tiene sus propios 5c y 5d
+// en GPIO26. La prueba en placa del ventilador (GPIO26, VIN ≥ 4,3 V y colector-emisor ≤ 0,8 V girando,
+// que la placa no se reinicie, rotor trabado ≤ 5 s) no se hizo.
 
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -59,21 +70,28 @@ const UNO = "arduino-uno"
 const BUZZER = "buzzer-activo-5v"
 const TRANSISTOR = "transistor-pn2222a"
 const DIODO = "diodo-1n4007"
-const FAMILIA = [BUZZER, TRANSISTOR, DIODO]
+const VENTILADOR = "ventilador-5v"
+const FAMILIA = [BUZZER, TRANSISTOR, DIODO, VENTILADOR]
+/** Las piezas del ejemplo del buzzer (5, 5b): el ventilador no está en él. */
+const LLAVE_DEL_BUZZER = [BUZZER, TRANSISTOR, DIODO]
 const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("hex")
 
 const FIRMA = {
   [BUZZER]: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Buzzer activo suelto en ESP32 DevKit V1, 2026-12-05)",
   [TRANSISTOR]: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Transistor NPN PN2222A en ESP32 DevKit V1, 2026-12-05)",
   [DIODO]: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Diodo 1N4007 en ESP32 DevKit V1, 2026-12-05)",
+  [VENTILADOR]: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Ventilador de 5 V en ESP32 DevKit V1, 2026-12-05)",
 }
 /** sha256 del texto de cada par, tal como se comparó contra el documento firmado. */
 const SHA256_DEL_TEXTO = {
   [BUZZER]: "b792afef81bb0288a7bfac5fe09bd3f42b0bf73caf7cd495c083c1bd580f6c9b",
   [TRANSISTOR]: "0ed85904764c29ff8e258d6d65f9b0baad24501266a0206aa3900d7f9c830f87",
   [DIODO]: "7b9306275fc97ac551c69ce6729db388383e8bfb643857709411c60a9398e903",
+  // Comparado con un script contra FIRMA-FAMILIA-C-ESP32-VENTILADOR.md (§a, bloque tal cual) más la base
+  // de FIRMA-FAMILIA-C-ESP32-BUZZER.md (§1, renglones unidos por un espacio): idéntico, 9535 caracteres.
+  [VENTILADOR]: "6e83bdf8ca2a9b4015c8a12a06e5a7fe390b00cb1b68b971d236cad53521c300",
 }
-/** sha256 del texto base (§1), el mismo en las tres. */
+/** sha256 del texto base (§1), el mismo en las cuatro. */
 const SHA256_DE_LA_BASE = "f17f86ab3d9c61bb11032342bd72f48276ef80d91015de0685dc9344dd3db35e"
 
 const esElPar = (tipo, placa = ESP32) => (r) => r.tipo === tipo && r.placa === placa
@@ -116,6 +134,9 @@ const BASE = unir("cmp-2", "base", "cmp-3", "a")
 const ANODO = unir("cmp-1", "llave", "cmp-4", "anodo")
 /** «Mientras el pulsador esté presionado, el buzzer suena», con la llave bien armada. */
 const ejemplo = (pin = "GPIO25") => proyecto([...PIEZAS(pin), COLECTOR, BASE, ANODO, REGLA])
+/** Lo mismo con el ventilador en el lugar del buzzer (cmp-1), en GPIO26: «mientras esté presionado, gira». */
+const conVentilador = (ops) => ops.map((op) => (op[0] === "AgregarComponente" && op[1].tipo === BUZZER ? agregar(VENTILADOR) : op))
+const ejemploVentilador = (pin = "GPIO26") => proyecto(conVentilador([...PIEZAS(pin), COLECTOR, BASE, ANODO, REGLA]))
 const listo = (p) => derivarReadiness(p, validarProyecto(p, K.catalogo)).listo
 const bloqueantes = (p) => validarProyecto(p, K.catalogo).filter((m) => m.severidad === "blocking")
 const lineasDe = (r) => r.archivos["src/main.cpp"].split("\n")
@@ -153,7 +174,8 @@ test("1b. la resistencia de la base no lleva fila nueva: usa el par `resistencia
   const deLaResistencia = REVISIONES_DE_COMPONENTE.filter(esElPar("resistencia"))
   assert.equal(deLaResistencia.length, 1)
   assert.ok(!deLaResistencia[0].revisadoPor.includes("CK-FAMILIA-C"))
-  // Ninguna otra pieza del anexo cita la familia C: sólo los tres pares de esta firma.
+  // Ninguna otra pieza del anexo cita la familia C: sólo los pares firmados (tres el 2026-12-05 con
+  // el buzzer, y el ventilador por la fila C7). REESCRITO a propósito: decía «los tres pares».
   assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => r.revisadoPor.includes("CK-FAMILIA-C")).map((r) => r.tipo).sort(), [...FAMILIA].sort())
 })
 
@@ -241,6 +263,25 @@ const FRAGMENTOS_DE_LA_FILA = {
     "C6-DIODO-MESA-01",
     "403a8acc154cb3da70fcfd9724e918ab99ecc6f635cdb03560391b505711d141",
     "Veredicto de la fila: FIRMABLE. La hoja es del fabricante.",
+  ],
+  [VENTILADOR]: [
+    "Fila C7, Ventilador de 5 V suelto.",
+    "Same Sky CFM-4010V-058-206, versión sin señales",
+    "la hoja prohíbe variar la velocidad cortando la alimentación o la masa con PWM — EXTRAÍDO",
+    "No cubre ventiladores que tomen más de 110 mA en marcha",
+    "109 mA máx. en marcha",
+    "con la caída medida ≤ 0,8 V alcanza VIN ≥ 4,3 V",
+    "Nivel activo: encender = ALTO (gira); apagar = BAJO (se detiene).",
+    "Límite por proyecto: uno (INFERIDO: no hay presupuesto de corriente en VIN)",
+    "Diodo: obligatorio, por decisión del dueño (tanda 2, 2026-12-04: «el ventilador, obligatorio»)",
+    "la hélice gira a 5800 RPM (EXTRAÍDO)",
+    "C7-FABRICANTE-01",
+    "C7-ARRANQUE-01",
+    "C7-SATURACION-01",
+    "C7-DIODO-01",
+    "C7-POLARIDAD-MESA-01",
+    "d100b1a1f0529d2ba9135418d2e61cadab8aadca74d977f0e263030d1adb4dee",
+    "Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el ventilador del aula sea de 5 V, de dos cables y tome ≤ 110 mA en marcha (rótulo o medición), y que la prueba en placa mida, con el ventilador girando, VIN ≥ 4,3 V y colector-emisor ≤ 0,8 V, y que arranque sin reiniciar la placa. Directo al pin: NO FIRMABLE.",
   ],
 }
 
@@ -331,10 +372,13 @@ test("4d. «GPIO34–39 (no son salida), GPIO6–11 (flash; bloqueados)» y «la
 })
 
 test("4e. «Activo en alto: encender = ALTO, apagar = BAJO» y «Tecnia Bot no suma corrientes entre piezas»: el único límite es uno por proyecto", () => {
-  const b = K.tipoComponente(BUZZER)
-  assert.equal(b.terminales.find((t) => t.id === "llave").nivelActivo, "alto")
-  assert.deepEqual(JSON.parse(JSON.stringify(b.escritura.nivelDe)), { encender: "alto", apagar: "bajo" })
-  assert.equal(b.maximoPorProyecto, 1)
+  // REESCRITO a propósito (fila C7): mira las dos cargas de la llave, buzzer y ventilador.
+  for (const carga of [BUZZER, VENTILADOR]) {
+    const b = K.tipoComponente(carga)
+    assert.equal(b.terminales.find((t) => t.id === "llave").nivelActivo, "alto", carga)
+    assert.deepEqual(JSON.parse(JSON.stringify(b.escritura.nivelDe)), { encender: "alto", apagar: "bajo" }, carga)
+    assert.equal(b.maximoPorProyecto, 1, carga)
+  }
   // Ninguna pieza del catálogo declara una corriente: no hay con qué sumar.
   for (const c of K.catalogo.componentes) assert.ok(!/corriente|consumo|"mA"|miliampere/i.test(JSON.stringify(c)), `${c.id} declara una corriente`)
   const dos = proyecto([...PIEZAS("GPIO25"), COLECTOR, BASE, ANODO, agregar(BUZZER)])
@@ -361,12 +405,45 @@ test("5. con el anexo REAL «pulsador en GPIO18 + buzzer por llave en GPIO25» g
 test("5b. sin el par del transistor, o sin el del diodo (o sin el del buzzer), el mismo ejemplo NO genera: CODEGEN_NO_ADMITIDO por esa pieza", () => {
   const p = ejemplo()
   assert.equal(listo(p), true, "control: el proyecto está listo; lo único que cambia es la firma")
-  for (const tipo of FAMILIA) {
+  for (const tipo of LLAVE_DEL_BUZZER) {
     const r = generarPrograma(p, K, { revisiones: sinElPar(tipo) })
     assert.equal(r.ok, false, tipo)
     assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO", tipo)
     assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id), [tipo])
   }
+  // Y el par del ventilador no sostiene este ejemplo: sin él, el buzzer genera igual.
+  assert.equal(generarPrograma(p, K, { revisiones: sinElPar(VENTILADOR) }).ok, true)
+})
+
+test("5c. con el anexo REAL «pulsador en GPIO18 + ventilador por llave en GPIO26» genera programa, el setup escribe BAJO antes de pinMode, y nunca PWM", () => {
+  const p = ejemploVentilador()
+  assert.equal(listo(p), true, JSON.stringify(bloqueantes(p)))
+  const r = generarPrograma(p, K)
+  assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
+  assert.equal(r.environment, ESP32)
+  const l = lineasDe(r)
+  assert.ok(l.includes("static const uint8_t PIN_CMP_0_SENAL = 18;  // cmp-0 (pulsador).senal -> GPIO18"), l.join("\n"))
+  assert.ok(l.includes("static const uint8_t PIN_CMP_1_LLAVE = 26;  // cmp-1 (ventilador-5v).llave -> GPIO26"), l.join("\n"))
+  const setup = bloque(r, "void setup() {")
+  const escribeBajo = setup.indexOf("  digitalWrite(PIN_CMP_1_LLAVE, LOW);  // cmp-1 arranca en reposo (apagar)")
+  const haceSalida = setup.findIndex((x) => x.startsWith("  pinMode(PIN_CMP_1_LLAVE, OUTPUT);"))
+  assert.ok(escribeBajo > 0 && haceSalida > escribeBajo, setup.join("\n"))
+  assert.ok(bloque(r, "void loop() {").some((x) => /digitalWrite\(PIN_CMP_1_LLAVE, .* \? HIGH : LOW\);/.test(x)), "el loop escribe ALTO o BAJO en la llave")
+  // La fila C7: la hoja prohíbe variar la velocidad con PWM; con la llave sólo se escribe ALTO o BAJO.
+  assert.ok(!/ledc|analogWrite/.test(r.archivos["src/main.cpp"]))
+})
+
+test("5d. sin el par del ventilador (o sin el del transistor, o sin el del diodo) el ejemplo del ventilador NO genera: CODEGEN_NO_ADMITIDO por esa pieza", () => {
+  const p = ejemploVentilador()
+  assert.equal(listo(p), true, "control: el proyecto está listo; lo único que cambia es la firma")
+  for (const tipo of [VENTILADOR, TRANSISTOR, DIODO]) {
+    const r = generarPrograma(p, K, { revisiones: sinElPar(tipo) })
+    assert.equal(r.ok, false, tipo)
+    assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO", tipo)
+    assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id), [tipo])
+  }
+  // Y el del buzzer no sostiene este ejemplo.
+  assert.equal(generarPrograma(p, K, { revisiones: sinElPar(BUZZER) }).ok, true)
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -384,8 +461,16 @@ test("6. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
   assert.deepEqual(g.componentes.find((c) => c.tipo === BUZZER).acciones.map((a) => [a.accion, a.generableEn]), [["encender", [ESP32]], ["apagar", [ESP32]]])
 })
 
-test("6b. las revisiones no tocan la identidad del catálogo: es la fijada (2.11.0, el hash de L5)", () => {
+// REESCRITO a propósito (ventilador, L6, catálogo 2.12.0, 2026-12-05): fijaba el hash activo en el de
+// L5 (2.11.0). El catálogo subió a 2.12.0 porque se sumó una PIEZA (el ventilador), no por las firmas.
+// Lo que protege sigue igual: las revisiones no son identidad. El catálogo activo es el fijado, y sin
+// el ventilador da exacto el hash de L5, el mismo con el que se firmaron estos tres pares.
+test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, y sin el ventilador (L6) es exacto el hash de L5 (2.11.0)", async () => {
+  const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+  const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.equal(K.catalogo.hash, "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
+  const hashDe = (componentes) => createHash("sha256").update(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }), "utf8").digest("hex")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
+  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ventilador-5v")), "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
 })

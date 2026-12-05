@@ -65,8 +65,10 @@ const REVISADA_EN_U5 = ["servo-sg90"]
 const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04"]
 /** CK-FAMILIA-A: revisadas en ESP32 DevKit V1 y en ninguna otra placa. */
 const FAMILIA_A_SOLO_ESP32 = ["sensor-inclinacion", "final-de-carrera", "reed", "boya"]
-/** CK-FAMILIA-C: la llave con transistor (buzzer, transistor y diodo), revisada sólo en ESP32 DevKit V1. */
-const LLAVE_SOLO_ESP32 = ["buzzer-activo-5v", "transistor-pn2222a", "diodo-1n4007"]
+/** CK-FAMILIA-C: la llave con transistor (buzzer, transistor y diodo), revisada sólo en ESP32 DevKit V1.
+ *  REESCRITO a propósito (fila C7, 2026-12-05): suma el ventilador, firmado también sólo en ESP32;
+ *  cae del mismo lado en el UNO (no generable). */
+const LLAVE_SOLO_ESP32 = ["buzzer-activo-5v", "transistor-pn2222a", "diodo-1n4007", "ventilador-5v"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
