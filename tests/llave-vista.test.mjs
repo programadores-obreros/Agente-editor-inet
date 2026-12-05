@@ -163,9 +163,19 @@ test("VIS-3 sin una llave clara NO hay cable del pin: nunca del GPIO a la carga,
   }
 })
 
-test("VIS-4 fail-closed ante lo ambiguo: con dos transistores en la carga (aunque uno esté sano y el núcleo no marque nada) no se elige cuál dibujar", () => {
+// REESCRITO a propósito (fix de la topología estricta, revisión del 2026-12-05). Antes el control decía
+// «para el núcleo alcanza con una llave sana» y daba por bueno que el núcleo dijera LISTO mientras la
+// vista, sin saber cuál dibujar, no ponía el cable del pin. Ese desacuerdo era el defecto: un proyecto
+// listo que no se puede armar mirando el dibujo, con una pieza de más en la pata de la carga. Ahora el
+// núcleo exige la llave exacta y marca los dos transistores; la vista sigue sin elegir, y los dos dicen
+// lo mismo. El caso completo, con el buzzer real, vive en `llave-topologia-estricta.test.mjs`.
+test("VIS-4 fail-closed ante lo ambiguo: con dos transistores en la carga no se elige cuál dibujar, y el núcleo tampoco lo da por bueno", () => {
   const p = proyecto([...SANA, agregar("transistor-pn2222a"), unir("cmp-0", "llave", "cmp-4", "colector")])
-  assert.equal(validarProyecto(p, CAT).filter((m) => m.codigo === "REQUISITO_INSATISFECHO").length, 0, "control: para el núcleo alcanza con una llave sana")
+  assert.deepEqual(
+    validarProyecto(p, CAT).filter((m) => m.codigo === "REQUISITO_INSATISFECHO").map((m) => [m.datos.requisito, m.datos.causa, m.severidad]),
+    [["llave-transistor", "pata-de-control-con-otra-conexion", "blocking"]],
+    "control: el núcleo marca el transistor de más",
+  )
   assert.deepEqual(delPin(p), [])
   llevaNuncaElPinALaCarga(p, "dos transistores")
 })

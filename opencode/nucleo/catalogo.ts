@@ -623,12 +623,16 @@ export interface PiezaDeLlave {
 export interface VecindarioDeLlave {
   /** La pata de la carga que se está mirando (instancia y terminal). */
   readonly carga: { readonly componente: string; readonly terminal: string }
+  /** Lo que toca la pata de la carga, una entrada por `Conexion` (una conexión repetida aparece dos veces). */
   readonly enTerminal: readonly PataVecina[]
   readonly piezas: Readonly<Record<string, PiezaDeLlave>>
   readonly cantidadPorTipo: Readonly<Record<string, number>>
+  /** Hay una conexión de la carga consigo misma que toca esta pata (p. ej. su pata + con su pata −).
+   * `enTerminal` no la ve: sólo junta patas de OTRAS piezas. */
+  readonly cargaUnidaConsigoMisma: boolean
 }
 
-const VECINDARIO_VACIO: VecindarioDeLlave = Object.freeze({ carga: { componente: "", terminal: "" }, enTerminal: [], piezas: {}, cantidadPorTipo: {} })
+const VECINDARIO_VACIO: VecindarioDeLlave = Object.freeze({ carga: { componente: "", terminal: "" }, enTerminal: [], piezas: {}, cantidadPorTipo: {}, cargaUnidaConsigoMisma: false })
 
 type DefectoDeLlave = { readonly causa: string } & Readonly<Record<string, unknown>>
 
@@ -665,36 +669,31 @@ function defectoDeTransistor(v: VecindarioDeLlave, carga: { readonly componente:
   if (otrosEnColector.length > 0) return { causa: "colector-con-otra-conexion", pieza: transistorId }
   // B7: el emisor ya va a GND por dato; cualquier conexión más lo saca de la llave.
   if (pataEmisor.vecinos.length > 0) return { causa: "emisor-con-otra-conexion", pieza: transistorId }
-  // B4/B5: la base va sólo a su resistencia.
+  // B4/B5: la base va a EXACTAMENTE una resistencia, y a nada más. Dos resistencias en la base (aunque
+  // una esté sana) ya no son la llave que se dibuja ni la que se arma: la otra puede ir a cualquier lado.
   const enBase = pataBase.vecinos
   const resistencias = enBase.filter((p) => p.tipo === tipoResistencia)
   if (resistencias.length === 0) return { causa: "sin-resistencia-de-base", pieza: transistorId }
-  if (enBase.some((p) => p.tipo !== tipoResistencia)) return { causa: "base-con-otra-conexion", pieza: transistorId }
-  // B6: alcanza con UNA resistencia sana: una pata en esta base y nada más, la otra pata libre (es el pin).
-  let primerDefecto: DefectoDeLlave | null = null
-  for (const r of resistencias) {
-    const resistencia = v.piezas[r.componente]
-    const defecto = ((): DefectoDeLlave | null => {
-      if (!resistencia) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
-      const patasEnLaBase = Object.entries(resistencia.patas).filter(([, p]) => p.vecinos.some((x) => x.componente === transistorId && x.terminal === base))
-      if (patasEnLaBase.length > 1 || resistencia.unidaConsigoMisma) return { causa: "resistencia-de-base-puenteada", pieza: transistorId, resistencia: r.componente }
-      const enLaBase = patasEnLaBase[0]
-      if (!enLaBase) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
-      const [pataEnBase, enBaseR] = enLaBase
-      const otrosEnEsaPata = enBaseR.vecinos.filter((x) => !(x.componente === transistorId && x.terminal === base))
-      if (otrosEnEsaPata.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
-      if (otrosEnEsaPata.length > 0) return { causa: "base-con-otra-conexion", pieza: transistorId }
-      const libres = Object.entries(resistencia.patas).filter(([id]) => id !== pataEnBase)
-      const libre = libres.length === 1 ? libres[0]?.[1] : undefined
-      if (!libre) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
-      if (libre.vecinos.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
-      if (libre.vecinos.length > 0) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
-      return null
-    })()
-    if (defecto === null) return null
-    primerDefecto ??= defecto
-  }
-  return primerDefecto
+  if (enBase.some((p) => p.tipo !== tipoResistencia) || new Set(resistencias.map((p) => p.componente)).size !== 1) return { causa: "base-con-otra-conexion", pieza: transistorId }
+  // B6: esa resistencia, con una pata en esta base y nada más, y la otra pata libre (es el pin). Si
+  // está en la base por las dos patas, es la misma pieza: eso lo dice «puenteada», más abajo.
+  const r = resistencias[0] as PataVecina
+  const resistencia = v.piezas[r.componente]
+  if (!resistencia) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+  const patasEnLaBase = Object.entries(resistencia.patas).filter(([, p]) => p.vecinos.some((x) => x.componente === transistorId && x.terminal === base))
+  if (patasEnLaBase.length > 1 || resistencia.unidaConsigoMisma) return { causa: "resistencia-de-base-puenteada", pieza: transistorId, resistencia: r.componente }
+  const enLaBase = patasEnLaBase[0]
+  if (!enLaBase) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+  const [pataEnBase, enBaseR] = enLaBase
+  const otrosEnEsaPata = enBaseR.vecinos.filter((x) => !(x.componente === transistorId && x.terminal === base))
+  if (otrosEnEsaPata.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
+  if (otrosEnEsaPata.length > 0) return { causa: "base-con-otra-conexion", pieza: transistorId }
+  const libres = Object.entries(resistencia.patas).filter(([id]) => id !== pataEnBase)
+  const libre = libres.length === 1 ? libres[0]?.[1] : undefined
+  if (!libre) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+  if (libre.vecinos.some((x) => x.rol === "base")) return { causa: "resistencia-de-base-compartida", pieza: transistorId, resistencia: r.componente }
+  if (libre.vecinos.length > 0) return { causa: "resistencia-de-base-sin-pata-libre", pieza: transistorId, resistencia: r.componente }
+  return null
 }
 
 /** Llave con transistor (L3): ¿está sano UN diodo que toca a la carga? `null` si sí. */
@@ -715,45 +714,61 @@ function defectoDeDiodo(v: VecindarioDeLlave, carga: { readonly componente: stri
 }
 
 /**
- * Llave con transistor (L3): el evaluador de los dos requisitos de la llave, para un terminal. Alcanza
- * con UNA pieza sana (mismo criterio que `resistencia-serie`); si no hay ninguna, va la primera causa.
+ * Llave con transistor (L3): el evaluador de los dos requisitos de la llave, para un terminal.
+ *
+ * La topología es ESTRICTA (fix de la revisión del 2026-12-05): la pata de la carga toca EXACTAMENTE
+ * el colector de UN transistor y el ánodo de UN diodo, y nada más; ni la carga unida consigo misma.
+ * Antes alcanzaba con UNA pieza sana (el criterio de `resistencia-serie`), y una pieza de más en la
+ * pata —un segundo diodo con el cátodo a 5 V, la señal de otro pin, la base de otro transistor— quedaba
+ * lista: en la protoboard eso es un corto de 5 V a GND por el transistor o 5 V en un pin de 3,3 V. Y la
+ * vista, que con lo ambiguo no fusiona, dibujaba sin cable del pin un proyecto que el núcleo daba por
+ * listo. Lo que no es exactamente la llave no está listo.
+ *
+ * Reparto de causas, para que cada defecto salga UNA vez: lo que sobra en la pata y no es un diodo lo
+ * dice `llave-transistor`; los diodos de más (o al revés) los dice `diodo-de-rueda-libre`.
  */
 function evaluarLlave(catalogoComponente: ComponenteCatalogo, req: Requisito, contexto: ContextoDeRequisito): Motivo | null {
   if (req.enTerminal === undefined || typeof req.spec.tipoComponente !== "string") return null // la admisión lo marca
   const tipoEsperado = req.spec.tipoComponente
-  const v = contexto.llavePorTerminal?.[req.enTerminal] ?? VECINDARIO_VACIO
+  const terminal = req.enTerminal
+  const v = contexto.llavePorTerminal?.[terminal] ?? VECINDARIO_VACIO
   const carga = v.carga
-  const candidatos = [...new Set(v.enTerminal.filter((p) => p.tipo === tipoEsperado).map((p) => p.componente))]
-  const base = { componente: catalogoComponente.id, requisito: req.tipo, terminal: req.enTerminal, esperado: tipoEsperado }
-  let defecto: DefectoDeLlave | null
+  // Una entrada por conexión: dos conexiones a la misma pata del mismo transistor también son «de más».
+  const delTipo = v.enTerminal.filter((p) => p.tipo === tipoEsperado)
+  const base = { componente: catalogoComponente.id, requisito: req.tipo, terminal, esperado: tipoEsperado }
+  const motivo = (defecto: DefectoDeLlave, extra: Readonly<Record<string, unknown>> = {}): Motivo => ({
+    codigo: "REQUISITO_INSATISFECHO",
+    categoria: "componente",
+    severidad: "blocking",
+    clasificacion: "representable",
+    datos: { ...base, ...extra, ...defecto },
+  })
   if (req.tipo === "llave-transistor") {
     // Sin la pieza de base declarada no se adivina una: ninguna base queda sana (la admisión lo marca).
     const deBase = piezaDeBase(req)
     const tipoResistencia = deBase.tipoComponente ?? ""
     const extra = { resistenciaDeBase: deBase.tipoComponente, valor: deBase.valor }
-    if (candidatos.length === 0) defecto = { causa: "sin-llave", transistoresEnProyecto: v.cantidadPorTipo[tipoEsperado] ?? 0 }
-    else {
-      defecto = null
-      for (const id of candidatos) {
-        const d = defectoDeTransistor(v, carga, id, tipoResistencia)
-        if (d === null) return null
-        defecto ??= d
-      }
-    }
-    if (defecto === null) return null
-    return { codigo: "REQUISITO_INSATISFECHO", categoria: "componente", severidad: "blocking", clasificacion: "representable", datos: { ...base, ...extra, ...defecto } }
+    if (delTipo.length === 0) return motivo({ causa: "sin-llave", transistoresEnProyecto: v.cantidadPorTipo[tipoEsperado] ?? 0 }, extra)
+    // B2: la carga llega por el colector. La pata equivocada se dice antes que «sobra algo»: es más clara.
+    const equivocada = delTipo.find((p) => p.rol !== "colector")
+    if (equivocada) return motivo({ causa: "pata-equivocada", pieza: equivocada.componente, rol: equivocada.rol ?? equivocada.terminal }, extra)
+    // El nodo de la pata: un solo colector, nada más que no sea un diodo del tipo que pide el diodo de
+    // rueda libre (de los diodos se ocupa su requisito), y la carga sin unirse consigo misma.
+    const tipoDiodo = catalogoComponente.requisitos.find((r) => r.tipo === "diodo-de-rueda-libre" && r.enTerminal === terminal)?.spec.tipoComponente
+    const ajenas = v.enTerminal.filter((p) => p.tipo !== tipoEsperado && p.tipo !== tipoDiodo)
+    // Sin decir cuál sobra: con dos colectores no hay forma honesta de saber cuál es «el de más».
+    if (v.cargaUnidaConsigoMisma || delTipo.length !== 1 || ajenas.length > 0) return motivo({ causa: "pata-de-control-con-otra-conexion" }, extra)
+    const defecto = defectoDeTransistor(v, carga, (delTipo[0] as PataVecina).componente, tipoResistencia)
+    return defecto === null ? null : motivo(defecto, extra)
   }
-  if (candidatos.length === 0) defecto = { causa: "sin-diodo" }
-  else {
-    defecto = null
-    for (const id of candidatos) {
-      const d = defectoDeDiodo(v, carga, id)
-      if (d === null) return null
-      defecto ??= d
-    }
-  }
-  if (defecto === null) return null
-  return { codigo: "REQUISITO_INSATISFECHO", categoria: "componente", severidad: "blocking", clasificacion: "representable", datos: { ...base, ...defecto } }
+  if (delTipo.length === 0) return motivo({ causa: "sin-diodo" })
+  // B9: con el cátodo fijo a 5 V (decisión 2), un diodo que llega a la carga por el cátodo la deja a 5 V:
+  // al prender la llave, 5 V van directo a GND por el transistor. Aunque haya otro diodo bien puesto.
+  const alReves = delTipo.find((p) => p.rol === "catodo")
+  if (alReves) return motivo({ causa: "al-reves", pieza: alReves.componente })
+  if (delTipo.length !== 1) return motivo({ causa: "pata-de-control-con-otra-conexion" })
+  const defecto = defectoDeDiodo(v, carga, (delTipo[0] as PataVecina).componente)
+  return defecto === null ? null : motivo(defecto)
 }
 
 type RielDePlaca = keyof Placa["destinosDeRiel"]

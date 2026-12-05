@@ -486,7 +486,10 @@ export function resolverLlavePorTerminal(proyecto: Proyecto, componente: Compone
     for (const id of Object.keys(piezas)) {
       for (const pata of Object.values(piezas[id]?.patas ?? {})) for (const v of pata.vecinos) agregar(v.componente)
     }
-    resultado[terminal] = { carga: { componente: componente.id, terminal }, enTerminal, piezas, cantidadPorTipo }
+    const cargaUnidaConsigoMisma = proyecto.conexiones.some(
+      (cx) => cx.desde.componente === componente.id && cx.hasta.componente === componente.id && cx.desde.terminal !== cx.hasta.terminal && (cx.desde.terminal === terminal || cx.hasta.terminal === terminal),
+    )
+    resultado[terminal] = { carga: { componente: componente.id, terminal }, enTerminal, piezas, cantidadPorTipo, cargaUnidaConsigoMisma }
   }
   return resultado
 }

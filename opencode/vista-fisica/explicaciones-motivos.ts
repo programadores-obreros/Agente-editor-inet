@@ -108,6 +108,10 @@ function textoDeLlave(datos: Datos, nombres: ResolverNombreDeComponente): string
       return datos.requisito === "llave-transistor"
         ? `El ${pieza} comparte el transistor con ${nombreDe(datos, "compartidaCon", nombres)}. Cada carga lleva su propia llave.`
         : `El ${pieza} comparte el diodo con ${nombreDe(datos, "compartidaCon", nombres)}. Cada carga lleva el suyo.`
+    // Fix de la revisión del 2026-12-05: lo que sobra en la pata de la carga (otra pieza, otro
+    // transistor u otro diodo, o la carga unida consigo misma). Mismo texto en los dos requisitos.
+    case "pata-de-control-con-otra-conexion":
+      return `La pata − del ${pieza} va sólo al colector de su transistor y al ánodo de su diodo, y a nada más.`
     case "colector-con-otra-conexion":
       return `El colector del transistor del ${pieza} va sólo a la pata − del ${pieza}, y a nada más.`
     case "sin-resistencia-de-base":
