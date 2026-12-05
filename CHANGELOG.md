@@ -7,6 +7,7 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 ### Nuevo
 
 - **Volver a una versión anterior de un proyecto guardado.** Pedile a Tecnia Bot «¿qué versiones tiene mi proyecto?» y te muestra las anteriores (se guardan las últimas 10), con la fecha, la compu desde donde se guardó y qué tenía cada una. Elegís una y se la pedís: la abre en la carpeta y la guarda en la cuenta como una versión nueva. No se pierde nada: lo que había pasa al historial. Antes de reemplazar el circuito de la carpeta tiene los mismos cuidados que abrir un proyecto: si lo de la carpeta no está guardado, avisa y pregunta, y deja una copia. Necesita que la plataforma Tecnia Lab tenga publicado el historial; los proyectos guardados antes de eso no tienen versiones anteriores a esa fecha. **Todavía no se probó contra la plataforma real:** sólo contra una simulada y contra la de prueba.
+- **Al empezar a charlar, Tecnia Bot te avisa si en tu cuenta hay una versión más nueva del proyecto de esta carpeta.** Pasa cuando guardaste cambios desde otra compu: antes te enterabas recién al guardar, con un conflicto. Sólo avisa; si querés la versión de la cuenta, se la pedís. Si no hay cuenta vinculada, no hay conexión o la plataforma tarda, no dice nada.
 
 ### Arreglado
 

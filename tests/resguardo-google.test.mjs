@@ -895,7 +895,7 @@ test("exporta SÓLO default { id, server }, como pide OpenCode a un plugin de ar
 
 test("la lógica vive en una subcarpeta: en plugins/ de primer nivel sólo hay plugins cargables", () => {
   const cargables = readdirSync(PLUGINS).filter((f) => /\.(ts|js)$/.test(f)).sort()
-  assert.deepEqual(cargables, ["tecnia-idioma.ts", "tecnia-resguardo.ts"])
+  assert.deepEqual(cargables, ["tecnia-aviso-temprano.ts", "tecnia-idioma.ts", "tecnia-resguardo.ts"])
 })
 
 async function hookConfig(log) {
