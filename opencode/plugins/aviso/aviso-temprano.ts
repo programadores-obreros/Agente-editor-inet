@@ -49,8 +49,10 @@ export interface DependenciasAviso {
 export function paraElModelo(aviso: string): string {
   return (
     `AVISO AL EMPEZAR (lo detectó Tecnia Bot solo; el docente no lo pidió): ${aviso}\n` +
-    `En tu PRIMERA respuesta de esta charla, antes de cualquier otra cosa y en un párrafo aparte, contale este aviso al docente con estas mismas palabras. ` +
-    `Decilo una sola vez. No traigas ni guardes nada por tu cuenta: si quiere la versión de la cuenta, que te lo pida.`
+    `En tu PRIMERA respuesta de esta charla, antes de cualquier otra cosa y en un párrafo aparte, contale este aviso al docente con tus palabras: ` +
+    `qué proyecto, cuándo y desde qué compu se guardó la versión más nueva, y que no trajiste ni cambiaste nada. ` +
+    `No le nombres acciones ni herramientas (nada de 'abrir' entre comillas): si quiere la versión de la cuenta, que te lo pida, y ahí la traés vos. ` +
+    `Decilo una sola vez. No traigas ni guardes nada por tu cuenta.`
   )
 }
 

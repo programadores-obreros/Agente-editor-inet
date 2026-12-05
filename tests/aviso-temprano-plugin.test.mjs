@@ -123,6 +123,13 @@ test("el texto para el modelo lleva el aviso y dice que no traiga ni guarde nada
   assert.match(t, /PRIMERA respuesta/)
   assert.match(t, /una sola vez/)
   assert.match(t, /No traigas ni guardes nada por tu cuenta/)
+  // La primera versión pedía decirlo «con estas mismas palabras», y el aviso del gestor
+  // trae instrucciones para el modelo («usá la acción 'abrir'»). En el OpenCode real, el
+  // 5/12/2026, el modelo se las leyó al docente tal cual. Por eso: con sus palabras y sin
+  // nombrar acciones.
+  assert.match(t, /con tus palabras/)
+  assert.doesNotMatch(t, /mismas palabras/)
+  assert.match(t, /No le nombres acciones ni herramientas/)
 })
 
 test("el plugin exporta SÓLO default { id, server } y engancha los dos hooks", async () => {
