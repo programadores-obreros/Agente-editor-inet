@@ -34,6 +34,9 @@ const {
   crearProyecto,
   renombrarProyecto,
   mandarAPapelera,
+  listarVersiones,
+  leerVersion,
+  MAX_NUMERO_DE_VERSION,
   nuevoIdDeProyecto,
   esIdDeProyecto,
   prepararNombre,
@@ -567,7 +570,10 @@ test("guardar, reintento: si lo que hay difiere en UNA cosa, es un conflicto de 
   for (const [caso, cambio] of Object.entries(distintos)) {
     const { fetchFalso } = crearFetchFalso({ status: 409, cuerpo: UNA_MAS }, { status: 200, cuerpo: con(RELEIDA, { ...cambio, etiquetaCompu: "PC-DE-CASA" }) })
     const r = await guardarProyecto(deps(fetchFalso), ID, A_GUARDAR)
-    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA" }, caso)
+    // Con nombre y resumen de lo releído (agregado 7 §4). Sin ellos, el conflicto más
+    // común —una sola versión de diferencia— salía sin lo que el 409 directo sí trae:
+    // lo encontró la prueba contra el emulador del 5/12/2026.
+    assert.deepEqual(r, { estado: "conflicto", version: cambio.version ?? 3, actualizado: 1_764_590_000_000, etiquetaCompu: "PC-DE-CASA", nombre: NOMBRE, resumen: cambio.resumen ?? RESUMEN }, caso)
   }
 })
 
@@ -636,6 +642,9 @@ test("crear, reintento: si lo que quedó guardado difiere en UNA cosa, no es «g
     assert.equal(r.estado, "conflicto", caso)
     assert.equal(r.etiquetaCompu, "NOTEBOOK-AULA", caso)
     assert.equal(r.version, cambio.version ?? 1, caso)
+    // Agregado 7 §4: el conflicto dice nombre y resumen de lo que hay, también por la relectura.
+    assert.equal(r.nombre, NOMBRE, caso)
+    assert.equal(r.resumen, cambio.resumen ?? RESUMEN, caso)
   }
 })
 
@@ -829,4 +838,147 @@ test("papelera: un 410 no es «quedó en la papelera»: el proyecto ya no está 
   }
   const otro = crearFetchFalso({ status: 410, cuerpo: { error: "otra-cosa" } })
   assert.equal((await mandarAPapelera(deps(otro.fetchFalso), ID)).estado, "error")
+})
+
+
+// ── historial de versiones (agregado 7, cerrado el 4/12/2026) ───────────────
+//
+// Lo mismo que arriba: contra un `fetch` falso que responde lo que dice el agregado.
+// Ninguna de estas rutas está publicada al escribir esto.
+
+const VERSIONES = {
+  versiones: [
+    { version: 4, actualizado: 1_764_590_000_000, etiquetaCompu: "NOTEBOOK-AULA", resumen: "Placa: ESP32 DevKit.\nPiezas (2): LED, Pulsador." },
+    { version: 3, actualizado: 1_764_580_000_000, etiquetaCompu: "PC-DE-CASA", resumen: RESUMEN },
+  ],
+  tope: 10,
+}
+const VERSION_3 = { esquema: 1, id: ID, version: 3, irJson: IR_JSON, irEsquema: "1.0.0", resumen: RESUMEN, actualizado: 1_764_580_000_000, etiquetaCompu: "PC-DE-CASA" }
+
+test("versiones: pide la lista de ese proyecto y la devuelve tal cual, la más nueva primero", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso({ status: 200, cuerpo: VERSIONES })
+  assert.deepEqual(await listarVersiones(deps(fetchFalso), ID), { estado: "ok", versiones: VERSIONES.versiones, tope: 10 })
+  assert.equal(pedidos.length, 1)
+  assert.equal(pedidos[0].method, "GET")
+  assert.equal(pedidos[0].url, `${BASE}/proyectos/${ID}/versiones`)
+  assert.deepEqual(pedidos[0].headers, { Authorization: `Bearer ${TOKEN}` })
+  const vacia = crearFetchFalso({ status: 200, cuerpo: { versiones: [], tope: 10 } })
+  assert.deepEqual(await listarVersiones(deps(vacia.fetchFalso), ID), { estado: "ok", versiones: [], tope: 10 }, "sin historial no es un error")
+})
+
+test("versiones: «no existe» y «en la papelera» sólo con su código", async () => {
+  const casos = [
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "sin-proyecto" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, { estado: "en-papelera", recuperable: "no" }],
+    [{ status: 404, cuerpo: "<html>Not Found</html>" }, { estado: "error", http: 404, detalle: "HTTP 404" }],
+    // Una plataforma sin el agregado 7 contesta así a esta ruta: es un error, no «sin historial».
+    [{ status: 404, cuerpo: { error: "ruta-desconocida" } }, { estado: "error", http: 404, detalle: "ruta-desconocida" }],
+  ]
+  for (const [respuesta, esperado] of casos) {
+    const { fetchFalso } = crearFetchFalso(respuesta)
+    assert.deepEqual(await listarVersiones(deps(fetchFalso), ID), esperado)
+  }
+})
+
+test("versiones: con UN renglón roto, o fuera de orden, la lista entera no se entiende", async () => {
+  const [v4, v3] = VERSIONES.versiones
+  const rotos = [
+    [con(v4, { version: 0 }), v3],
+    [con(v4, { version: 4.5 }), v3],
+    [con(v4, { version: MAX_NUMERO_DE_VERSION + 1 }), v3],
+    [con(v4, { actualizado: undefined }), v3],
+    [con(v4, { etiquetaCompu: 7 }), v3],
+    [con(v4, { resumen: undefined }), v3],
+    [v4, "no soy una versión"],
+    // De la más vieja a la más nueva: elegir sobre eso es elegir mal.
+    [v3, v4],
+    // Repetida.
+    [v4, v4],
+  ]
+  for (const versiones of rotos) {
+    const { fetchFalso } = crearFetchFalso({ status: 200, cuerpo: { versiones, tope: 10 } })
+    assert.equal((await listarVersiones(deps(fetchFalso), ID)).estado, "respuesta-invalida", JSON.stringify(versiones).slice(0, 80))
+  }
+  for (const cuerpo of [con(VERSIONES, { tope: undefined }), con(VERSIONES, { tope: 0 }), con(VERSIONES, { versiones: {} }), []]) {
+    const { fetchFalso } = crearFetchFalso({ status: 200, cuerpo })
+    assert.equal((await listarVersiones(deps(fetchFalso), ID)).estado, "respuesta-invalida")
+  }
+})
+
+test("versiones: un id con otra forma no sale de la compu", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso()
+  assert.equal((await listarVersiones(deps(fetchFalso), "corto")).estado, "pedido-mal-armado")
+  assert.equal(pedidos.length, 0)
+})
+
+test("versiones: cada falla común llega con su nombre", async () => {
+  for (const [respuesta, esperado] of FALLAS_COMUNES) {
+    const { fetchFalso } = crearFetchFalso(respuesta)
+    assert.deepEqual(await listarVersiones(deps(fetchFalso), ID), esperado)
+  }
+})
+
+test("leer una versión: pide esa y devuelve su circuito carácter por carácter", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso({ status: 200, cuerpo: VERSION_3 })
+  const r = await leerVersion(deps(fetchFalso), ID, 3)
+  assert.equal(pedidos[0].method, "GET")
+  assert.equal(pedidos[0].url, `${BASE}/proyectos/${ID}/versiones/3`)
+  assert.deepEqual(r, { estado: "ok", version: { id: ID, version: 3, irJson: IR_JSON, irEsquema: "1.0.0", resumen: RESUMEN, actualizado: 1_764_580_000_000, etiquetaCompu: "PC-DE-CASA" } })
+  assert.equal(r.version.irJson, IR_JSON)
+})
+
+test("leer una versión: «no está», «no existe» y «en la papelera» sólo con su código", async () => {
+  const casos = [
+    [{ status: 404, cuerpo: { error: "sin-version" } }, { estado: "sin-version" }],
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, { estado: "sin-proyecto" }],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, { estado: "en-papelera", recuperable: "si" }],
+    [{ status: 404, cuerpo: "<html>Not Found</html>" }, { estado: "error", http: 404, detalle: "HTTP 404" }],
+    [{ status: 404, cuerpo: { error: "ruta-desconocida" } }, { estado: "error", http: 404, detalle: "ruta-desconocida" }],
+    // El código en otro número no vale.
+    [{ status: 410, cuerpo: { error: "sin-version" } }, { estado: "error", http: 410, detalle: "sin-version" }],
+  ]
+  for (const [respuesta, esperado] of casos) {
+    const { fetchFalso } = crearFetchFalso(respuesta)
+    assert.deepEqual(await leerVersion(deps(fetchFalso), ID, 3), esperado)
+  }
+})
+
+test("leer una versión: si vuelve OTRO proyecto u OTRA versión, no se usa", async () => {
+  for (const [cambio, detalle] of [[{ id: OTRO_ID }, "la plataforma devolvió otro proyecto"], [{ version: 4 }, "la plataforma devolvió otra versión"]]) {
+    const { fetchFalso } = crearFetchFalso({ status: 200, cuerpo: con(VERSION_3, cambio) })
+    assert.deepEqual(await leerVersion(deps(fetchFalso), ID, 3), { estado: "respuesta-invalida", detalle })
+  }
+  const nuevo = crearFetchFalso({ status: 200, cuerpo: con(VERSION_3, { esquema: 2 }) })
+  assert.deepEqual(await leerVersion(deps(nuevo.fetchFalso), ID, 3), { estado: "esquema-desconocido", esquema: "2" })
+})
+
+test("leer una versión: con UN campo que falta o tiene otro tipo, no hay versión", async () => {
+  for (const cambio of [{ esquema: undefined }, { irJson: undefined }, { irJson: 5 }, { irEsquema: undefined }, { resumen: undefined }, { actualizado: undefined }, { actualizado: 0 }, { etiquetaCompu: undefined }]) {
+    const { fetchFalso } = crearFetchFalso({ status: 200, cuerpo: con(VERSION_3, cambio) })
+    assert.equal((await leerVersion(deps(fetchFalso), ID, 3)).estado, "respuesta-invalida", JSON.stringify(cambio))
+  }
+})
+
+test("leer una versión: un número con otra forma no sale de la compu", async () => {
+  const { fetchFalso, pedidos } = crearFetchFalso()
+  for (const n of [0, -1, 1.5, MAX_NUMERO_DE_VERSION + 1, "3", NaN]) {
+    assert.equal((await leerVersion(deps(fetchFalso), ID, n)).estado, "pedido-mal-armado", String(n))
+  }
+  assert.equal((await leerVersion(deps(fetchFalso), "corto", 3)).estado, "pedido-mal-armado")
+  assert.equal(pedidos.length, 0)
+})
+
+test("conflicto con nombre y resumen (agregado 7 §4): se leen si vienen bien, y si no se ignoran", async () => {
+  // versionAnterior 2 contra un 5: un conflicto de verdad. Con 4 contra 5 entra el camino del
+  // reintento (obligación 12), que relee antes de decir nada: no es lo que se prueba acá.
+  const completo = crearFetchFalso({ status: 409, cuerpo: { ...CONFLICTO, nombre: "Semáforo", resumen: "Placa: ESP32." } })
+  assert.deepEqual(await guardarProyecto(deps(completo.fetchFalso), ID, { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }), {
+    estado: "conflicto", version: 5, actualizado: 1_764_600_000_000, etiquetaCompu: "PC-DE-CASA", nombre: "Semáforo", resumen: "Placa: ESP32.",
+  })
+  // Con otra forma no se inventa nada, y el conflicto sigue sirviendo con los tres campos.
+  const raro = crearFetchFalso({ status: 409, cuerpo: { ...CONFLICTO, nombre: "", resumen: 7 } })
+  assert.deepEqual(await guardarProyecto(deps(raro.fetchFalso), ID, { irJson: IR_JSON, resumen: RESUMEN, versionAnterior: 2 }), {
+    estado: "conflicto", version: 5, actualizado: 1_764_600_000_000, etiquetaCompu: "PC-DE-CASA",
+  })
 })

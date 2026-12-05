@@ -128,7 +128,51 @@ export interface LoQueHabia {
   version: number
   actualizado: number
   etiquetaCompu: string
+  /**
+   * Nombre y resumen del proyecto en la cuenta en ese momento (agregado 7 §4). Una
+   * plataforma anterior al agregado no los manda: por eso son opcionales, y cada uno
+   * aparece sólo si vino con la forma de texto.
+   */
+  nombre?: string
+  resumen?: string
 }
+
+/** Una versión anterior en el historial de un proyecto (agregado 7 §3). Sin el circuito. */
+export interface VersionEnLista {
+  version: number
+  actualizado: number
+  etiquetaCompu: string
+  resumen: string
+}
+
+/** Una versión anterior entera, con su circuito. */
+export interface VersionLeida {
+  id: string
+  version: number
+  /** El circuito, tal cual lo devolvió la plataforma. No se toca. */
+  irJson: string
+  irEsquema: string
+  resumen: string
+  actualizado: number
+  etiquetaCompu: string
+}
+
+export type ResultadoVersiones =
+  | { estado: "ok"; versiones: VersionEnLista[]; tope: number }
+  | { estado: "sin-proyecto" }
+  | EnPapelera
+  | PedidoMalArmado
+  | Falla
+
+export type ResultadoLeerVersion =
+  | { estado: "ok"; version: VersionLeida }
+  /** Esa versión no está: nunca existió, ya rotó, o es la actual (agregado 7 §3). */
+  | { estado: "sin-version" }
+  | { estado: "sin-proyecto" }
+  | EnPapelera
+  | { estado: "esquema-desconocido"; esquema: string }
+  | PedidoMalArmado
+  | Falla
 
 export type ResultadoGuardar =
   | { estado: "guardado"; version: number }
@@ -295,7 +339,12 @@ function malArmado(detalle: string): PedidoMalArmado {
 
 function loQueHabia(json: Record<string, unknown>): LoQueHabia | null {
   if (!esEntero(json.version, 1) || !esEntero(json.actualizado, 1) || typeof json.etiquetaCompu !== "string") return null
-  return { version: json.version, actualizado: json.actualizado, etiquetaCompu: json.etiquetaCompu }
+  const habia: LoQueHabia = { version: json.version, actualizado: json.actualizado, etiquetaCompu: json.etiquetaCompu }
+  // Agregado 7 §4. Si vienen con otra forma, se ignoran: el conflicto sigue sirviendo
+  // con los tres campos de siempre, y no se le muestra al docente un nombre inventado.
+  if (typeof json.nombre === "string" && json.nombre.length > 0) habia.nombre = json.nombre
+  if (typeof json.resumen === "string") habia.resumen = json.resumen
+  return habia
 }
 
 // ── listar ──────────────────────────────────────────────────────────────────
@@ -386,6 +435,98 @@ export async function leerProyecto(deps: DependenciasConSesion, id: string): Pro
       irJson: json.irJson,
       resumen: json.resumen,
       version: json.version,
+      actualizado: json.actualizado,
+      etiquetaCompu: json.etiquetaCompu,
+    },
+  }
+}
+
+// ── historial de versiones (agregado 7) ─────────────────────────────────────
+
+/** Tope de la forma de `{n}` en la ruta (agregado 7 §3): de 1 a 999 999 999. */
+export const MAX_NUMERO_DE_VERSION = 999_999_999
+
+function deVersionEnLista(x: unknown): VersionEnLista | null {
+  if (!esObjeto(x)) return null
+  if (!esEntero(x.version, 1) || x.version > MAX_NUMERO_DE_VERSION || !esEntero(x.actualizado, 1)) return null
+  if (typeof x.etiquetaCompu !== "string" || typeof x.resumen !== "string") return null
+  return { version: x.version, actualizado: x.actualizado, etiquetaCompu: x.etiquetaCompu, resumen: x.resumen }
+}
+
+/**
+ * Lista las versiones ANTERIORES de un proyecto, la más nueva primero. No incluye la
+ * actual (agregado 7 §3). Vacía si todavía no hay historial.
+ *
+ * Estricta, como la lista de proyectos: si un renglón no tiene la forma del contrato,
+ * o el orden no es de la más nueva a la más vieja sin repetir, la lista entera es
+ * `respuesta-invalida`. Elegir «a cuál vuelvo» sobre una lista que no se entendió
+ * entera podría llevar al docente a la versión equivocada.
+ */
+export async function listarVersiones(deps: DependenciasConSesion, id: string): Promise<ResultadoVersiones> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  const res = await pedir(deps, "GET", `/proyectos/${id}/versiones`)
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return enPapelera(r.json)
+  if (r.status !== 200) return fallaComun(r)
+  if (!esObjeto(r.json) || !Array.isArray(r.json.versiones) || !esEntero(r.json.tope, 1)) {
+    return { estado: "respuesta-invalida", detalle: "la lista de versiones no tiene la forma esperada" }
+  }
+  const versiones: VersionEnLista[] = []
+  for (const crudo of r.json.versiones) {
+    const v = deVersionEnLista(crudo)
+    if (!v) return { estado: "respuesta-invalida", detalle: "una versión de la lista no tiene la forma esperada" }
+    const anterior = versiones[versiones.length - 1]
+    if (anterior && v.version >= anterior.version) {
+      return { estado: "respuesta-invalida", detalle: "las versiones no vienen de la más nueva a la más vieja" }
+    }
+    versiones.push(v)
+  }
+  return { estado: "ok", versiones, tope: r.json.tope }
+}
+
+/**
+ * Lee una versión anterior entera, con su circuito.
+ *
+ * `sin-version` SÓLO si la plataforma lo dice con su código: la versión rotó, es
+ * anterior al historial, o es la actual (la actual se lee con `leerProyecto`). Y,
+ * como en `leerProyecto`, se comprueba que vuelva el proyecto y la versión que se
+ * pidieron: volver a otra versión creyendo que es ésta pisaría la cuenta con algo que
+ * el docente no eligió.
+ */
+export async function leerVersion(deps: DependenciasConSesion, id: string, n: number): Promise<ResultadoLeerVersion> {
+  if (!esIdDeProyecto(id)) return malArmado("el id del proyecto no tiene la forma del contrato")
+  if (!esEntero(n, 1) || n > MAX_NUMERO_DE_VERSION) return malArmado("el número de versión no tiene la forma del contrato")
+  const res = await pedir(deps, "GET", `/proyectos/${id}/versiones/${n}`)
+  if (res.tipo === "falla") return res.falla
+  const r = res.respuesta
+  if (r.status === 404 && r.codigo === "sin-version") return { estado: "sin-version" }
+  if (r.status === 404 && r.codigo === "sin-proyecto") return { estado: "sin-proyecto" }
+  if (r.status === 410 && r.codigo === "en-papelera") return enPapelera(r.json)
+  if (r.status !== 200) return fallaComun(r)
+
+  const json = r.json
+  if (!esObjeto(json)) return { estado: "respuesta-invalida", detalle: "la respuesta no es un objeto" }
+  if (json.esquema !== ESQUEMA) {
+    if (typeof json.esquema === "number") return { estado: "esquema-desconocido", esquema: String(json.esquema) }
+    return { estado: "respuesta-invalida", detalle: "falta el esquema" }
+  }
+  if (json.id !== id) return { estado: "respuesta-invalida", detalle: "la plataforma devolvió otro proyecto" }
+  if (json.version !== n) return { estado: "respuesta-invalida", detalle: "la plataforma devolvió otra versión" }
+  if (typeof json.irJson !== "string") return { estado: "respuesta-invalida", detalle: "falta el circuito" }
+  if (typeof json.irEsquema !== "string") return { estado: "respuesta-invalida", detalle: "falta el esquema del circuito" }
+  if (typeof json.resumen !== "string") return { estado: "respuesta-invalida", detalle: "falta el resumen" }
+  if (!esEntero(json.actualizado, 1)) return { estado: "respuesta-invalida", detalle: "falta la fecha" }
+  if (typeof json.etiquetaCompu !== "string") return { estado: "respuesta-invalida", detalle: "falta la compu" }
+  return {
+    estado: "ok",
+    version: {
+      id,
+      version: n,
+      irJson: json.irJson,
+      irEsquema: json.irEsquema,
+      resumen: json.resumen,
       actualizado: json.actualizado,
       etiquetaCompu: json.etiquetaCompu,
     },
@@ -490,7 +631,7 @@ export async function guardarProyecto(
     return { estado: "ya-guardado", version: p.version, nombre: p.nombre }
   }
   // No es lo que se mandó: otra compu guardó. Se informa lo que hay AHORA, que es lo que se releyó.
-  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu, nombre: p.nombre, resumen: p.resumen }
 }
 
 /**
@@ -547,7 +688,7 @@ export async function crearProyecto(
   if (p.version === 1 && p.irJson === datos.irJson && p.resumen === resumen) {
     return { estado: "guardado", version: 1, nombre: p.nombre, resumen, comprobado: "relectura" }
   }
-  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu }
+  return { estado: "conflicto", version: p.version, actualizado: p.actualizado, etiquetaCompu: p.etiquetaCompu, nombre: p.nombre, resumen: p.resumen }
 }
 
 // ── renombrar ───────────────────────────────────────────────────────────────

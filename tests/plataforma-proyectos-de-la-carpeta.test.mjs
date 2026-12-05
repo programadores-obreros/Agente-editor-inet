@@ -56,6 +56,18 @@ function plataforma() {
       const proyectos = [...docs].filter(([, d]) => !d.enPapelera).map(([id, d]) => ({ id, nombre: d.nombre, version: d.version, actualizado: AHORA, etiquetaCompu: "OTRA", irEsquema: "1.0.0", tieneImagen: false }))
       return dar(200, { proyectos, tope: 30 })
     }
+    // Historial (agregado 7): las anteriores, la más nueva primero, sin la actual.
+    const h = /^\/proyectos\/([A-Za-z0-9_-]{22})\/versiones(?:\/([1-9][0-9]{0,8}))?$/.exec(ruta)
+    if (h && init.method === "GET") {
+      const d = docs.get(h[1])
+      if (!d) return dar(404, { error: "sin-proyecto" })
+      if (d.enPapelera) return dar(410, { error: "en-papelera", recuperable: true })
+      const historial = d.historial ?? []
+      if (!h[2]) return dar(200, { versiones: [...historial].reverse().map((v) => ({ version: v.version, actualizado: AHORA - 1000, etiquetaCompu: "OTRA", resumen: v.resumen })), tope: 10 })
+      const v = historial.find((x) => x.version === Number(h[2]))
+      if (!v) return dar(404, { error: "sin-version" })
+      return dar(200, { esquema: 1, id: h[1], version: v.version, irJson: v.irJson, irEsquema: "1.0.0", resumen: v.resumen, actualizado: AHORA - 1000, etiquetaCompu: "OTRA" })
+    }
     const m = /^\/proyectos\/([A-Za-z0-9_-]{22})(\/nombre)?$/.exec(ruta)
     if (!m) throw new Error(`ruta inesperada ${init.method} ${ruta}`)
     const id = m[1]
@@ -81,6 +93,8 @@ function plataforma() {
       }
       if (!d) return dar(404, { error: "sin-proyecto" })
       if (d.version !== cuerpo.versionAnterior) return conflicto()
+      // La versión que se pisa pasa al historial, y quedan las últimas 10 (agregado 7 §2).
+      d.historial = [...(d.historial ?? []), { version: d.version, irJson: d.irJson, resumen: d.resumen }].slice(-10)
       Object.assign(d, { irJson: cuerpo.irJson, resumen: cuerpo.resumen, version: d.version + 1 })
       return dar(200, { version: d.version })
     }
@@ -143,10 +157,16 @@ test("sin una dirección segura está apagado: no toca la red ni el proyecto, y 
 test("una acción que no existe se rechaza diciendo cuáles hay, sin mandar nada", async (t) => {
   const nube = plataforma()
   const c = conCircuito(compu(t, nube, "accion"))
-  for (const accion of ["borrar", "Guardar", "", undefined, null, 3, ["guardar"]]) {
+  for (const accion of ["borrar", "Guardar", "", null, 3, ["guardar"]]) {
     const texto = await c.proyectos.ejecutar(accion, { nombre: "Semáforo" })
-    assert.match(texto, /^No hice nada: no conozco esa acción\. Las que hay son: listar, guardar, abrir, renombrar, papelera\.$/, String(accion))
+    assert.match(texto, /^No hice nada: no conozco esa acción\. Las que hay son: listar, guardar, abrir, renombrar, papelera, versiones, volver\.$/, String(accion))
   }
+  // Sin el campo (el modelo mandó `action`, en el OpenCode real, 5/12/2026): se le dice el
+  // NOMBRE del campo, no que el valor está mal.
+  assert.equal(
+    await c.proyectos.ejecutar(undefined, { nombre: "Semáforo" }),
+    "No hice nada: falta el campo 'accion' (se escribe así, en castellano y sin tilde; no 'action'). Los valores posibles son: listar, guardar, abrir, renombrar, papelera, versiones, volver.",
+  )
   assert.deepEqual(nube.pedidos, [])
 })
 
@@ -288,4 +308,82 @@ test("renombrar y papelera con un id: actúan sobre ESE proyecto, desde una carp
   assert.equal(nube.docs.get(id).nombre, "Otro")
   assert.match(await b.proyectos.ejecutar("papelera", { id }), /^El proyecto quedó en la papelera de la cuenta/)
   assert.equal(nube.docs.get(id).enPapelera, true)
+})
+
+
+// ── historial (agregado 7) ──────────────────────────────────────────────────
+//
+// Con el motor y el disco de verdad, contra la plataforma de mentira de arriba, que
+// guarda la versión pisada como dice el agregado. Lo que se prueba acá es la puerta:
+// que 'version' se lea estricto y que volver deje en la carpeta y en la cuenta lo que
+// dice que dejó.
+
+test("volver: 'version' tiene que ser un entero de verdad, y sin él no se hace nada", async (t) => {
+  const nube = plataforma()
+  const c = conCircuito(compu(t, nube, "version"))
+  for (const version of ["3", 1.5, 0, -1, true]) {
+    assert.match(await c.proyectos.ejecutar("volver", { version }), /'version' tiene que ser un número entero/, String(version))
+  }
+  // Leído aunque la acción no lo use: es señal de un pedido que no se entendió.
+  assert.match(await c.proyectos.ejecutar("listar", { version: "3" }), /'version' tiene que ser un número entero/)
+  assert.match(await c.proyectos.ejecutar("volver", {}), /^No hice nada: para volver a una versión hace falta su número/)
+  assert.deepEqual(nube.pedidos, [])
+})
+
+test("volver con el motor de verdad: la carpeta queda con la versión vieja y la cuenta con una versión nueva que es ésa", async (t) => {
+  const nube = plataforma()
+  const c = conCircuito(compu(t, nube, "volver"), "esp32-devkit-v1", 1)
+  assert.match(await c.proyectos.ejecutar("guardar", { nombre: "Semáforo" }), /^Guardé el proyecto «Semáforo»/)
+  const [id] = [...nube.docs.keys()]
+  const conUnLed = nube.docs.get(id).irJson
+  c.aplicar("AgregarComponente", { tipo: "led" })
+  assert.match(await c.proyectos.ejecutar("guardar"), /^Guardé los cambios de «Semáforo»/)
+  assert.equal(nube.docs.get(id).version, 2)
+
+  const lista = await c.proyectos.ejecutar("versiones")
+  assert.match(lista, /- Versión 1: guardada el /)
+  assert.doesNotMatch(lista, /Versión 2/, "la actual no está en la lista")
+
+  const texto = await c.proyectos.ejecutar("volver", { version: 1 })
+  assert.match(texto, /^Volví «Semáforo» a la versión 1, .*: quedó en la cuenta como la versión 3, y la plataforma lo confirmó\./s)
+  const d = nube.docs.get(id)
+  assert.equal(d.version, 3)
+  assert.deepEqual(d.historial.map((v) => v.version), [1, 2], "la 2 pasó al historial: no se perdió")
+  // La cuenta tiene lo que quedó en la carpeta, y la carpeta tiene el circuito de la versión 1.
+  assert.equal(d.irJson, c.disco())
+  const enCarpeta = JSON.parse(c.disco())
+  const enLaUno = JSON.parse(conUnLed)
+  assert.deepEqual(enCarpeta.componentes, enLaUno.componentes, "volvió el circuito de un solo LED")
+  assert.equal(leerAnotado(c.directorioDatos).guardado.version, 3)
+  // Y quedó copia del de dos LED.
+  assert.equal(readdirSync(carpetaDeRespaldos(c.directorioDatos)).length, 1)
+  // Guardar enseguida no manda nada: ya está.
+  assert.match(await c.proyectos.ejecutar("guardar"), /ya está guardado en la cuenta y es igual/)
+})
+
+test("versiones y volver con un id: actúan sobre ESE proyecto desde otra carpeta, y volver pide confirmar de verdad", async (t) => {
+  // Lo agregaron cuatro mutaciones que vivían: «versiones ignora el id», «volver
+  // ignora el id», «volver manda confirmar siempre en true». Es la misma lección que
+  // renombrar y papelera (encabezado de este archivo).
+  const nube = plataforma()
+  const a = conCircuito(compu(t, nube, "hist-a"))
+  await a.proyectos.ejecutar("guardar", { nombre: "Semáforo" })
+  const id = [...nube.docs.keys()][0]
+  a.aplicar("AgregarComponente", { tipo: "led" })
+  await a.proyectos.ejecutar("guardar")
+  const b = conCircuito(compu(t, nube, "hist-b"), "arduino-uno")
+  const deB = b.disco()
+
+  // Precondición: sin id, desde B no hay sobre qué actuar.
+  assert.match(await b.proyectos.ejecutar("versiones"), /no sé a cuál te referís/)
+  assert.match(await b.proyectos.ejecutar("versiones", { id }), /- Versión 1: guardada el /)
+
+  // B tiene un circuito sin guardar: el primer volver avisa; repetirlo SIN confirmar vuelve a avisar.
+  assert.match(await b.proyectos.ejecutar("volver", { id, version: 1 }), /^NO hice nada: el circuito que hay ahora en esta carpeta NO está guardado/)
+  assert.match(await b.proyectos.ejecutar("volver", { id, version: 1 }), /^NO hice nada/)
+  assert.equal(b.disco(), deB)
+  assert.equal(nube.docs.get(id).version, 2)
+  assert.match(await b.proyectos.ejecutar("volver", { id, version: 1, confirmar: true }), /^Volví «Semáforo» a la versión 1/)
+  assert.equal(nube.docs.get(id).version, 3)
+  assert.equal(JSON.parse(b.disco()).placa, "esp32-devkit-v1", "B quedó con el circuito de la versión 1")
 })

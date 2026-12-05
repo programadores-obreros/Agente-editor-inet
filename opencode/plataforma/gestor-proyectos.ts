@@ -68,8 +68,14 @@
 //     número de revisión): por eso se anotan dos huellas, la de la carpeta y la
 //     de la cuenta (`huellaEnCuenta`).
 //
-// QUÉ NO HACE TODAVÍA: volver a una versión anterior (el historial no está
-// publicado en la plataforma).
+// VOLVER A UNA VERSIÓN ANTERIOR (`versiones`, `volver`; agregado 7 del contrato,
+// obligaciones 22 a 25). Volver es abrir esa versión en la carpeta, con los mismos
+// cuidados que `abrir`, y después guardarla en la cuenta como una versión NUEVA sobre
+// la actual: el historial es lineal y nunca se reescribe. Entre los dos pasos, la
+// carpeta queda atada al proyecto en su versión actual y con el circuito distinto, así
+// que si el guardado no sale, un 'guardar' normal termina el trabajo sin crear nada
+// aparte. Al escribir esto el historial NO está publicado en la plataforma: sólo se
+// probó contra un `fetch` falso.
 //
 // CÓMO LLEGA Y CÓMO SE CAMBIA EL CIRCUITO. Este archivo no sabe leer ni escribir el
 // proyecto de trabajo: se lo da quien lo usa (`leerCircuito`, `respaldar`,
@@ -132,6 +138,15 @@ export interface OpcionesGuardar {
   pisar?: boolean
   /** Guardarlo como un proyecto aparte, aunque esta carpeta ya tenga uno guardado. */
   comoNuevo?: boolean
+}
+
+export interface OpcionesVolver {
+  /** El id del proyecto, como viene en 'listar'. Sin id: el que esta carpeta ya tiene en la cuenta. */
+  id?: string
+  /** El número de versión, como viene en 'versiones'. */
+  version: number
+  /** Sólo DESPUÉS de que se avisó que lo de esta carpeta no está guardado y el docente eligió volver igual. */
+  confirmar?: boolean
 }
 
 export interface OpcionesAbrir {
@@ -203,11 +218,15 @@ export function crearGestor(deps: DependenciasGestor): {
   renombrar(nombre: string, id?: string): Promise<string>
   papelera(id?: string): Promise<string>
   abrir(opciones?: OpcionesAbrir): Promise<string>
+  versiones(id?: string): Promise<string>
+  volver(opciones: OpcionesVolver): Promise<string>
   avisoTemprano(): Promise<string>
 } {
   let mostrado: Mostrado | null = null
   /** El aviso de «lo de esta carpeta no está guardado» que se mostró. `confirmar` sólo vale sobre esto mismo. */
   let avisado: Mostrado | null = null
+  /** Lo mismo para `volver`: aparte, para que un aviso de `abrir` no habilite un `volver`, ni al revés. `version` es la versión a la que se vuelve. */
+  let avisadoVolver: Mostrado | null = null
 
   /** Devuelve con qué hablarle a la plataforma, o el mensaje de por qué no se puede. */
   function preparar(): Listo | { no: string } {
@@ -726,5 +745,165 @@ export function crearGestor(deps: DependenciasGestor): {
     return abierto
   }
 
-  return { listar, guardar, renombrar, papelera, abrir, avisoTemprano }
+  // ── historial: versiones y volver (agregado 7) ────────────────────────────
+
+  const QUE_ES_EL_HISTORIAL =
+    "La cuenta guarda las últimas 10 versiones anteriores de cada proyecto: cada vez que se vuelve a guardar, la versión que se pisa pasa al historial. Los proyectos guardados antes de que la plataforma empezara a guardar el historial no tienen versiones anteriores a esa fecha."
+
+  async function versiones(id?: string): Promise<string> {
+    const listo = preparar()
+    if ("no" in listo) return listo.no
+    const local = loAnotado(listo.cuenta)
+    if ("no" in local) return local.no
+    const cual = elegir(id, local.guardado)
+    if ("no" in cual) return cual.no
+
+    const r = await remotos.listarVersiones(listo.conSesion, cual.proyectoId)
+    if (r.estado === "sin-proyecto") return "Ese proyecto ya no existe en la cuenta, así que no tiene versiones."
+    if (r.estado === "en-papelera") return `Ese proyecto ${dondeQuedo(r.recuperable)}.${r.recuperable === "si" ? " Después de recuperarlo se pueden ver sus versiones." : ""}`
+    if (r.estado === "pedido-mal-armado") return `No pude pedir las versiones: el pedido salió mal armado. ${FALLA_DE_TECNIA_BOT}`
+    if (r.estado !== "ok") return `No pude traer las versiones anteriores: ${decirFalla(r)}. No sé qué versiones hay.`
+    if (r.versiones.length === 0) {
+      return `Ese proyecto todavía no tiene versiones anteriores en la cuenta: sólo está la actual. ${QUE_ES_EL_HISTORIAL}`
+    }
+    const renglones = r.versiones.map((v) => {
+      const resumen = v.resumen.split("\n").map((l) => `     ${l}`).join("\n")
+      return `- Versión ${v.version}: guardada el ${deps.decirFecha(v.actualizado)} desde ${decirCompu(v.etiquetaCompu)}.\n${resumen}`
+    })
+    return (
+      `Versiones ANTERIORES de este proyecto en la cuenta (${r.versiones.length}; se guardan hasta ${r.tope}), la más nueva primero. La versión actual no está en esta lista: es la que se abre con 'abrir'.\n\n` +
+      `${renglones.join("\n")}\n\n` +
+      `Para volver a una: acción 'volver' con el número de versión. Volver no borra nada: lo que hay ahora en la cuenta pasa al historial, y la versión elegida queda como una versión nueva.`
+    )
+  }
+
+  async function volver(opciones: OpcionesVolver): Promise<string> {
+    const listo = preparar()
+    if ("no" in listo) return listo.no
+    const local = loAnotado(listo.cuenta)
+    if ("no" in local) return local.no
+    const cual = elegir(opciones.id, local.guardado)
+    if ("no" in cual) return cual.no
+    const n = opciones.version
+    if (!Number.isSafeInteger(n) || n < 1 || n > remotos.MAX_NUMERO_DE_VERSION) {
+      return "Ese número de versión no es válido. Usá la acción 'versiones' y pasá el número tal como aparece. No hice nada."
+    }
+
+    const circuito = deps.leerCircuito()
+    if (circuito.estado === "ilegible") {
+      return "No pude leer el proyecto que hay ahora en esta carpeta, así que no lo reemplazo: no podría dejar una copia de lo que hay. No hice nada."
+    }
+
+    const leida = await remotos.leerVersion(listo.conSesion, cual.proyectoId, n)
+    const sinCambios = "No hice nada: ni la carpeta ni la cuenta cambiaron."
+    if (leida.estado === "sin-version") {
+      // Obligación 23: no es un error del bot.
+      return `La versión ${n} no está en el historial de la cuenta: o pasaron más de 10 guardados desde entonces y ya rotó, o el proyecto es anterior al historial, o es la versión actual (ésa se abre con 'abrir'). ${sinCambios} Usá la acción 'versiones' para ver cuáles hay.`
+    }
+    if (leida.estado === "sin-proyecto") return `Ese proyecto ya no existe en la cuenta. ${sinCambios}`
+    if (leida.estado === "en-papelera") return `Ese proyecto ${dondeQuedo(leida.recuperable)}. ${sinCambios}`
+    if (leida.estado === "esquema-desconocido") {
+      return `La versión ${n} está guardada en un formato más nuevo que el de esta versión de Tecnia Bot: hay que actualizar Tecnia Bot para abrirla. ${sinCambios}`
+    }
+    if (leida.estado !== "ok") return `No pude traer la versión ${n} de la cuenta: ${decirFalla(leida as Parameters<typeof decirFalla>[0])}. ${sinCambios}`
+    const v = leida.version
+
+    // La versión actual: sobre ella se guarda (obligación 22), y de ella sale el nombre.
+    const actual = await remotos.leerProyecto(listo.conSesion, cual.proyectoId)
+    if (actual.estado === "sin-proyecto") return `Ese proyecto ya no existe en la cuenta. ${sinCambios}`
+    if (actual.estado === "en-papelera") return `Ese proyecto ${dondeQuedo(actual.recuperable)}. ${sinCambios}`
+    if (actual.estado !== "ok") return `No pude leer la versión actual del proyecto: ${decirFalla(actual as Parameters<typeof decirFalla>[0])}. ${sinCambios}`
+    const p = actual.proyecto
+    const deCuando = `la versión ${n}, guardada el ${deps.decirFecha(v.actualizado)} desde ${decirCompu(v.etiquetaCompu)}`
+
+    // Los cuidados de abrir (obligación 25): no se reemplaza lo que no está guardado sin avisar.
+    const ya = local.guardado
+    const hayAlgo = circuito.estado === "ok" && !circuito.vacio
+    const huellaLocal = hayAlgo ? huellaDe(circuito.irJson) : ""
+    const estaGuardado = ya !== undefined && !local.pendiente && huellaLocal === ya.huella
+    if (hayAlgo && !estaGuardado) {
+      const eraLoAvisado =
+        opciones.confirmar === true && avisadoVolver !== null && avisadoVolver.proyectoId === p.id && avisadoVolver.version === n && avisadoVolver.huella === huellaLocal
+      if (!eraLoAvisado) {
+        avisadoVolver = { proyectoId: p.id, version: n, huella: huellaLocal }
+        return (
+          `NO hice nada: el circuito que hay ahora en esta carpeta NO está guardado en la cuenta. Volver a ${deCuando}, reemplaza el circuito de esta carpeta por ésa.\n\n` +
+          `Contale eso al docente y preguntale qué quiere hacer:\n` +
+          `- Guardar primero lo de esta carpeta (acción 'guardar') y después volver.\n` +
+          `- Volver igual: repetí 'volver' con la misma versión y confirmar en true. Lo que hay ahora queda en una copia de seguridad en esta compu, pero NO en la cuenta.`
+        )
+      }
+    }
+    avisadoVolver = null
+
+    let copia = ""
+    if (hayAlgo) {
+      const respaldo = deps.respaldar(circuito.irJson)
+      if (respaldo.estado !== "ok") {
+        return `No volví a ninguna versión: no pude dejar una copia de seguridad del circuito que hay ahora en esta carpeta, y sin copia no lo reemplazo. ${sinCambios}`
+      }
+      copia = ` El circuito que había antes en esta carpeta quedó en una copia de seguridad en esta compu: ${respaldo.ruta}`
+    }
+
+    // Igual que en abrir: lo anotado se borra ANTES de reemplazar.
+    const crudo = leerAnotado(deps.dirDatos)
+    const comoEstaba: Anotado = crudo.estado === "ok" ? { guardado: crudo.guardado, pendiente: crudo.pendiente } : {}
+    if (dejarAnotado({}).estado !== "anotado") {
+      return `No volví a ninguna versión: no pude actualizar lo anotado en esta carpeta. ${sinCambios}`
+    }
+
+    let r: ReturnType<DependenciasGestor["reemplazarCircuito"]>
+    try {
+      r = deps.reemplazarCircuito(v.irJson)
+    } catch {
+      mostrado = null
+      return `NO SÉ si la carpeta quedó con ${deCuando}: Tecnia Bot falló mientras reemplazaba el circuito. Mirá el circuito antes de seguir.${copia} No guardé nada en la cuenta. Esta carpeta quedó sin proyecto anotado: el próximo 'guardar' va a pedir un nombre.`
+    }
+    if (r.estado === "rechazado") {
+      // Obligación 25: si la versión vieja no se puede abrir, se dice y no se guarda nada.
+      const devuelto = dejarAnotado(comoEstaba).estado === "anotado"
+      return `No volví a ${deCuando}: ${r.motivo} Esa versión no se puede abrir con esta versión de Tecnia Bot. ${sinCambios}${devuelto ? "" : " (No pude volver a anotar a qué proyecto de la cuenta corresponde esta carpeta: el próximo 'guardar' va a pedir un nombre.)"}`
+    }
+
+    // La carpeta queda atada al proyecto EN SU VERSIÓN ACTUAL, con un circuito distinto
+    // del de la cuenta. Si el guardado de abajo no sale, un 'guardar' normal termina
+    // de volver sobre esta misma versión, sin crear nada aparte.
+    const atada: Guardado = { base: deps.api, cuenta: listo.cuenta, proyectoId: p.id, version: p.version, nombre: p.nombre, huella: huellaDe(p.irJson) }
+    const anotada = dejarAnotado({ guardado: atada }).estado === "anotado"
+    const enLaCarpeta = `En esta carpeta ya está abierta ${deCuando}.${copia}`
+    const paraTerminar = anotada
+      ? ` Para terminar de volver, repetí 'guardar' (sin nombre): la guarda en la cuenta sobre la versión actual.`
+      : ` PERO no pude anotar en esta carpeta a qué proyecto de la cuenta corresponde: si se guarda desde acá, va a pedir nombre y quedaría como otro proyecto. Avisale al docente.`
+
+    const ahora = deps.leerCircuito()
+    if (ahora.estado !== "ok") {
+      mostrado = null
+      return `${enLaCarpeta} PERO no la guardé en la cuenta: no pude releer el circuito de la carpeta después de abrirla. La cuenta sigue con la versión ${p.version}.${paraTerminar}`
+    }
+    const huellaNueva = huellaDe(ahora.irJson)
+    const g = await remotos.guardarProyecto(listo.conSesion, p.id, { irJson: ahora.irJson, resumen: ahora.resumen, versionAnterior: p.version })
+    if (g.estado === "guardado" || g.estado === "ya-guardado") {
+      mostrado = null
+      const quedo = dejarAnotado({ guardado: { ...atada, version: g.version, huella: huellaNueva } }).estado === "anotado"
+      const base = `Volví «${p.nombre}» a ${deCuando}: quedó en la cuenta como la versión ${g.version}, y la plataforma lo confirmó. La que había hasta ahora (la ${p.version}) no se perdió: pasó al historial.${copia}`
+      return quedo ? base : `${base} PERO no pude anotarlo en esta carpeta: el próximo guardado desde acá va a avisar un conflicto que no es tal. Avisale al docente.`
+    }
+    if (g.estado === "conflicto") {
+      mostrado = { proyectoId: p.id, version: g.version, huella: huellaNueva }
+      return (
+        `${enLaCarpeta} PERO no la guardé en la cuenta: justo ahora se guardó otra versión de «${p.nombre}», el ${deps.decirFecha(g.actualizado)} desde ${decirCompu(g.etiquetaCompu)}.\n\n` +
+        `Contale eso al docente y preguntale qué quiere hacer:\n` +
+        `- Guardar igual la versión vieja encima de esa (lo que hay en la cuenta pasa al historial): repetí 'guardar' con pisar en true.\n` +
+        `- Guardarla APARTE, como un proyecto nuevo: repetí 'guardar' con comoNuevo en true y un nombre nuevo.\n` +
+        `- ${COMO_TRAER}`
+      )
+    }
+    mostrado = null
+    if (g.estado === "sin-comprobar") {
+      return `${enLaCarpeta} NO SÉ si quedó guardada en la cuenta: la plataforma dice que hay justo una versión más y no pude volver a leerla. No doy nada por guardado. Repetí 'guardar': va a volver a comprobar.`
+    }
+    return `${enLaCarpeta} PERO no la pude guardar en la cuenta: ${g.estado === "no-cabe" ? "la plataforma dijo que no cabe" : g.estado === "pedido-mal-armado" || g.estado === "tope-de-proyectos" ? `el pedido salió mal armado. ${FALLA_DE_TECNIA_BOT}` : g.estado === "sin-proyecto" ? "el proyecto ya no existe en la cuenta" : g.estado === "en-papelera" ? `el proyecto ${dondeQuedo(g.recuperable)}` : decirFalla(g)}. La cuenta sigue con la versión ${p.version}; no doy nada por guardado.${g.estado === "sin-proyecto" || g.estado === "en-papelera" ? "" : paraTerminar}`
+  }
+
+  return { listar, guardar, renombrar, papelera, abrir, versiones, volver, avisoTemprano }
 }
