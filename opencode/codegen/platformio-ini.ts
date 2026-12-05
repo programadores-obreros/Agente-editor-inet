@@ -20,7 +20,12 @@ export interface PlatformioIni {
   readonly contenido: string
 }
 
-export function renderizarPlatformioIni(placa: Placa): PlatformioIni {
+/**
+ * Lectura analógica (D5): `baudiosDelMonitor` agrega `monitor_speed`, para que el monitor de la tool
+ * `platformio` abra a la misma velocidad que el programa. Sin la opción, el `.ini` es byte a byte el
+ * de antes.
+ */
+export function renderizarPlatformioIni(placa: Placa, opciones: { readonly baudiosDelMonitor?: number } = {}): PlatformioIni {
   const { board, platform, framework } = placa.backends.platformio
   const environment = entornoIni(placa.id, "placa.id")
   const contenido = [
@@ -30,6 +35,7 @@ export function renderizarPlatformioIni(placa: Placa): PlatformioIni {
     ini`platform = ${valorIni(platform, "placa.backends.platformio.platform")}`,
     ini`board = ${valorIni(board, "placa.backends.platformio.board")}`,
     ini`framework = ${valorIni(framework, "placa.backends.platformio.framework")}`,
+    ...(opciones.baudiosDelMonitor === undefined ? [] : [ini`monitor_speed = ${valorIni(String(opciones.baudiosDelMonitor), "monitor_speed")}`]),
     "",
   ].join("\n")
   return { environment: environment.texto, contenido }

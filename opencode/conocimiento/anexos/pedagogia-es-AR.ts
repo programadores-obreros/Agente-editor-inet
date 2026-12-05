@@ -372,6 +372,11 @@ export const TEXTOS_DE_AL_INICIAR = {
    * Va entre comillas, como palabra de la lista de la regla: así no hay que concordarla con el
    * género de la pieza («Bomba …: salida, arranca apagado» quedaría mal). */
   salida: "{pieza} en {pin}: salida, arranca en «{reposo}»",
+  /** Lectura analógica (corte 2): un pin por el que el programa mide la tensión que entrega la
+   * pieza (el cursor de un potenciómetro). Respeta la forma «papel, detalle» de los otros (el papel
+   * es «entrada»; «para medir» dice que no es un estado sí o no). Texto PROPUESTO, pendiente de
+   * aprobación del dueño. */
+  medicion: "{pieza} en {pin}: entrada, para medir su tensión",
 } as const
 
 /**

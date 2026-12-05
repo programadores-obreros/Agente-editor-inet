@@ -16,8 +16,8 @@
 //   VIS  se dibuja con `wokwi-potentiometer`, un ancla verificada por pata.
 //   REG  «mientras la lectura de posición del Potenciómetro sea mayor a 50 %…» es una regla válida.
 //   GEN  con el anexo REAL no hay revisión eléctrica: no es oficial y no hay programa. Con una
-//        revisión INYECTADA en el test, tampoco: el generador todavía no sabe leer una lectura
-//        analógica y falla cerrado (CODEGEN_SIN_LECTURA). Eso cambia en el corte 2.
+//        revisión INYECTADA en el test, en el ESP32 sí hay programa (corte 2; el programa lo fija
+//        `codegen-analogica.test.mjs`).
 //
 // LO QUE NO PRUEBA: nada en una placa, ni en el navegador, ni con el agente en conversación. Los
 // textos para el alumno son PROPUESTOS.
@@ -266,16 +266,18 @@ test("GEN-1 con el anexo REAL el potenciómetro no tiene revisión eléctrica: n
   assert.deepEqual(r.error.datos.noAdmitidos, [{ kind: "componente", id: POTE, problemas: ["electrico: sin revisión eléctrica humana", `electrico: sin revisión eléctrica humana para la placa "${ESP32}"`] }])
 })
 
-test("GEN-2 con una revisión INYECTADA el potenciómetro pasa la admisión, pero el generador todavía no sabe leerlo: CODEGEN_SIN_LECTURA, sin archivos", () => {
+// REESCRITO A PROPÓSITO en el corte 2 (2026-12-05): decía que, aun con una revisión inyectada, el
+// generador no sabía leer una lectura analógica (CODEGEN_SIN_LECTURA). El corte 2 le enseñó a leerla
+// con el conversor del ESP32, así que ahora con la revisión hay programa. Lo que sigue fijo acá es
+// que la ÚNICA diferencia entre «no hay programa» y «hay» es la revisión: el programa en sí lo fija
+// `codegen-analogica.test.mjs`.
+test("GEN-2 con una revisión INYECTADA el potenciómetro pasa la admisión y en el ESP32 hay programa; la generabilidad dice lo mismo", () => {
   const revisiones = conRevisionDePrueba()
   assert.equal(admitirComponente(K, POTE, revisiones).officiallySupported, true, "con la revisión no le falta nada más")
   const r = generarPrograma(poteYLed(), K, { revisiones })
-  assert.equal(r.ok, false)
-  assert.equal("archivos" in r, false)
-  assert.equal(r.error.codigo, "CODEGEN_SIN_LECTURA")
-  assert.deepEqual(r.error.datos, { comportamiento: "beh-4", componente: "cmp-0", tipo: POTE, capacidad: "posicion", mecanismo: "analogica" })
-  // Y la generabilidad dice lo mismo: el potenciómetro no llega a programa en ninguna placa.
+  assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
+  assert.match(r.archivos["src/main.cpp"], /^  const bool beh_4 = cmp_0_posicion >= 131041;$/m)
   const g = generabilidad(K, { revisiones }).componentes.find((c) => c.tipo === POTE)
-  assert.deepEqual(g.generableEn, [])
-  assert.deepEqual(g.capacidades.map((c) => [c.capacidad, c.lectura.soportada, c.lectura.codigo]), [["posicion", false, "CODEGEN_SIN_LECTURA"]])
+  assert.deepEqual(g.generableEn, [ESP32])
+  assert.deepEqual(g.capacidades.map((c) => [c.capacidad, c.lectura.soportada, c.lectura.mecanismo]), [["posicion", true, "analogica"]])
 })
