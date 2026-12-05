@@ -18,8 +18,15 @@
 //   4. lo que los textos dicen que HACE Tecnia Bot es lo que hace el motor → cambiar el texto o el motor
 //   5. pulsador + LED con su resistencia en UNO genera con el anexo REAL   → sacar la placa o un par
 //   6. `generabilidad` lista al UNO para las cuatro y para ninguna otra    → sacar un par, o revisar de más
-//   7. ultrasónico, DHT y servo en UNO siguen SIN programa, y el motivo
+//   7. ultrasónico y DHT en UNO siguen SIN programa, y el motivo
 //      nombra la pieza, no la placa                                        → revisar de más, o sacar la placa
+//
+// CORTE U-5 (2026-12-04, el mismo día). Los puntos 6 y 7 decían «ultrasónico, DHT y servo»: el
+// servo estaba en la lista de lo que NO entró. El dueño firmó después el par (servo-sg90,
+// arduino-uno), así que el servo salió de `SIN_REVISAR_EN_UNO` y pasó a `REVISADA_EN_U5`. Se
+// reescribió a propósito: el test 6 ahora afirma que el UNO tiene revisadas las cuatro de U-2 MÁS
+// el servo (y ninguna otra), y el caso del servo del test 7 se fue; lo que el servo hace en UNO con
+// el anexo real se prueba en `uno-servo-revision.test.mjs`.
 //
 // SOBRE EL PUNTO 4. La oración de D0, D1 y D13 del texto de la placa se corrigió ANTES de entrar.
 // La del diseño decía «Tecnia Bot no los ofrece en el reparto automático y avisa si se eligen a
@@ -53,7 +60,9 @@ const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fij
 const UNO = "arduino-uno"
 const ESP32 = "esp32-devkit-v1"
 const REVISADAS = ["led", "resistencia", "pulsador", "interruptor"]
-const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04", "servo-sg90"]
+/** Revisada en el UNO por un corte posterior (U-5): no es de este archivo, pero el test 6 la cuenta. */
+const REVISADA_EN_U5 = ["servo-sg90"]
+const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
@@ -324,7 +333,7 @@ test("5d. estas revisiones no tocan la identidad del catálogo: sigue en 2.8.0 c
 // 6. Generabilidad: lo que el agente lee antes de planificar
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interruptor, y sigue sin listarlo para ultrasónico, DHT y servo", () => {
+test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interruptor (y, desde U-5, para el servo), y sigue sin listarlo para ultrasónico y DHT", () => {
   const g = generabilidad(K)
   assert.deepEqual(g.placas.find((p) => p.placa === UNO), { placa: UNO, admitida: true, problemas: [] })
   const de = (tipo) => g.componentes.find((c) => c.tipo === tipo)
@@ -344,12 +353,17 @@ test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interrup
   // La lista de piezas de este test es TODO lo que el catálogo tiene con revisión en alguna placa:
   // si entra una pieza nueva, hay que decidir acá de qué lado cae en el UNO.
   const conRevision = [...new Set(REVISIONES_DE_COMPONENTE.map((r) => r.tipo))].sort()
-  assert.deepEqual(conRevision, [...REVISADAS, ...SIN_REVISAR_EN_UNO].sort())
-  assert.deepEqual([...new Set(REVISIONES_DE_COMPONENTE.filter((r) => r.placa === UNO).map((r) => r.tipo))].sort(), [...REVISADAS].sort(), "en el UNO sólo están revisadas las cuatro de este corte")
+  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO].sort())
+  // U-5: acá decía `[...REVISADAS]` («sólo las cuatro de este corte»). Entró el servo, firmado.
+  assert.deepEqual([...new Set(REVISIONES_DE_COMPONENTE.filter((r) => r.placa === UNO).map((r) => r.tipo))].sort(), [...REVISADAS, ...REVISADA_EN_U5].sort(), "en el UNO sólo están revisadas las cuatro de U-2 y el servo de U-5")
+  for (const tipo of REVISADA_EN_U5) {
+    assert.deepEqual(de(tipo).generableEn, [ESP32, UNO], tipo)
+    assert.deepEqual(de(tipo).porPlaca.find((a) => a.placa === UNO), { placa: UNO, admitido: true, problemas: [] }, tipo)
+  }
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
-// 7. Lo que NO entró: ultrasónico, DHT y servo en UNO
+// 7. Lo que NO entró: ultrasónico y DHT en UNO (el servo entró en U-5: ver el encabezado)
 // ════════════════════════════════════════════════════════════════════════════════════
 
 const mayorA = (capacidad, valor, unidad, magnitud) => ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad, comparador: ">", umbral: { valor, unidad, magnitud } }, entonces: { actuador: "cmp-1", accion: "encender" } } }]
@@ -370,15 +384,6 @@ const PROYECTOS_QUE_NO_ENTRARON = {
   dht11: () => sensorPrendeLed("dht11", { senal: "D2" }, mayorA("temperatura", 30, "celsius", "temperatura")),
   // En el UNO el ultrasónico va directo (5 V sobre 5 V): el proyecto queda listo sin divisor.
   hcsr04: () => sensorPrendeLed("hcsr04", { trig: "D4", echo: "D8" }, mayorA("distancia", 20, "cm", "distancia")),
-  "servo-sg90": () =>
-    proyecto([
-      ["SetPlaca", { placa: UNO }],
-      ["AgregarComponente", { tipo: "pulsador" }],
-      ["AgregarComponente", { tipo: "servo-sg90", propiedades: { posicionDeTrabajo: 90, posicionDeReposo: 0 } }],
-      ["AsignarPin", { componente: "cmp-0", terminal: "senal", pin: "D2" }],
-      ["AsignarPin", { componente: "cmp-1", terminal: "senal", pin: "D9" }],
-      ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", ...cerrado("pulsador") }, entonces: { actuador: "cmp-1", accion: "mover" } } }],
-    ]),
 }
 
 for (const tipo of SIN_REVISAR_EN_UNO) {

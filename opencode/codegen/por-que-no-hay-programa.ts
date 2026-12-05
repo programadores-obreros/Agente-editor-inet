@@ -106,9 +106,9 @@ const esListaDeTextos = (x: unknown): x is readonly string[] => Array.isArray(x)
 const enumerarConO = (pines: readonly string[]): string => (pines.length <= 1 ? (pines[0] ?? "") : `${pines.slice(0, -1).join(", ")} o ${pines[pines.length - 1]}`)
 
 /**
- * U-5a: la pieza está en un pin por el que la placa no puede sacar su señal. Texto PROPUESTO,
- * pendiente de aprobación del dueño (DESIGN-GATE-UNO §4.3 y §7.2); el código estructurado es la
- * verdad. A diferencia de los otros, acá el arreglo está en manos del alumno: mover un cable. Por
+ * U-5a: la pieza está en un pin por el que la placa no puede sacar su señal. Texto aprobado
+ * por el dueño el 2026-12-04 (DESIGN-GATE-UNO §4.3 y §7.2; hasta ese día figuraba como propuesto);
+ * el código estructurado es la verdad. A diferencia de los otros, acá el arreglo está en manos del alumno: mover un cable. Por
  * eso no dice «todavía no sabe» ni cierra con «el montaje sigue valiendo» (un cable cambia).
  *
  * La pieza y los pines salen de `datos` y de Component Knowledge: acá no hay ninguno escrito. Si

@@ -21,7 +21,7 @@ import { REPO } from "./phase2-helpers.mjs"
 
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
 const { crearConocimiento } = await import(join(REPO, "opencode/conocimiento/conocimiento.ts"))
-const { admitirComponente, oficialmenteSoportados } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
+const { admitirComponente, oficialmenteSoportados, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { vocabularioDesdeCatalogo } = await import(join(REPO, "opencode/conocimiento/vocabulario.ts"))
 const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
@@ -269,20 +269,31 @@ test("ADM-1 servo-sg90 entra a oficiales como resultado DERIVADO de la admisión
   assert.deepEqual(oficialmenteSoportados(K), CATALOGO_FIJADO.oficiales)
 })
 
-test("ADM-2 la revisión eléctrica es humana, nombra ESTE par y dice lo que NO se sabe (corriente y recorrido en conflicto, sin medir); el UNO no está revisado", () => {
+// REESCRITO A PROPÓSITO en el corte U-5 (2026-12-04). Decía «el UNO no está revisado», contaba
+// UNA sola revisión del servo (`length === 1`) y afirmaba que la generabilidad no admitía al UNO:
+// era cierto hasta que el dueño firmó el par (servo, arduino-uno) ese día. Ahora hay una revisión
+// por placa. Lo que este test sigue protegiendo es la del ESP32, con su texto; la del UNO tiene
+// su propio archivo (`uno-servo-revision.test.mjs`). Que cada placa se sostiene con SU par, y no
+// con el de la otra, se prueba sacando uno por vez.
+test("ADM-2 la revisión eléctrica del ESP32 es humana, nombra ESTE par y dice lo que NO se sabe (corriente y recorrido en conflicto, sin medir); el UNO tiene la suya aparte", () => {
   const revisiones = REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === SERVO)
-  assert.equal(revisiones.length, 1)
-  const [r] = revisiones
-  assert.equal(r.placa, ESP32)
+  assert.deepEqual(revisiones.map((x) => x.placa), [ESP32, UNO], "una revisión por placa")
+  const r = revisiones.find((x) => x.placa === ESP32)
   assert.match(r.revisadoPor, /revisión humana de Alejandro Palestrini .*2026-12-03/)
   for (const fragmento of ["UN solo servo desde VIN como límite declarado, no como garantía", "«0,5 A a 2 A»", "menos de 600 mA", "No se midió", "no lleva adaptación de nivel", "que obedezca a 3,3 V", "de 0 a 150°", "No cubre el Arduino UNO ni otros servos", "la pieza del aula puede serlo"]) {
     assert.ok(r.evidencia.includes(fragmento), `la revisión perdió: ${fragmento}`)
   }
   const g = generabilidad(K).componentes.find((c) => c.tipo === SERVO)
   assert.deepEqual(g.porPlaca.find((p) => p.placa === ESP32), { placa: ESP32, admitido: true, problemas: [] })
-  const uno = g.porPlaca.find((p) => p.placa === UNO)
-  assert.equal(uno.admitido, false)
-  assert.ok(uno.problemas.some((p) => p.includes("sin revisión eléctrica humana para la placa")))
+  assert.deepEqual(g.porPlaca.find((p) => p.placa === UNO), { placa: UNO, admitido: true, problemas: [] })
+  // Cada placa con SU par: sacando uno, esa placa deja de estar admitida y la otra no se entera.
+  for (const [sacada, laOtra] of [[UNO, ESP32], [ESP32, UNO]]) {
+    const sin = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((x) => !(x.tipo === SERVO && x.placa === sacada)) }
+    const porPlaca = generabilidad(K, { revisiones: sin }).componentes.find((c) => c.tipo === SERVO).porPlaca
+    assert.equal(porPlaca.find((p) => p.placa === sacada).admitido, false, `sin el par de ${sacada}`)
+    assert.ok(porPlaca.find((p) => p.placa === sacada).problemas.some((p) => p.includes("sin revisión eléctrica humana para la placa")), sacada)
+    assert.equal(porPlaca.find((p) => p.placa === laOtra).admitido, true, `${laOtra} no depende del par de ${sacada}`)
+  }
 })
 
 test("ADM-3 la admisión no da por bueno un conocimiento a medias: cada defecto de las propiedades, del límite o de los avisos, con su caso", () => {
@@ -401,16 +412,27 @@ test("VOC-1 el agente recibe lo que tiene que mandar: las dos posiciones requeri
 // revisión eléctrica firmada. El test afirmaba `ok === false` sin mirar el motivo, así que habría
 // seguido verde aunque el motivo cambiara; ahora lo fija (`CODEGEN_NO_ADMITIDO`, por la pieza).
 // Si alguien suma el par al anexo, este test se pone rojo: es a propósito, hay que reescribirlo.
-test("GEN-1 el servo es generable SÓLO donde su revisión eléctrica está firmada; en el UNO hay backend pero no revisión, y ahí generarPrograma falla cerrado y sin archivos", () => {
+//
+// Corte U-5 (2026-12-04): pasó eso. El dueño firmó el par (servo, arduino-uno) y el título, que
+// decía «en el UNO hay backend pero no revisión, y ahí generarPrograma falla cerrado», dejó de ser
+// cierto: con el anexo real el servo en D9 del UNO genera. Se reescribió a propósito. La frontera
+// que V-1 protegía sigue acá, movida a donde está hoy: el servo es generable en las placas con
+// revisión firmada, y SIN el par de una placa ahí falla cerrado, sin archivos, por la pieza.
+test("GEN-1 el servo es generable SÓLO donde su revisión eléctrica está firmada: hoy en las dos placas; sin el par del UNO, ahí generarPrograma falla cerrado y sin archivos", () => {
   const g = generabilidad(K).componentes.find((c) => c.tipo === SERVO)
-  assert.deepEqual(g.generableEn, [ESP32])
+  assert.deepEqual(g.generableEn, [ESP32, UNO])
   assert.deepEqual(g.acciones.map((a) => [a.accion, a.escritura.soportada, a.escritura.codigo, a.generableEn]), [
-    ["mover", true, null, [ESP32]],
-    ["volver", true, null, [ESP32]],
+    ["mover", true, null, [ESP32, UNO]],
+    ["volver", true, null, [ESP32, UNO]],
   ])
-  assert.equal(g.porPlaca.find((a) => a.placa === UNO).admitido, false)
-  const enUno = base(POSICIONES, [reglaCon("mover")], "D9").map(([tipo, payload]) => (tipo === "SetPlaca" ? [tipo, { placa: UNO }] : tipo === "AsignarPin" && payload.componente === "cmp-0" ? [tipo, { ...payload, pin: "D2" }] : [tipo, payload]))
-  const r = generarPrograma(proyecto(enUno), K)
+  assert.equal(g.porPlaca.find((a) => a.placa === UNO).admitido, true)
+  const enUno = proyecto(base(POSICIONES, [reglaCon("mover")], "D9").map(([tipo, payload]) => (tipo === "SetPlaca" ? [tipo, { placa: UNO }] : tipo === "AsignarPin" && payload.componente === "cmp-0" ? [tipo, { ...payload, pin: "D2" }] : [tipo, payload])))
+  const conElAnexo = generarPrograma(enUno, K)
+  assert.equal(conElAnexo.ok, true, JSON.stringify(conElAnexo.error ?? null))
+  assert.equal(conElAnexo.environment, UNO)
+  const sinElPar = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((x) => !(x.tipo === SERVO && x.placa === UNO)) }
+  assert.deepEqual(generabilidad(K, { revisiones: sinElPar }).componentes.find((c) => c.tipo === SERVO).generableEn, [ESP32])
+  const r = generarPrograma(enUno, K, { revisiones: sinElPar })
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
   assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")

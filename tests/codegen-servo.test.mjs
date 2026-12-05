@@ -420,11 +420,15 @@ test("FAL-4 el código de un driver pasa por la misma aduana que el de lectura: 
 // Lo que ve el agente y lo que lee el alumno
 // ════════════════════════════════════════════════════════════════════════════════════
 
+// Corte U-5 (2026-12-04): las dos primeras afirmaciones decían `[ESP32]`. El UNO no figuraba
+// porque el par (servo, arduino-uno) no tenía revisión eléctrica; el dueño la firmó ese día y,
+// como el UNO ya declaraba su temporizador desde U-5a, ahora la generabilidad lo lista. Se cambió
+// a propósito. El resto del test (sin backend, nadie genera) no cambió.
 test("AGE-1 la generabilidad mira la escritura placa por placa y coincide con lo que hace generarPrograma", () => {
   const de = (g, tipo) => g.componentes.find((c) => c.tipo === tipo)
   const g = generabilidad(K)
-  assert.deepEqual(de(g, SERVO).generableEn, [ESP32])
-  assert.deepEqual(de(g, SERVO).acciones.map((a) => [a.accion, a.escritura.soportada, a.generableEn]), [["mover", true, [ESP32]], ["volver", true, [ESP32]]])
+  assert.deepEqual(de(g, SERVO).generableEn, [ESP32, UNO])
+  assert.deepEqual(de(g, SERVO).acciones.map((a) => [a.accion, a.escritura.soportada, a.generableEn]), [["mover", true, [ESP32, UNO]], ["volver", true, [ESP32, UNO]]])
   assert.equal(generarPrograma(proyecto(pulsadorYServo()), K).ok, true)
   // Sin backend de escritura, el servo deja de ser generable y dice por qué; el LED ni se entera.
   const sin = generabilidad(K, { escrituras: {} })

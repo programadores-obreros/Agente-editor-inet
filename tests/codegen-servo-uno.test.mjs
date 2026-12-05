@@ -14,15 +14,16 @@
 //   este driver un servo ahí COMPILA y no se mueve: sería un OK falso. El generador lo frena con
 //   `CODEGEN_PIN_SIN_TEMPORIZADOR` y dice qué pines sirven;
 // - fallar cerrado si la placa declara el temporizador y no sus salidas;
-// - que con el anexo REAL el servo en UNO sigue SIN programa.
+// - que lo que habilita el programa es el par (servo, UNO) del anexo de revisión, y nada más:
+//   sin ese par, no hay programa en ningún pin (ANX-1).
 //
-// POR QUÉ LOS TESTS INYECTAN UNA REVISIÓN. El par (servo, UNO) NO está en
-// `conocimiento/anexos/revision-electrica.ts`: ese texto lo tiene que firmar una persona y todavía
-// no lo firmó. Con el anexo real el generador corta antes (`CODEGEN_NO_ADMITIDO`) y nunca llega al
-// backend. Para probar el backend se le pasa al generador una revisión de prueba, igual que
-// `codegen-s1` test 18 hizo con el LED antes de que el UNO estuviera revisado. Un verde de este
-// archivo NO dice «el servo anda en el UNO»: dice que, el día que el par exista, el programa es
-// éste. El test ANX-1 es el que afirma el estado de hoy.
+// YA NO SE INYECTA UNA REVISIÓN (corte U-5, 2026-12-04). Hasta ese día el par (servo, UNO) no
+// estaba en `conocimiento/anexos/revision-electrica.ts` (faltaba la firma del dueño), el generador
+// cortaba antes con `CODEGEN_NO_ADMITIDO`, y para llegar al backend cada test le pasaba al
+// generador una revisión de prueba (`CON_EL_PAR`). El dueño firmó el par ese día: los tests usan
+// ahora el anexo REAL, así que un verde acá ya habla de lo que el bot hace. Si alguien saca el par,
+// se ponen rojos GEN-U1, RCH-1 a RCH-5 y ALU-U1 además de ANX-1. El texto firmado y lo que promete
+// se protegen en `uno-servo-revision.test.mjs`.
 //
 // Lo que este archivo NO prueba: que un servo se mueva, ni que la señal mida 50 Hz y el ancho que
 // dice (deuda UNO-SERVO-SENAL-01). El programa sólo se compiló (`-Wall -Wextra`, sin advertencias
@@ -59,10 +60,10 @@ const TEMPORIZADOR = "timer1-icr-16mhz"
 const BACKEND_LEDC = BACKENDS_DE_ESCRITURA[PROTOCOLO].find((b) => b.temporizador === LEDC)
 const BACKEND = BACKENDS_DE_ESCRITURA[PROTOCOLO].find((b) => b.temporizador === TEMPORIZADOR)
 
-/** El anexo real MÁS el par (servo, UNO) de prueba. El par no está en el anexo: ver el encabezado. */
-const CON_EL_PAR = {
+/** El anexo real SIN el par (servo, UNO): el estado anterior al corte U-5. Lo usa ANX-1. */
+const SIN_EL_PAR = {
   placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: SERVO, placa: UNO, revisadoPor: "revisión humana de prueba (fixture de test)", evidencia: "test" }],
+  componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === SERVO && r.placa === UNO)),
 }
 
 function proyecto(ops, catalogo = K.catalogo) {
@@ -107,7 +108,7 @@ const conocimientoCon = (idPlaca, transformar) =>
   )
 const sinSalidas = ({ salidasDeTemporizador: _, ...platformio }) => platformio
 const conSalidas = (salidasDeTemporizador) => (platformio) => ({ ...platformio, salidasDeTemporizador })
-const generarEn = (conocimiento, armar, opciones = { revisiones: CON_EL_PAR }) => generarPrograma(armar(conocimiento.catalogo), conocimiento, opciones)
+const generarEn = (conocimiento, armar, opciones = {}) => generarPrograma(armar(conocimiento.catalogo), conocimiento, opciones)
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // El dato de la placa
@@ -241,12 +242,12 @@ test("ELE-1 el backend se elige por el temporizador que declara la placa, no por
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
-// El programa (con la revisión de prueba: ver el encabezado)
+// El programa (con el anexo real: ver el encabezado)
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-U1 con el par revisado, el servo en D9 y en D10 genera: el driver una vez, el pin de la placa, arranque en reposo y sin librería", () => {
+test("GEN-U1 con el anexo real, el servo en D9 y en D10 genera: el driver una vez, el pin de la placa, arranque en reposo y sin librería", () => {
   for (const [pin, numero] of [["D9", 9], ["D10", 10]]) {
-    const r = generarPrograma(enUno(pin), K, { revisiones: CON_EL_PAR })
+    const r = generarPrograma(enUno(pin), K)
     assert.equal(r.ok, true, `${pin}: ${JSON.stringify(r.error ?? null)}`)
     assert.equal(r.environment, "arduino-uno")
     const texto = r.archivos["src/main.cpp"]
@@ -280,7 +281,7 @@ test("GEN-U1 con el par revisado, el servo en D9 y en D10 genera: el driver una 
     assert.match(r.archivos["platformio.ini"], /^board = uno$/m)
   }
   // Determinismo.
-  assert.equal(generarPrograma(enUno("D9"), K, { revisiones: CON_EL_PAR }).archivos["src/main.cpp"], generarPrograma(enUno("D9"), K, { revisiones: CON_EL_PAR }).archivos["src/main.cpp"])
+  assert.equal(generarPrograma(enUno("D9"), K).archivos["src/main.cpp"], generarPrograma(enUno("D9"), K).archivos["src/main.cpp"])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -291,7 +292,7 @@ test("RCH-1 el servo en D3, D5, D6 o D11 (que tienen PWM y se dejan armar) NO ge
   for (const pin of ["D3", "D5", "D6", "D11"]) {
     // Control: el proyecto se arma y el pin tiene PWM. Lo que lo frena no es el Engine: es este corte.
     assert.equal(K.placa(UNO).pines.find((p) => p.id === pin).capacidades.pwm, true, pin)
-    const r = generarPrograma(enUno(pin), K, { revisiones: CON_EL_PAR })
+    const r = generarPrograma(enUno(pin), K)
     assert.equal(r.ok, false, pin)
     assert.equal("archivos" in r, false, pin)
     assert.equal(r.error.codigo, "CODEGEN_PIN_SIN_TEMPORIZADOR", pin)
@@ -341,7 +342,7 @@ test("RCH-4 una clave heredada no es una lista de salidas: un temporizador llama
   // Sin `Object.hasOwn`, `salidasDeTemporizador["toString"]` es una función y el chequeo revienta
   // (o, peor, deja pasar). El dato de la placa es un objeto común: hay que mirar sólo lo propio.
   const k = conocimientoCon(UNO, (x) => ({ ...x, temporizadores: ["toString"], salidasDeTemporizador: {} }))
-  const r = generarEn(k, (catalogo) => enUno("D9", catalogo), { revisiones: CON_EL_PAR, escrituras: { [PROTOCOLO]: [{ ...BACKEND, temporizador: "toString" }] } })
+  const r = generarEn(k, (catalogo) => enUno("D9", catalogo), { escrituras: { [PROTOCOLO]: [{ ...BACKEND, temporizador: "toString" }] } })
   assert.equal(r.ok, false)
   assert.equal(r.error.codigo, "CODEGEN_PIN_SIN_TEMPORIZADOR")
   assert.deepEqual(r.error.datos.pinesValidos, [])
@@ -360,36 +361,53 @@ test("RCH-5 las salidas mandan aunque el backend diga «cualquiera»: si la plac
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
-// El estado de hoy: sin la revisión firmada, no hay programa
+// Lo que habilita el programa es el par del anexo, y nada más
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ANX-1 con el anexo REAL el servo en UNO sigue SIN programa, aun en D9: falta la revisión eléctrica del par, y nadie lo habilita sin querer", () => {
-  // Si este test se pone rojo porque alguien sumó el par (servo, UNO) al anexo: está bien, pero
-  // ese texto lo firma una persona. Reescribilo junto con ese cambio, no lo «arregles».
-  assert.deepEqual(REVISIONES_DEL_ANEXO.componentes.filter((r) => r.tipo === SERVO).map((r) => r.placa), [ESP32])
-  for (const pin of ["D9", "D10", "D3"]) {
+// REESCRITO A PROPÓSITO en el corte U-5 (2026-12-04). Hasta U-5a este test se llamaba «con el
+// anexo REAL el servo en UNO sigue SIN programa, aun en D9» y afirmaba que el anexo tenía el servo
+// sólo para el ESP32: era el estado de ese día, y estaba puesto para ponerse rojo cuando alguien
+// sumara el par («ese texto lo firma una persona»). El dueño lo firmó el 2026-12-04 y el par entró.
+// Lo que sigue protegiendo es la misma frontera, del otro lado: con el anexo real hay programa en
+// D9 y D10; SIN ese par (y sólo sin ese par) no lo hay en ningún pin, por la pieza y no por la
+// placa. Si el par se va del anexo, o el generador deja de mirarlo, este test lo ve.
+test("ANX-1 lo que habilita el servo en UNO es su par en el anexo REAL: con él hay programa en D9 y D10; sin él, en ningún pin", () => {
+  assert.deepEqual(REVISIONES_DEL_ANEXO.componentes.filter((r) => r.tipo === SERVO).map((r) => r.placa), [ESP32, UNO], "una revisión del servo por placa, y ninguna más")
+  // Con el anexo real (sin pasarle nada al generador).
+  for (const pin of ["D9", "D10"]) {
     const r = generarPrograma(enUno(pin), K)
+    assert.equal(r.ok, true, `${pin}: ${JSON.stringify(r.error ?? null)}`)
+    assert.equal(r.environment, UNO, pin)
+  }
+  assert.equal(generarPrograma(enUno("D3"), K).error.codigo, "CODEGEN_PIN_SIN_TEMPORIZADOR", "en D3 frena el pin, no la revisión")
+  // Sin el par: el estado anterior. No hay programa en ningún pin, ni siquiera en D9.
+  for (const pin of ["D9", "D10", "D3"]) {
+    const r = generarPrograma(enUno(pin), K, { revisiones: SIN_EL_PAR })
     assert.equal(r.ok, false, pin)
     assert.equal("archivos" in r, false, pin)
     assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO", pin)
     assert.deepEqual(r.error.datos.noAdmitidos.map((x) => [x.kind, x.id]), [["componente", SERVO]], pin)
     assert.ok(r.error.datos.noAdmitidos[0].problemas.some((p) => p.includes("sin revisión eléctrica humana para la placa")), pin)
   }
-  // Lo que el agente lee antes de planificar dice lo mismo: el UNO no figura para el servo.
+  // Lo que el agente lee antes de planificar dice lo mismo (la generabilidad no mira pines).
   const de = (g) => g.componentes.find((c) => c.tipo === SERVO)
-  assert.deepEqual(de(generabilidad(K)).generableEn, [ESP32])
-  assert.deepEqual(de(generabilidad(K)).acciones.map((a) => [a.accion, a.generableEn]), [["mover", [ESP32]], ["volver", [ESP32]]])
-  // Control: lo único que falta es el par. Con él, el UNO aparece (y la generabilidad no mira pines).
-  assert.deepEqual(de(generabilidad(K, { revisiones: CON_EL_PAR })).generableEn, [ESP32, UNO])
+  assert.deepEqual(de(generabilidad(K)).generableEn, [ESP32, UNO])
+  assert.deepEqual(de(generabilidad(K)).acciones.map((a) => [a.accion, a.generableEn]), [["mover", [ESP32, UNO]], ["volver", [ESP32, UNO]]])
+  assert.deepEqual(de(generabilidad(K, { revisiones: SIN_EL_PAR })).generableEn, [ESP32])
+  // El par del ESP32 no cubre al UNO, ni al revés: sacando el del ESP32, el UNO sigue.
+  const sinElDelEsp32 = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === SERVO && r.placa === ESP32)) }
+  assert.deepEqual(de(generabilidad(K, { revisiones: sinElDelEsp32 })).generableEn, [UNO])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // Lo que lee el alumno
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ALU-U1 el alumno lee en qué pines puede ir el servo y en cuál está, con el nombre de la pieza y sin ningún código interno (texto PROPUESTO)", () => {
+// Corte U-5: el título decía «(texto PROPUESTO)». El dueño aprobó este texto el 2026-12-04, sin
+// cambiarle nada: el `assert.equal` de abajo es el texto aprobado, letra por letra.
+test("ALU-U1 el alumno lee en qué pines puede ir el servo y en cuál está, con el nombre de la pieza y sin ningún código interno (texto aprobado por el dueño el 2026-12-04)", () => {
   const p = enUno("D3")
-  const r = generarPrograma(p, K, { revisiones: CON_EL_PAR })
+  const r = generarPrograma(p, K)
   const texto = porQueNoHayPrograma(r.error, { proyecto: p, conocimiento: K })
   assert.equal(texto, "Todavía no hay programa: en esta placa el Servo SG90 sólo se puede manejar desde D9 o D10, y está conectado a D3. Pasalo a alguno de esos pines. Las demás piezas y las reglas no cambian.")
   assert.doesNotMatch(texto, /CODEGEN|cmp-|servo-sg90|arduino-uno|timer1/)
