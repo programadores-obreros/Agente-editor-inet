@@ -11,8 +11,10 @@
 //   ID   versión 2.11.0 con el hash fijado; sin el potenciómetro y sin el registro de curvas da
 //        EXACTO la 2.10.0. La curva y el registro son semántica (cambiarlos cambia el hash).
 //   ADM  la admisión rechaza una lectura analógica rota, de a una cosa por caso.
-//   PIN  en el ESP32 el cursor sólo va a los seis pines del ADC1 (ninguno del ADC2, que el Wi-Fi
-//        comparte); en otro pin el motor dice CAPACIDAD_PIN_INCOMPATIBLE. En el UNO entra en A0.
+//   PIN  en el ESP32 el cursor sólo va a los pines del ADC1 que no pueden ser salida (GPIO34, 35,
+//        36 y 39; decisión del dueño del 2026-12-05): GPIO32 y 33 dan PIN_CON_SALIDA, uno sin
+//        conversor CAPACIDAD_PIN_INCOMPATIBLE, y ninguno del ADC2 (que el Wi-Fi comparte) tiene
+//        `adc`. En el UNO entra en A0.
 //   VIS  se dibuja con `wokwi-potentiometer`, un ancla verificada por pata.
 //   REG  «mientras la lectura de posición del Potenciómetro sea mayor a 50 %…» es una regla válida.
 //   GEN  con el anexo REAL no hay revisión eléctrica: no es oficial y no hay programa. Con una
@@ -41,7 +43,7 @@ const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operacion
 const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/nucleo/validar.ts"))
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
 const { generabilidad } = await import(join(REPO, "opencode/codegen/generabilidad.ts"))
-const { proyectarVista } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
+const { proyectarVista, explicarMotivos } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { sha256Hex } = await import(join(REPO, "opencode/nucleo/adaptadores/hash-catalogo.node.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
 
@@ -100,6 +102,8 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
     ["senal", "senal", "analogica", "entrada", null, true],
     ["gnd", "tierra", "riel-fijo", null, "GND", false],
   ])
+  assert.deepEqual(c.terminales.map((t) => [t.id, t.requierePinSinSalida ?? false]), [["vcc", false], ["senal", true], ["gnd", false]], "sólo el cursor pide un pin sin salida")
+  assert.deepEqual(K.catalogo.componentes.filter((x) => x.terminales.some((t) => t.requierePinSinSalida)).map((x) => x.id), [POTE], "ninguna pieza anterior lo declara")
   assert.deepEqual(c.requisitos, [], "es su propio divisor: no pide ninguna pieza más")
   assert.deepEqual(c.capacidades, [
     {
@@ -200,9 +204,15 @@ test("ADM-1 la admisión acepta la lectura real y rechaza una lectura analógica
 // Pines
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("PIN-1 en el ESP32 el cursor sólo va a los seis pines del ADC1; con el cursor en GPIO34 y su regla el proyecto queda LISTO y sin motivos", () => {
+// REESCRITO A PROPÓSITO (2026-12-05, mismo corte de la rama): decía que el cursor iba a los seis
+// pines del ADC1. El dueño decidió ese día que el potenciómetro y la LDR van SÓLO a pines sin salida;
+// GPIO32 y 33 tienen conversor pero pueden ser salida, así que dejan de ofrecerse.
+test("PIN-1 en el ESP32 el cursor sólo va a los cuatro pines del ADC1 sin salida; con el cursor en GPIO34 y su regla el proyecto queda LISTO y sin motivos", () => {
   const ofrecidos = K.pinesPermitidos(ESP32, POTE, "senal").map((p) => p.id)
-  assert.deepEqual([...ofrecidos].sort(), ["GPIO32", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO39"])
+  assert.deepEqual([...ofrecidos].sort(), ["GPIO34", "GPIO35", "GPIO36", "GPIO39"])
+  // Sale de la capacidad del pin, no de una lista: son justo los del conversor sin salida digital.
+  const conConversorSinSalida = K.placa(ESP32).pines.filter((p) => p.capacidades.adc && !p.capacidades.salidaDigital).map((p) => p.id)
+  assert.deepEqual([...ofrecidos].sort(), [...conConversorSinSalida].sort())
   // ADC2 (GPIO0, 2, 4, 12-15, 25-27): lo comparte el Wi-Fi y ninguno tiene `adc` en el núcleo.
   const placa = K.placa(ESP32)
   for (const n of [0, 2, 4, 12, 13, 14, 15, 25, 26, 27]) assert.equal(placa.pines.find((p) => p.numero === n).capacidades.adc, false, `GPIO${n} es del ADC2`)
@@ -216,6 +226,21 @@ test("PIN-2 el cursor en un pin sin conversor (GPIO23) da CAPACIDAD_PIN_INCOMPAT
   const bloqueantes = motivos(p).filter((m) => m.severidad === "blocking").map((m) => [m.codigo, m.datos?.pin, m.datos?.terminal])
   assert.deepEqual(bloqueantes, [["CAPACIDAD_PIN_INCOMPATIBLE", "GPIO23", "senal"]])
   assert.equal(listo(p), false)
+})
+
+test("PIN-4 el cursor en GPIO32 o GPIO33 (con conversor, pero pueden ser salida) da PIN_CON_SALIDA bloqueante, sin CAPACIDAD_PIN_INCOMPATIBLE, con su texto PROPUESTO", () => {
+  for (const pin of ["GPIO32", "GPIO33"]) {
+    const p = poteYLed({ pin })
+    const bloqueantes = motivos(p).filter((m) => m.severidad === "blocking")
+    assert.deepEqual(bloqueantes.map((m) => [m.codigo, m.datos?.pin, m.datos?.terminal, m.clasificacion]), [["PIN_CON_SALIDA", pin, "senal", "representable"]], pin)
+    assert.equal(listo(p), false, pin)
+    const [{ explicacion: texto }] = explicarMotivos(bloqueantes, p, K.catalogo)
+    assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`)
+  }
+  // Con revisión inyectada tampoco hay programa: el gate de readiness lo frena antes.
+  const r = generarPrograma(poteYLed({ pin: "GPIO32" }), K, { revisiones: conRevisionDePrueba() })
+  assert.equal(r.ok, false)
+  assert.equal(r.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
 })
 
 test("PIN-3 en el UNO el cursor entra en A0 y la regla queda lista (sin revisión del par no habrá programa, pero se arma)", () => {

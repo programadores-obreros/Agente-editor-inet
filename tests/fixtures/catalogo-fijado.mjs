@@ -106,7 +106,7 @@
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.11.0",
-  hash: "f3c4e19a960e4e9e459200d79293a0045ba7eae77c3f422829b137894814bf9a",
+  hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),

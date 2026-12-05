@@ -76,6 +76,17 @@ export interface TerminalDatos {
    */
   readonly pullUpExterno?: boolean
   /**
+   * Lectura analógica (decisión del dueño, 2026-12-05: «sí a las cuatro del potenciómetro y la
+   * LDR»): el terminal sólo puede ir a un pin que NO se puede manejar como salida
+   * (`RegistroPin.capacidades.salidaDigital` en `false`). Es un hecho de la pieza: el cursor de un
+   * potenciómetro puede quedar pegado a un extremo, y si el pin quedara como salida por error (un
+   * programa equivocado, otra regla) el pin y el riel se pelearían sin ninguna resistencia en el
+   * medio. En un pin que no puede ser salida eso no pasa nunca. Lo consume `evaluarRestriccionesPin`
+   * (`PIN_CON_SALIDA`, bloqueante), mirando la CAPACIDAD del pin, nunca su número.
+   * `undefined`/`false` = cualquier pin que acepte el terminal.
+   */
+  readonly requierePinSinSalida?: boolean
+  /**
    * CK-HCSR04: el terminal ENTREGA en alto la tensión del terminal de alimentación de la MISMA
    * pieza que se nombra acá (su `id`). Es un hecho de la pieza: un módulo que se alimenta con
    * 5 V y saca su señal con esa misma tensión. Cuánto es en volts depende de la placa (a qué
@@ -446,6 +457,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePwm: terminal.requierePwm,
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
+    requierePinSinSalida: terminal.requierePinSinSalida,
     nivelDeSalida: terminal.nivelDeSalida,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
@@ -864,6 +876,21 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       severidad: "blocking",
       clasificacion: "representable",
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "strappingVddSdio" satisfies Restriccion },
+    })
+  }
+
+  // Lectura analógica (decisión del dueño, 2026-12-05): un terminal que pide un pin sin salida
+  // (el cursor de un potenciómetro) no va a un pin que el programa pueda manejar como salida.
+  // Dato del terminal × capacidad del pin, nunca un número de pin. `representable`, como todos. Sólo
+  // en un pin que el terminal acepta: en uno que no, ya está `CAPACIDAD_PIN_INCOMPATIBLE` y esto
+  // sería un segundo motivo para lo mismo (la regla de arriba: nunca duplicarlo).
+  if (terminal.requierePinSinSalida && pin.capacidades.salidaDigital && asignarPin(terminal, pin) === null) {
+    motivos.push({
+      codigo: "PIN_CON_SALIDA",
+      categoria: "tecnica",
+      severidad: "blocking",
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id },
     })
   }
 

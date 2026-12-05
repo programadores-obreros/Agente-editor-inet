@@ -450,6 +450,14 @@ export const BOYA: ComponenteDatos = {
 //   rompe nada: sólo cambia hacia qué lado se gira.
 // - El cursor es una ENTRADA ANALÓGICA: el núcleo sólo se lo deja asignar a un pin con conversor
 //   (`asignarPin`), que en el ESP32 son los seis del ADC1 (`placas.ts`).
+// - Y además pide un pin SIN SALIDA (`requierePinSinSalida`; decisión del dueño del 2026-12-05,
+//   «sí a las cuatro del potenciómetro y la LDR», recomendada por la revisión eléctrica de la
+//   familia D, todavía sin firmar): si el pin quedara como salida por error con el cursor en un
+//   extremo, el pin y el riel se pelearían sin resistencia en el medio. En el ESP32 eso deja
+//   GPIO34, 35, 36 y 39 (los del ADC1 que no pueden ser salida); GPIO32 y 33 dan `PIN_CON_SALIDA`,
+//   que bloquea. Sale de la capacidad `salidaDigital` del pin, no de una lista. En el UNO el
+//   núcleo modela A0-A5 como pines sólo analógicos (`salidaDigital: false`), así que siguen
+//   sirviendo; que en el chip también puedan ser salida queda para la revisión del par en el UNO.
 // - Capacidad `posicion` en `porcentaje` (D3 del dueño: porcentaje de la escala, con un id de
 //   capacidad propio). 0 % = el cursor en el extremo de GND, 100 % = en el de la lógica. Es la
 //   escala de la placa, no el giro: en el ESP32 el conversor no es parejo cerca de los extremos.
@@ -460,7 +468,7 @@ export const POTENCIOMETRO: ComponenteDatos = {
   clase: "entrada",
   terminales: [
     { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "VLOGICA" },
-    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada", requierePinSinSalida: true },
     { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
   ],
   capacidades: [
@@ -564,4 +572,7 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // hash cambia para todos porque el registro entra al hash. Sin revisión eléctrica firmada el
 // potenciómetro no es oficial ni genera programa. Los proyectos 2.10.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// Dentro de la misma 2.11.0 (una sola versión para toda la rama de la lectura analógica, pedido
+// del 2026-12-05): el cursor suma `requierePinSinSalida`, que entra al hash con la pieza. Ninguna
+// pieza anterior lo declara, así que sin el potenciómetro el hash sigue dando la 2.10.0.
 export const VERSION_CATALOGO_MINIMO = "2.11.0"
