@@ -3,8 +3,11 @@
 // dueño del 2026-12-04: D1 (sin histéresis, sólo promedio), D3 (porcentaje de la escala) y D5 (el
 // programa imprime cada medición por el puerto serie una vez por segundo).
 //
-// Todo con una revisión eléctrica INYECTADA para (potenciómetro, placa), como en codegen-servo: con
-// el anexo real el potenciómetro sigue sin programa (lo fija `analogica-potenciometro` GEN-1).
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía «todo con una revisión
+// eléctrica INYECTADA para (potenciómetro, placa): con el anexo real el potenciómetro sigue sin
+// programa». El par (pote, ESP32) está firmado: ahora todo va con el anexo REAL, y la revisión de
+// prueba queda sólo para el UNO, sobre el anexo real MENOS el par firmado (si no, «sólo en el UNO»
+// también tendría la del ESP32).
 //
 // QUÉ PROTEGE ESTE ARCHIVO, y con qué se rompe cada cosa:
 //   DAT  el conversor es dato de la placa (fuera del hash) y el driver está fijado línea por línea
@@ -58,12 +61,14 @@ const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
 /** 64 conversiones de 0 a 4095: la suma más grande. */
 const TOTAL = 64 * 4095
 
-/** Revisión de PRUEBA para el potenciómetro en `placas`, encima del anexo real. No está firmada por nadie. */
+/** El anexo real sin el par firmado (pote, ESP32). */
+const sinElParDelPote = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === POTE && r.placa === ESP32)) }
+/** Revisión de PRUEBA para el potenciómetro en `placas`, encima del anexo real SIN el par firmado. No está firmada por nadie. */
 const conRevisionDePrueba = (...placas) => ({
-  placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, ...placas.map((placa) => ({ tipo: POTE, placa, revisadoPor: "revisión de prueba del test codegen-analogica", evidencia: "inyectada en el test, no firmada" }))],
+  placas: sinElParDelPote.placas,
+  componentes: [...sinElParDelPote.componentes, ...placas.map((placa) => ({ tipo: POTE, placa, revisadoPor: "revisión de prueba del test codegen-analogica", evidencia: "inyectada en el test, no firmada" }))],
 })
-const REVISIONES = conRevisionDePrueba(ESP32)
+const REVISIONES = REVISIONES_DEL_ANEXO
 
 /** Un catálogo con piezas o placas cambiadas (misma versión: sólo cambia el hash). */
 const conocimientoCon = ({ componentes = COMPONENTES_CATALOGO_MINIMO, placas = PLACAS_CATALOGO_MINIMO } = {}) =>
@@ -681,9 +686,13 @@ test("SIN-3 resolverLectura sola (sin la admisión adelante) falla cerrado con u
   assert.deepEqual(leer(K), { ok: true, valor: { kind: "analogica", terminal: "senal", curva: K.lecturaDeCapacidad(POTE, "posicion").curva } })
 })
 
-test("GNB-1 la generabilidad dice lo mismo que el generador: sin revisión, en ninguna placa; con revisión en las dos, sólo en el ESP32 (el UNO no tiene conversor)", () => {
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): «sin revisión» era el anexo real.
+// Ahora el anexo real trae el par firmado en el ESP32 (y genera ahí); «sin revisión» es el anexo
+// real sin ese par.
+test("GNB-1 la generabilidad dice lo mismo que el generador: sin revisión, en ninguna placa; con revisión en las dos, sólo en el ESP32 (el UNO no tiene conversor); con el anexo real, en el ESP32", () => {
   const de = (revisiones) => generabilidad(K, { revisiones }).componentes.find((c) => c.tipo === POTE)
-  const sin = de(REVISIONES_DEL_ANEXO)
+  assert.deepEqual(de(REVISIONES_DEL_ANEXO).generableEn, [ESP32])
+  const sin = de(sinElParDelPote)
   assert.deepEqual(sin.generableEn, [])
   assert.deepEqual(sin.capacidades, [{ capacidad: "posicion", lectura: { soportada: false, codigo: "CODEGEN_LECTURA_SIN_BACKEND", datos: { tipo: POTE, capacidad: "posicion", mecanismo: "analogica", placa: null }, mecanismo: "analogica", protocolo: null }, generableEn: [] }])
   const con = de(conRevisionDePrueba(ESP32, UNO))

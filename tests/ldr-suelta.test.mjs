@@ -19,8 +19,9 @@
 //   MON  el montaje correcto queda listo; cada error del montaje da su propio motivo con su texto
 //   ADM  la curva que contradice `hacia` no se admite y con eso no hay programa, ni con revisión
 //   VIS  el dibujo: el módulo prestado, la fija colgada de la señal con su valor y su otra pata a GND
-//   GEN  con el anexo REAL no hay programa; con revisiones INYECTADAS sí: «luz < 20 %» es
-//        «suma <= 52415», el monitor dice «LDR: luz 19,9 %» con el LED prendido y «20,0 %» apagado
+//   GEN  con el anexo REAL (par firmado el 2026-12-05, CK-FAMILIA-D) hay programa: «luz < 20 %» es
+//        «suma <= 52415», el monitor dice «LDR: luz 19,9 %» con el LED prendido y «20,0 %» apagado;
+//        sin el par de la LDR, o sin el de la resistencia, no hay
 //   COH  para CADA suma posible, el número del monitor y el LED dicen lo mismo (patrón MON-2)
 //   INV  la regla nunca se da vuelta: más luz nunca prende un «luz < X» que estaba apagado
 //   REG  el potenciómetro, la familia A y el servo generan byte a byte lo de antes (ab776fd)
@@ -28,7 +29,8 @@
 // LO QUE NO PRUEBA: nada en una placa. Ni el valor real de la fija, ni que su otra pata llegue a
 // GND (la IR no tiene nodos de riel: deuda LDR-PULL-01), ni la LDR montada al revés (D2-MONTAJE-01:
 // sólo la prueba en placa y el texto de autocontrol lo ven). Los textos son PROPUESTOS; no se vieron
-// en el navegador ni con el agente en conversación. La revisión eléctrica de la LDR no está firmada.
+// en el navegador ni con el agente en conversación. La revisión eléctrica de la LDR en ESP32 se
+// firmó el 2026-12-05 (la fija `familia-d-revision.test.mjs`); en el UNO no hay.
 
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -59,12 +61,17 @@ const LDR = "ldr"
 const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
 const IDENTIDAD_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
 
-/** Revisiones de PRUEBA para la LDR en `placas`, encima del anexo real (que ya trae la de la resistencia en ESP32). No las firmó nadie. */
+/** Revisiones de PRUEBA para la LDR en `placas`, encima del anexo real. No las firmó nadie. Desde la
+ * firma del par en ESP32 (CK-FAMILIA-D, 2026-12-05) sólo tiene sentido para el UNO. */
 const conRevisionDePrueba = (...placas) => ({
   placas: REVISIONES_DEL_ANEXO.placas,
   componentes: [...REVISIONES_DEL_ANEXO.componentes, ...placas.map((placa) => ({ tipo: LDR, placa, revisadoPor: "revisión de prueba del test ldr-suelta", evidencia: "inyectada en el test, no firmada" }))],
 })
-const REVISIONES = conRevisionDePrueba(ESP32)
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): era `conRevisionDePrueba(ESP32)`,
+// una revisión inyectada. Con el par firmado en el anexo, inyectar otro igual ya no probaba nada
+// (los programas de abajo seguían verdes aunque se borrara la firma). Ahora es el anexo REAL.
+const REVISIONES = REVISIONES_DEL_ANEXO
+const sinElParDeLaLdr = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === LDR && r.placa === ESP32)) }
 
 /** Un catálogo con la LDR cambiada por `transformar` (misma versión: sólo cambia el hash). */
 const conocimientoCon = (transformar) =>
@@ -165,7 +172,9 @@ test("DAT-3 identidad: el activo es la 2.12.0 fijada; sin la LDR da EXACTO la 2.
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(LDR))
-  assert.equal(CATALOGO_FIJADO.oficiales.includes(LDR), false, "sin revisión eléctrica no es oficial")
+  // REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía `false`, «sin revisión
+  // eléctrica no es oficial». Con el par firmado es oficial; el hash no cambió por eso.
+  assert.equal(CATALOGO_FIJADO.oficiales.includes(LDR), true, "con la revisión firmada es oficial")
   const hashDe = (componentes) => construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex).hash
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== LDR)), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
   const conSpec = (spec) => (c) => ({ ...c, requisitos: [{ ...c.requisitos[0], spec: { ...c.requisitos[0].spec, ...spec } }] })
@@ -256,11 +265,15 @@ test("MON-3 dos LDR, cada una con la suya, quedan listas; una sola fija entre la
 // Admisión: la curva contra el montaje
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ADM-1 la LDR real pasa todo menos la revisión eléctrica; con la curva dada vuelta (contradice la fija a GND) no se admite y, ni con revisión, hay programa", () => {
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía «la LDR real pasa todo menos
+// la revisión eléctrica» (`electrico: false`). Con el par firmado pasa todo; sin ESE par, lo único
+// que le falta es la revisión. Lo de la curva al revés sigue igual: ni con la firma hay programa.
+test("ADM-1 la LDR real pasa todo, con su revisión firmada; con la curva dada vuelta (contradice la fija a GND) no se admite y, ni con revisión, hay programa", () => {
   const real = admitirComponente(K, LDR)
-  assert.deepEqual(real.flags, { semantico: true, electrico: false, representacion: { wokwi: true }, acciones: null, pedagogia: true, procedencia: true })
-  assert.deepEqual(real.problemas, ["electrico: sin revisión eléctrica humana"])
-  assert.equal(admitirComponente(K, LDR, REVISIONES).officiallySupported, true, "con la revisión no le falta nada más")
+  assert.deepEqual(real.flags, { semantico: true, electrico: true, representacion: { wokwi: true }, acciones: null, pedagogia: true, procedencia: true })
+  assert.deepEqual(real.problemas, [])
+  assert.equal(real.officiallySupported, true)
+  assert.deepEqual(admitirComponente(K, LDR, sinElParDeLaLdr).problemas, ["electrico: sin revisión eléctrica humana"], "sin el par, lo ÚNICO que le falta es la revisión")
   const alReves = conocimientoCon(conCurva(100, 0))
   const informe = admitirComponente(alReves, LDR, REVISIONES)
   assert.equal(informe.flags.semantico, false)
@@ -338,21 +351,27 @@ test("VIS-4 la regla se lee como una oración, con la capacidad nombrada", () =>
 // El programa
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 con el anexo REAL la LDR no tiene revisión eléctrica: no hay programa y el motivo la nombra a ella sola", () => {
-  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === LDR), [], "este corte no agrega revisiones")
-  const r = generarPrograma(proyecto(ejemplo()), K)
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05). Decía «con el anexo REAL la LDR no
+// tiene revisión eléctrica: no hay programa» (y fijaba que el corte no agregaba revisiones). El dueño
+// firmó el par (ldr, ESP32) ese día: con el anexo real hay programa. Lo que sigue fijo es que la
+// diferencia es ESE par (sin él, el motivo nombra a la LDR sola) y que la fija necesita el suyo.
+test("GEN-1 con el anexo REAL la LDR genera programa en el ESP32; sin su par, no, y el motivo la nombra a ella sola; sin el de la resistencia, tampoco", () => {
+  assert.equal(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === LDR && r.placa === ESP32).length, 1)
+  const conFirma = generarPrograma(proyecto(ejemplo()), K)
+  assert.equal(conFirma.ok, true, JSON.stringify(conFirma.error ?? null))
+  const r = generarPrograma(proyecto(ejemplo()), K, { revisiones: sinElParDeLaLdr })
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
   assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
   assert.deepEqual(r.error.datos.noAdmitidos, [{ kind: "componente", id: LDR, problemas: ["electrico: sin revisión eléctrica humana", `electrico: sin revisión eléctrica humana para la placa "${ESP32}"`] }])
-  // Y sin la revisión de la resistencia (inyectando sólo la de la LDR sobre un anexo sin ella) tampoco.
+  // Y sin la revisión de la resistencia (con la de la LDR firmada) tampoco: la fija es otra pieza.
   const sinLaDeLaResistencia = { placas: REVISIONES.placas, componentes: REVISIONES.componentes.filter((x) => !(x.tipo === "resistencia" && x.placa === ESP32)) }
   const sinR = generar({}, K, { revisiones: sinLaDeLaResistencia })
   assert.equal(sinR.ok, false)
   assert.deepEqual(sinR.error.datos.noAdmitidos.map((x) => x.id), ["resistencia"])
 })
 
-test("GEN-2 con revisiones INYECTADAS: «luz < 20 %» es «suma <= 52415» (64 × 819 − 1), el pin GPIO35 con 11 dB y la línea del monitor con el nombre de la vista", () => {
+test("GEN-2 con el anexo REAL: «luz < 20 %» es «suma <= 52415» (64 × 819 − 1), el pin GPIO35 con 11 dB y la línea del monitor con el nombre de la vista", () => {
   const cpp = mainDe()
   assert.match(cpp, /^static const uint8_t PIN_CMP_0_SENAL = 35;  \/\/ cmp-0 \(ldr\)\.senal -> GPIO35$/m)
   assert.match(cpp, /^  conversor_preparar\(PIN_CMP_0_SENAL\);$/m)
@@ -415,7 +434,7 @@ test("INV-1 la regla nunca se da vuelta: con «menor a» más luz nunca prende l
 
 test("GEN-4 en el UNO la LDR entra en A0 y se arma, pero aun con revisión no hay programa: el UNO no declara conversor", () => {
   assert.deepEqual([...K.pinesPermitidos(UNO, LDR, "senal").map((p) => p.id)].sort(), ["A0", "A1", "A2", "A3", "A4", "A5"])
-  const r = generar({ placa: UNO, pinLdr: "A0", pinLed: "D7" }, K, { revisiones: conRevisionDePrueba(ESP32, UNO) })
+  const r = generar({ placa: UNO, pinLdr: "A0", pinLed: "D7" }, K, { revisiones: conRevisionDePrueba(UNO) })
   assert.equal(r.ok, false)
   assert.equal(r.error.codigo, "CODEGEN_LECTURA_SIN_BACKEND")
 })

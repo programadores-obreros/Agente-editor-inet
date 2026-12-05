@@ -17,9 +17,9 @@
 //        `adc`. En el UNO entra en A0.
 //   VIS  se dibuja con `wokwi-potentiometer`, un ancla verificada por pata.
 //   REG  «mientras la lectura de posición del Potenciómetro sea mayor a 50 %…» es una regla válida.
-//   GEN  con el anexo REAL no hay revisión eléctrica: no es oficial y no hay programa. Con una
-//        revisión INYECTADA en el test, en el ESP32 sí hay programa (corte 2; el programa lo fija
-//        `codegen-analogica.test.mjs`).
+//   GEN  con el anexo REAL el par (pote, ESP32) está firmado (CK-FAMILIA-D, 2026-12-05): es oficial
+//        y en el ESP32 hay programa (el programa lo fija `codegen-analogica.test.mjs`). Sacando ESE
+//        par del anexo real, no hay programa. Antes de la firma decía lo contrario (ver GEN-1).
 //
 // LO QUE NO PRUEBA: nada en una placa, ni en el navegador, ni con el agente en conversación. Los
 // textos para el alumno son PROPUESTOS.
@@ -83,11 +83,14 @@ const conocimientoCon = (transformar) => crearConocimiento(construirCatalogo(dat
 /** El pote con la lectura de su capacidad cambiada por `transformar(lectura)`. */
 const conLectura = (transformar) => (c) => ({ ...c, capacidades: c.capacidades.map((k) => ({ ...k, lectura: transformar(k.lectura) })) })
 const conCurva = (transformar) => conLectura((l) => ({ ...l, curva: transformar(l.curva) }))
-/** Revisión de PRUEBA para (pote, placa), encima del anexo real. No está firmada por nadie. */
-const conRevisionDePrueba = (placa = ESP32) => ({
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): acá había `conRevisionDePrueba`,
+// una revisión inyectada encima del anexo real. Con el par firmado en el anexo, inyectar otro igual
+// ya no probaba nada (seguía verde aunque se borrara la firma). Ahora el contraste es al revés: el
+// anexo real, menos el par del pote en el ESP32.
+const sinElParDelPote = {
   placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: POTE, placa, revisadoPor: "revisión de prueba del test analogica-potenciometro", evidencia: "inyectada en el test, no firmada" }],
-})
+  componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === POTE && r.placa === ESP32)),
+}
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // El dato
@@ -137,7 +140,9 @@ test("ID-1 el catálogo activo es la 2.12.0 fijada; sin la LDR da EXACTO la 2.11
   assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
   assert.equal(sha256Hex(canonicalizarCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ldr")))), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(POTE))
-  assert.equal(CATALOGO_FIJADO.oficiales.includes(POTE), false, "sin revisión eléctrica no es oficial")
+  // REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía `false`, «sin revisión
+  // eléctrica no es oficial». Con el par firmado es oficial; la identidad (hash) no cambió por eso.
+  assert.equal(CATALOGO_FIJADO.oficiales.includes(POTE), true, "con la revisión firmada es oficial")
   const proyeccion = proyeccionSemanticaCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO))
   assert.equal(sha256Hex(canonicalizar(proyeccion)), K.catalogo.hash, "control: la proyección da el hash activo")
   assert.deepEqual(proyeccion.curvasAnalogicas, CURVAS_ANALOGICAS)
@@ -158,7 +163,10 @@ test("ADM-1 la admisión acepta la lectura real y rechaza una lectura analógica
   const informe = (transformar) => admitirComponente(conocimientoCon(transformar), POTE)
   const real = informe((c) => c)
   assert.equal(real.flags.semantico, true, `control: ${real.problemas}`)
-  assert.deepEqual(real.problemas, ["electrico: sin revisión eléctrica humana"], "con el dato real, lo ÚNICO que le falta es la revisión")
+  // REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía que lo único que le
+  // faltaba era la revisión eléctrica. Ya la tiene: con el dato real no le falta nada.
+  assert.deepEqual(real.problemas, [], "con el dato real y la firma, no le falta nada")
+  assert.equal(real.officiallySupported, true)
   const conSenal = (cambiar) => (c) => ({ ...c, terminales: c.terminales.map((t) => (t.id === "senal" ? cambiar(t) : t)) })
   const rotas = {
     "terminal digital": [conSenal((t) => ({ ...t, electrica: "digital" })), /no es una entrada analógica/],
@@ -246,8 +254,8 @@ test("PIN-4 el cursor en GPIO32 o GPIO33 (con conversor, pero pueden ser salida)
     const [{ explicacion: texto }] = explicarMotivos(bloqueantes, p, K.catalogo)
     assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`)
   }
-  // Con revisión inyectada tampoco hay programa: el gate de readiness lo frena antes.
-  const r = generarPrograma(poteYLed({ pin: "GPIO32" }), K, { revisiones: conRevisionDePrueba() })
+  // Con el par firmado tampoco hay programa: el gate de readiness lo frena antes.
+  const r = generarPrograma(poteYLed({ pin: "GPIO32" }), K)
   assert.equal(r.ok, false)
   assert.equal(r.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
 })
@@ -290,28 +298,31 @@ test("REG-1 «mientras la posición sea mayor a 50 %, el LED está encendido» s
 // Programa
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 con el anexo REAL el potenciómetro no tiene revisión eléctrica: no es oficial, no hay programa y el motivo lo nombra a él solo", () => {
-  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === POTE), [], "este corte no agrega revisiones")
-  assert.equal(admitirComponente(K, POTE).officiallySupported, false)
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05). Decía «con el anexo REAL el
+// potenciómetro no tiene revisión eléctrica: no es oficial y no hay programa» (y fijaba que el corte
+// no agregaba revisiones). El dueño firmó el par (pote, ESP32) ese día: con el anexo real ahora es
+// oficial y hay programa, sin inyectar nada. La firma en sí la fija `familia-d-revision.test.mjs`.
+test("GEN-1 con el anexo REAL el potenciómetro tiene su revisión firmada: es oficial y en el ESP32 hay programa; la generabilidad dice lo mismo", () => {
+  assert.equal(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === POTE && r.placa === ESP32).length, 1)
+  assert.equal(admitirComponente(K, POTE).officiallySupported, true)
   const r = generarPrograma(poteYLed(), K)
+  assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
+  assert.match(r.archivos["src/main.cpp"], /^  const bool beh_4 = cmp_0_posicion >= 131041;$/m)
+  const g = generabilidad(K).componentes.find((c) => c.tipo === POTE)
+  assert.deepEqual(g.generableEn, [ESP32])
+  assert.deepEqual(g.capacidades.map((c) => [c.capacidad, c.lectura.soportada, c.lectura.mecanismo]), [["posicion", true, "analogica"]])
+})
+
+// REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05). Decía «con una revisión INYECTADA
+// el potenciómetro pasa la admisión y hay programa». Con el par firmado en el anexo, inyectar otro
+// ya no probaba nada. Lo que sigue fijo acá es que la ÚNICA diferencia entre «hay programa» y «no
+// hay» es ESE par: sacándolo del anexo real, el generador falla cerrado y nombra al pote solo.
+test("GEN-2 sin el par (pote, ESP32) del anexo real no es oficial, no hay programa y el motivo lo nombra a él solo", () => {
+  assert.equal(admitirComponente(K, POTE, sinElParDelPote).officiallySupported, false)
+  const r = generarPrograma(poteYLed(), K, { revisiones: sinElParDelPote })
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
   assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
   assert.deepEqual(r.error.datos.noAdmitidos, [{ kind: "componente", id: POTE, problemas: ["electrico: sin revisión eléctrica humana", `electrico: sin revisión eléctrica humana para la placa "${ESP32}"`] }])
-})
-
-// REESCRITO A PROPÓSITO en el corte 2 (2026-12-05): decía que, aun con una revisión inyectada, el
-// generador no sabía leer una lectura analógica (CODEGEN_SIN_LECTURA). El corte 2 le enseñó a leerla
-// con el conversor del ESP32, así que ahora con la revisión hay programa. Lo que sigue fijo acá es
-// que la ÚNICA diferencia entre «no hay programa» y «hay» es la revisión: el programa en sí lo fija
-// `codegen-analogica.test.mjs`.
-test("GEN-2 con una revisión INYECTADA el potenciómetro pasa la admisión y en el ESP32 hay programa; la generabilidad dice lo mismo", () => {
-  const revisiones = conRevisionDePrueba()
-  assert.equal(admitirComponente(K, POTE, revisiones).officiallySupported, true, "con la revisión no le falta nada más")
-  const r = generarPrograma(poteYLed(), K, { revisiones })
-  assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
-  assert.match(r.archivos["src/main.cpp"], /^  const bool beh_4 = cmp_0_posicion >= 131041;$/m)
-  const g = generabilidad(K, { revisiones }).componentes.find((c) => c.tipo === POTE)
-  assert.deepEqual(g.generableEn, [ESP32])
-  assert.deepEqual(g.capacidades.map((c) => [c.capacidad, c.lectura.soportada, c.lectura.mecanismo]), [["posicion", true, "analogica"]])
+  assert.deepEqual(generabilidad(K, { revisiones: sinElParDelPote }).componentes.find((c) => c.tipo === POTE).generableEn, [])
 })
