@@ -13,13 +13,19 @@
 //   VIS  se dibuja, con un ancla verificada por terminal (sin ancla la admisión no la da por buena).
 //   REG  «mientras <pieza> esté <estado>, el LED está encendido» es una regla válida, con la frase
 //        y los rótulos PROPUESTOS fijados.
-//   GEN  con el anexo REAL no hay programa y el motivo nombra la pieza (no hay revisión eléctrica
-//        firmada: la escribe otro corte y la firma el dueño). Con una revisión INYECTADA para el
-//        par (pieza, esp32) sí hay programa, y es el del interruptor letra por letra salvo el
-//        nombre de la pieza en un comentario.
+//   GEN  con el anexo REAL hay programa en ESP32, y es el del interruptor letra por letra salvo el
+//        nombre de la pieza en un comentario; en el UNO no hay programa y el motivo nombra la
+//        pieza. Sin la revisión de ESE par, el mismo proyecto en ESP32 vuelve a no tener programa.
 //
-// Cuando el dueño firme la revisión de un par, GEN-1 se pone rojo para esa pieza: es a propósito,
-// hay que reescribirlo (como pasó con el servo en el UNO, `ck-servo.test.mjs` GEN-1).
+// REESCRITO A PROPÓSITO en CK-FAMILIA-A (2026-12-04). GEN-1 decía «con el anexo REAL ninguna
+// tiene revisión eléctrica: no hay programa», y GEN-2 probaba el programa con una revisión
+// INYECTADA en el test. El dueño firmó las cuatro revisiones en ESP32 DevKit V1 («sí, firmo las
+// cuatro con las cuatro recomendaciones»), así que GEN-1 se puso rojo, como este encabezado decía
+// que iba a pasar. Ahora GEN-1 afirma lo contrario con el anexo real (en ESP32 SÍ hay programa; en
+// el UNO sigue sin haberlo) y GEN-2 dejó de inyectar: una revisión de prueba encima del anexo real
+// ya no probaba nada (seguiría verde aunque alguien borrara la firma); ahora SACA el par del anexo
+// real y comprueba que el programa se cae. Los textos firmados se protegen en
+// `familia-a-revision.test.mjs`.
 //
 // LO QUE NO PRUEBA: nada se probó en una placa, ni en el navegador, ni con el agente en
 // conversación. Qué posición del SW-520D cierra el contacto no tiene fuente (SW520D-POSICION-01).
@@ -32,14 +38,12 @@ import { REPO } from "./phase2-helpers.mjs"
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
-const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
 const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/nucleo/validar.ts"))
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
-const { generabilidad } = await import(join(REPO, "opencode/codegen/generabilidad.ts"))
 const { proyectarVista } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { sha256Hex } = await import(join(REPO, "opencode/nucleo/adaptadores/hash-catalogo.node.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
@@ -89,10 +93,10 @@ const conRegla = (tipo, placa = ESP32, pin = "GPIO23", pinLed = "GPIO4") =>
 const motivos = (p) => validarProyecto(p, K.catalogo)
 const bloqueantes = (p) => motivos(p).filter((m) => m.severidad === "blocking")
 const listo = (p) => derivarReadiness(p, motivos(p)).listo
-/** El anexo real más una revisión de PRUEBA para el par (tipo, placa). No es una firma: es para ver qué haría el generador. */
-const conRevisionDePrueba = (tipo, placa = ESP32) => ({
+/** El anexo real SIN la revisión del par (tipo, placa). */
+const anexoSinElPar = (tipo, placa = ESP32) => ({
   placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo, placa, revisadoPor: "revisión de prueba del test familia-a-contacto", evidencia: "inyectada en el test, no firmada" }],
+  componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === tipo && r.placa === placa)),
 })
 const sinIdentidad = (forma) => JSON.parse(JSON.stringify({ ...forma, id: undefined }))
 
@@ -202,32 +206,16 @@ test("REG-1 cada pieza ofrece sus dos estados con rótulo, y «mientras <pieza> 
 // Programa
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 con el anexo REAL ninguna tiene revisión eléctrica: no son oficiales, no hay programa y el motivo nombra la pieza", () => {
-  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => FAMILIA.includes(r.tipo)), [], "este corte no agrega revisiones")
-  const g = generabilidad(K)
-  for (const tipo of FAMILIA) {
-    const informe = admitirComponente(K, tipo)
-    assert.equal(informe.officiallySupported, false, tipo)
-    assert.deepEqual(informe.problemas, ["electrico: sin revisión eléctrica humana"], `${tipo}: lo ÚNICO que le falta es la revisión`)
-    assert.deepEqual(g.componentes.find((c) => c.tipo === tipo).generableEn, [], tipo)
-    for (const [placa, pin, pinLed] of [[ESP32, "GPIO23", "GPIO4"], [UNO, "D2", "D7"]]) {
-      const r = generarPrograma(conRegla(tipo, placa, pin, pinLed), K)
-      assert.equal(r.ok, false, `${tipo} en ${placa}`)
-      assert.equal("archivos" in r, false)
-      assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
-      assert.deepEqual(r.error.datos.noAdmitidos.map((x) => [x.kind, x.id]), [["componente", tipo]], `${tipo} en ${placa}`)
-    }
-  }
-})
-
-test("GEN-2 con una revisión INYECTADA para (pieza, esp32) hay programa, y es el del interruptor: INPUT_PULLUP y verdadero = LOW", () => {
+test("GEN-1 con el anexo REAL cada pieza es oficial y en ESP32 genera el programa del interruptor (INPUT_PULLUP, verdadero = LOW), salvo el nombre en un comentario; en el UNO no hay programa", () => {
   const delInterruptor = generarPrograma(conRegla("interruptor"), K)
   assert.equal(delInterruptor.ok, true, JSON.stringify(delInterruptor.error ?? null))
   for (const tipo of FAMILIA) {
-    const revisiones = conRevisionDePrueba(tipo)
-    assert.equal(admitirComponente(K, tipo, revisiones).officiallySupported, true, `${tipo}: con la revisión no le falta nada más`)
-    const r = generarPrograma(conRegla(tipo), K, { revisiones })
+    const informe = admitirComponente(K, tipo)
+    assert.equal(informe.officiallySupported, true, `${tipo}: ${JSON.stringify(informe.problemas)}`)
+    assert.deepEqual(informe.problemas, [], tipo)
+    const r = generarPrograma(conRegla(tipo), K)
     assert.equal(r.ok, true, `${tipo}: ${JSON.stringify(r.error ?? null)}`)
+    assert.equal(r.environment, ESP32)
     const cpp = r.archivos["src/main.cpp"]
     assert.match(cpp, /pinMode\(PIN_CMP_0_SENAL, INPUT_PULLUP\);/)
     assert.match(cpp, /return digitalRead\(PIN_CMP_0_SENAL\) == LOW \? 1\.0f : 0\.0f;/)
@@ -235,8 +223,25 @@ test("GEN-2 con una revisión INYECTADA para (pieza, esp32) hay programa, y es e
     assert.ok(cpp.includes(`// cmp-0 (${tipo}).senal -> GPIO23`), tipo)
     assert.equal(cpp.replace(`(${tipo}).senal`, "(interruptor).senal"), delInterruptor.archivos["src/main.cpp"], tipo)
     assert.equal(r.archivos["platformio.ini"], delInterruptor.archivos["platformio.ini"], tipo)
-    // La revisión es por par: la del ESP32 no le abre el UNO.
-    const enUno = generarPrograma(conRegla(tipo, UNO, "D2", "D7"), K, { revisiones })
-    assert.deepEqual(enUno.error?.datos.noAdmitidos.map((x) => [x.kind, x.id]), [["componente", tipo]], `${tipo} en el UNO`)
+    // La revisión es por par: la del ESP32 no le abre el UNO, y el motivo nombra la pieza, no la placa.
+    const enUno = generarPrograma(conRegla(tipo, UNO, "D2", "D7"), K)
+    assert.equal(enUno.ok, false, `${tipo} en el UNO`)
+    assert.equal("archivos" in enUno, false)
+    assert.equal(enUno.error.codigo, "CODEGEN_NO_ADMITIDO")
+    assert.deepEqual(enUno.error.datos.noAdmitidos, [{ kind: "componente", id: tipo, problemas: [`electrico: sin revisión eléctrica humana para la placa "${UNO}"`] }], `${tipo} en el UNO`)
+  }
+})
+
+test("GEN-2 es la revisión de ESE par la que da el programa: sin ella, el mismo proyecto en ESP32 vuelve a CODEGEN_NO_ADMITIDO por la pieza", () => {
+  for (const tipo of FAMILIA) {
+    const revisiones = anexoSinElPar(tipo)
+    assert.equal(revisiones.componentes.length, REVISIONES_DEL_ANEXO.componentes.length - 1, `${tipo}: el anexo real tiene UN par (${tipo}, esp32)`)
+    const informe = admitirComponente(K, tipo, revisiones)
+    assert.equal(informe.officiallySupported, false, tipo)
+    assert.deepEqual(informe.problemas, ["electrico: sin revisión eléctrica humana"], `${tipo}: lo ÚNICO que le falta sin el par es la revisión`)
+    const r = generarPrograma(conRegla(tipo), K, { revisiones })
+    assert.equal(r.ok, false, tipo)
+    assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
+    assert.deepEqual(r.error.datos.noAdmitidos.map((x) => [x.kind, x.id]), [["componente", tipo]], tipo)
   }
 })

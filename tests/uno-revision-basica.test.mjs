@@ -63,6 +63,8 @@ const REVISADAS = ["led", "resistencia", "pulsador", "interruptor"]
 /** Revisada en el UNO por un corte posterior (U-5): no es de este archivo, pero el test 6 la cuenta. */
 const REVISADA_EN_U5 = ["servo-sg90"]
 const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04"]
+/** CK-FAMILIA-A: revisadas en ESP32 DevKit V1 y en ninguna otra placa. */
+const FAMILIA_A_SOLO_ESP32 = ["sensor-inclinacion", "final-de-carrera", "reed", "boya"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
@@ -354,8 +356,14 @@ test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interrup
   }
   // La lista de piezas de este test es TODO lo que el catálogo tiene con revisión en alguna placa:
   // si entra una pieza nueva, hay que decidir acá de qué lado cae en el UNO.
+  // CK-FAMILIA-A: entraron las cuatro de contacto seco, revisadas SÓLO en ESP32; caen del lado de
+  // las que no tienen revisión en el UNO (lo prueba `familia-a-contacto.test.mjs`, GEN-1).
   const conRevision = [...new Set(REVISIONES_DE_COMPONENTE.map((r) => r.tipo))].sort()
-  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO].sort())
+  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO, ...FAMILIA_A_SOLO_ESP32].sort())
+  for (const tipo of FAMILIA_A_SOLO_ESP32) {
+    assert.deepEqual(de(tipo).generableEn, [ESP32], tipo)
+    assert.equal(de(tipo).porPlaca.find((a) => a.placa === UNO).admitido, false, tipo)
+  }
   // U-5: acá decía `[...REVISADAS]` («sólo las cuatro de este corte»). Entró el servo, firmado.
   assert.deepEqual([...new Set(REVISIONES_DE_COMPONENTE.filter((r) => r.placa === UNO).map((r) => r.tipo))].sort(), [...REVISADAS, ...REVISADA_EN_U5].sort(), "en el UNO sólo están revisadas las cuatro de U-2 y el servo de U-5")
   for (const tipo of REVISADA_EN_U5) {

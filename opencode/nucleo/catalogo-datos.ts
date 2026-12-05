@@ -361,14 +361,17 @@ export const SERVO_SG90: ComponenteDatos = {
 // Lo que cambia es QUÉ cierra el contacto, y eso es pedagogía (los rótulos viven en el anexo).
 //
 // Acá no hay ningún dato eléctrico: tensiones, corrientes y qué modelo concreto se cubre los
-// dice la revisión eléctrica humana de cada par (componente, placa), que todavía NO está firmada.
-// Sin ella la admisión no las da por oficiales y el generador no les escribe programa
-// (`CODEGEN_NO_ADMITIDO`): se pueden agregar, cablear y dibujar, nada más.
+// dice la revisión eléctrica humana de cada par (componente, placa). El dueño firmó las cuatro en
+// ESP32 DevKit V1 el 2026-12-04 (CK-FAMILIA-A, `conocimiento/anexos/revision-electrica.ts`); en el
+// UNO no hay revisión, así que ahí la admisión no las da por oficiales y el generador no les escribe
+// programa (`CODEGEN_NO_ADMITIDO`): se pueden agregar, cablear y dibujar, nada más.
 
 // Sensor de inclinación de bolita (SW-520D): una bolita de metal adentro de un tubito que, según
 // la posición, une o separa las dos patas. Verdadero = contacto cerrado. Qué posición lo cierra
-// (derecho o inclinado) NO tiene fuente en este corte: se asume «derecho = cerrado» sólo para el
-// rótulo del alumno, y queda pendiente de la revisión eléctrica (dato SW520D-POSICION-01).
+// (derecho o inclinado) no tenía fuente al sumarla: se asumió «derecho = cerrado» sólo para el
+// rótulo del alumno (SW520D-POSICION-01). La revisión firmada (CK-FAMILIA-A, fila A1) dice que
+// cierra con la punta de la pata dorada más de 10° por debajo de la horizontal (XKB) y que depende
+// de cómo se monte (deuda A1-ORIENTACION-01); el rótulo sigue PROPUESTO.
 export const SENSOR_INCLINACION: ComponenteDatos = {
   id: "sensor-inclinacion",
   clase: "entrada",
