@@ -349,6 +349,11 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // `ldr`, con `semantico` en `true` (su curva sube y su fija va a GND: el chequeo del montaje pasa),
 // `electrico` y `officiallySupported` en `false` y un solo problema: «sin revisión eléctrica
 // humana». Mismo script: sólo escribía si las entradas anteriores salían idénticas.
+//
+// CK-FAMILIA-D (2026-12-05): las entradas del `potenciometro` y la `ldr` se cambiaron a propósito
+// (`electrico` y `officiallySupported` pasan a `true`, `problemas` queda vacío) al entrar sus
+// revisiones eléctricas humanas en ESP32. El script sólo escribía si en las dos cambiaban
+// EXACTAMENTE esos tres campos y si todas las demás entradas salían idénticas; así fue.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)

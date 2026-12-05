@@ -112,11 +112,16 @@
 // sí). `componentesShippeados` suma la LDR; `oficiales` NO cambia a propósito: no tiene revisión eléctrica humana firmada. `anterior` pasa a ser 2.11.0. El
 // hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta sin la LDR
 // dio exactamente el hash fijado de la 2.11.0; no se copió de un test en rojo.
+//
+// CK-FAMILIA-D (2026-12-05): el dueño firmó las revisiones eléctricas HUMANAS de (potenciometro,
+// esp32-devkit-v1) y (ldr, esp32-devkit-v1). Las dos entran a `oficiales` como resultado DERIVADO de
+// la admisión, como anunciaban los dos párrafos de arriba (que quedan como historia de la 2.11.0 y la
+// 2.12.0). La revisión no es identidad semántica: versión y hash NO cambian (siguen en 2.12.0).
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.12.0",
   hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" }),
 })

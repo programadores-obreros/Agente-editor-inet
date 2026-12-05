@@ -452,7 +452,7 @@ export const BOYA: ComponenteDatos = {
 //   (`asignarPin`), que en el ESP32 son los seis del ADC1 (`placas.ts`).
 // - Y además pide un pin SIN SALIDA (`requierePinSinSalida`; decisión del dueño del 2026-12-05,
 //   «sí a las cuatro del potenciómetro y la LDR», recomendada por la revisión eléctrica de la
-//   familia D, todavía sin firmar): si el pin quedara como salida por error con el cursor en un
+//   familia D, firmada el mismo día): si el pin quedara como salida por error con el cursor en un
 //   extremo, el pin y el riel se pelearían sin resistencia en el medio. En el ESP32 eso deja
 //   GPIO34, 35, 36 y 39 (los del ADC1 que no pueden ser salida); GPIO32 y 33 dan `PIN_CON_SALIDA`,
 //   que bloquea. Sale de la capacidad `salidaDigital` del pin, no de una lista. En el UNO el
@@ -462,7 +462,8 @@ export const BOYA: ComponenteDatos = {
 //   capacidad propio). 0 % = el cursor en el extremo de GND, 100 % = en el de la lógica. Es la
 //   escala de la placa, no el giro: en el ESP32 el conversor no es parejo cerca de los extremos.
 // - Sin datos eléctricos del modelo (valor nominal, potencia): eso es de la revisión eléctrica por
-//   par, que no existe todavía. Sin ella la pieza no es oficial y no genera programa.
+//   par. La de (potenciometro, esp32-devkit-v1) la firmó el dueño el 2026-12-05 (CK-FAMILIA-D,
+//   `conocimiento/anexos/revision-electrica.ts`): pote lineal de 10 kΩ. En el UNO no hay.
 export const POTENCIOMETRO: ComponenteDatos = {
   id: "potenciometro",
   clase: "entrada",
@@ -514,8 +515,8 @@ export const POTENCIOMETRO: ComponenteDatos = {
 // - Montada al revés (la fija arriba, la LDR abajo) la lectura anda pero al revés, y eso no se ve
 //   desde el software: la pieza lo AVISA (`montaje-invertido-no-detectable`, texto de autocontrol).
 // - Una LDR sin marca se trata como una GL5528 (decisión del dueño del 2026-12-05). Ese dato es de la
-//   revisión eléctrica por par, que no está firmada: sin ella la pieza no es oficial y no genera
-//   programa.
+//   revisión eléctrica por par: la de (ldr, esp32-devkit-v1) la firmó el dueño el 2026-12-05
+//   (CK-FAMILIA-D, `conocimiento/anexos/revision-electrica.ts`). En el UNO no hay.
 export const LDR: ComponenteDatos = {
   id: "ldr",
   clase: "entrada",
