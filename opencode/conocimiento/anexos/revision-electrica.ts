@@ -28,6 +28,42 @@ export interface RevisionDePlaca {
 
 const FREEZE = "revisión humana del Component System Decision Freeze (2026-10-04)"
 
+// CK-FAMILIA-A: texto base que firmó Alejandro Palestrini (humano) el 2026-12-04, literal, de
+// §2 de REVISION-FAMILIA-A-ESP32.md (catalogo-30/revisiones, sha256 7fb422cc…6e5b). Cada renglón
+// del bloque firmado es una oración de abajo, unidas con un espacio. Vale SÓLO junto con la fila de
+// cada pieza (§3), nunca solo: por eso no es una revisión por sí mismo, sino el comienzo de las
+// cuatro de la familia, al final de `REVISIONES_DE_COMPONENTE`.
+// La oración de GPIO0 NO es la de §2: decía «Tecnia Bot hoy sólo lo informa como pin de strapping,
+// no lo bloquea (deuda FAMA-GPIO0-01)», y dejó de ser cierta cuando el motor pasó a bloquear GPIO0
+// para un contacto (recomendación 2). El dueño firmó la frase corregida el mismo día («a: firmo la
+// frase corregida», DECISIONES-HUMANAS-2026-12-04.md, catalogo-30): desde «en vez de correr el
+// programa (…Tablas 3-1 y 3-3); » sigue «Tecnia Bot lo bloquea para cualquier terminal que pida
+// pull-up interno (PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01.». El resto de
+// la base, literal. El nombre del código está en el texto firmado: si cambia, vuelve a firma.
+const BASE_FAMILIA_A =
+  "Familia A, contacto seco con pull-up interno, en ESP32 DevKit V1 (texto base; vale junto con la fila de cada pieza en la tabla de diferencias, nunca solo). " +
+  "Modelo pedagógico aprobado en Tecnia Bot: un contacto mecánico o magnético pasivo, de dos terminales, sin alimentación, sin LED y sin electrónica propia, " +
+  "representado mediante senal y gnd en ESP32 DevKit V1. No cubre el Arduino UNO ni módulos con plaquita (con LED, comparador o pata de alimentación): " +
+  "esos son otra pieza, con otro id. Qué cierra el contacto (inclinación, palanca, imán, nivel de líquido) lo dice la fila de cada pieza. " +
+  "Alimentación: ninguna. La pieza no se conecta a 3V3, a VIN ni a ningún riel; sólo a un GPIO y a GND. " +
+  "Señal: senal va a un GPIO del ESP32 configurado como entrada con pull-up interno (≈45 kΩ típ., Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3) y gnd a GND. " +
+  "Contacto abierto → el pull-up deja el pin en ALTO; contacto cerrado → el pin queda en BAJO. estadoBooleano verdadero = contacto cerrado. " +
+  "La pieza no entrega tensión: la única tensión del circuito es la del pull-up de la placa (3,3 V), y la corriente por el contacto cerrado es " +
+  "≈3,3 V / 45 kΩ ≈ 73 µA (calculada con el valor típico; la tabla no da mínimo ni máximo). " +
+  "La tensión y la corriente máximas que admite cada contacto están en su fila y están muy por encima de esos valores. " +
+  "Pines no válidos: GPIO34–39 (no tienen pull-up interno; Tecnia Bot los bloquea con PIN_SIN_PULLUP_INTERNO), GPIO6–11 (flash; bloqueados). " +
+  "GPIO0 no se usa para un contacto: si el contacto está cerrado mientras la placa arranca, GPIO0 queda en bajo y el ESP32 entra en modo de descarga " +
+  "en vez de correr el programa (ESP32 Series Datasheet v5.3, Tablas 3-1 y 3-3); Tecnia Bot lo bloquea para cualquier terminal que pida pull-up interno " +
+  "(PIN_ARRANQUE_CON_CONTACTO), lo que cierra la deuda FAMA-GPIO0-01. GPIO1 y GPIO3 conservan su advertencia (carga del programa y monitor serie). " +
+  "Tiempos: el contacto rebota al cambiar de estado; el programa no filtra rebotes, así que durante unos milisegundos el actuador puede seguir esos cambios. " +
+  "No daña nada: es un efecto visible, no eléctrico. Los tiempos propios de cada pieza están en su fila. " +
+  "No cubre: contactos que manejen una carga (la pieza sólo informa un estado a la placa; nunca va en serie con un motor, una lámpara ni nada alimentado), " +
+  "tensiones distintas de la del pull-up de la placa, ni cables largos fuera del aula (no se evaluó ruido ni protección en cables más largos que los que trae la pieza). " +
+  "Pendiente de medir en una pieza real, para toda la familia: que con 73 µA el contacto cierre de forma confiable (ninguna hoja consultada da una corriente " +
+  "mínima de contacto; deuda FAMA-CARGA-MINIMA-01) y cuánto dura el rebote (FAMA-REBOTE-01). No se probó en una placa real. " +
+  "Fuentes de la base: Espressif, ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf); " +
+  "revisión vigente del interruptor en ESP32 (Post-D0 Electrical Review Hardening #1, 2026-10-05), de la que esta base es una generalización."
+
 export const REVISIONES_DE_PLACA: readonly RevisionDePlaca[] = Object.freeze([
   Object.freeze({
     placa: "esp32-devkit-v1",
@@ -284,5 +320,126 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "y por eso sólo en D9 o D10. " +
       "El recorrido real sigue en conflicto y sin medir (SERVO-RECORRIDO-01). " +
       "No se probó con un servo ni con una placa reales.",
+  }),
+  // CK-FAMILIA-A: los cuatro pares de abajo los firmó Alejandro Palestrini (humano) el 2026-12-04
+  // («sí, firmo las cuatro con las cuatro recomendaciones»), sobre REVISION-FAMILIA-A-ESP32.md
+  // (catalogo-30/revisiones, sha256 7fb422cc…6e5b): el texto base de §2 (`BASE_FAMILIA_A`, arriba)
+  // y la fila de cada pieza de la tabla de §3, literales. La fila va en prosa: cada columna es
+  // «<encabezado>: <celda>.»; no cambia ningún dato ni ninguna marca de fuente (EXTRAÍDO, CALCULADO,
+  // INFERIDO, NO ENCONTRADO); sólo se sacaron las marcas de Markdown (negritas y comillas de código).
+  // Valen para ESTOS pares sobre ESP32 DevKit V1, nada más: no cubren el UNO ni módulos con plaquita.
+  // Decisiones de §6 que el dueño tomó con la firma (las cuatro recomendaciones): (1) la boya se
+  // firma con la ficha de Seeed que publica su distribuidor oficial Core (deuda A4-FUENTE-01);
+  // (2) GPIO0 queda BLOQUEADO para terminales con pull-up interno (alcanza al pulsador y al
+  // interruptor ya firmados; hecho: restricción `arranqueEnBajoSinPrograma` de GPIO0 en
+  // `nucleo/placas.ts` y motivo PIN_ARRANQUE_CON_CONTACTO en `nucleo/catalogo.ts`, que cierra
+  // FAMA-GPIO0-01; la base lleva la frase corregida que el dueño firmó); (3) el final de carrera de
+  // tres terminales vale cableando C y NO; (4) el rebote se acepta sin filtro. Deudas de la familia:
+  // FAMA-CARGA-MINIMA-01, FAMA-REBOTE-01, y las propias de cada fila. Nada se probó en una placa:
+  // la prueba de la familia es el SW-520D en GPIO18 con el LED en GPIO4 (§5 del documento).
+  // `tests/familia-a-revision.test.mjs` fija el sha256 de cada texto y sus fragmentos clave.
+  Object.freeze({
+    tipo: "sensor-inclinacion",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-A, Inclinación SW-520D en ESP32 DevKit V1, 2026-12-04)",
+    evidencia:
+      BASE_FAMILIA_A +
+      " Fila A1, Inclinación SW-520D. " +
+      "Modelo exacto aprobado y qué no cubre: Interruptor de bolita SW-520D suelto, dos patas, cuerpo cilíndrico metálico (hoja de referencia: XKB SW-520DS-AB12G). " +
+      "No cubre el módulo KY-020/Educabot con plaquita ni el SW-420 de vibración (módulos, familia B). " +
+      "Alimentación: ninguna. " +
+      "Tensión que entrega la señal: no entrega. " +
+      "Lo que admite el contacto (contra 3,3 V / 73 µA): < 12 V, < 20 mA — EXTRAÍDO (XKB). Otros valores, sólo vistos en el buscador y no descargados: " +
+      "12 V / 0,1 A, 20 V / 0,3 A, 20 V / 30 mA. Cualquiera está muy por encima — CALCULADO. " +
+      "Nivel activo (qué cierra el contacto): Cerrado (verdadero) cuando la punta de la pata dorada queda más de 10° por debajo de la horizontal; " +
+      "abierto si se inclina más de 10° hacia la tapa; de costado cambia a 45° — EXTRAÍDO (XKB). Depende de cómo se monte: el alumno tiene que saber hacia dónde la inclina. " +
+      "Pines no válidos de más: ninguno además de la base. " +
+      "Tiempos: «Conduction time: 2 ms» — EXTRAÍDO (XKB; la hoja no define qué mide). Mientras la bolita rueda, el contacto abre y cierra varias veces — INFERIDO. " +
+      "Rango: no aplica (dos estados). " +
+      "Límite por proyecto: ninguno. " +
+      "Riesgo físico (no eléctrico): ninguno. " +
+      "Deudas propias: A1-ORIENTACION-01 (que la pieza del aula cierre hacia la pata dorada, como dice XKB); " +
+      "A1-FABRICANTE-01 (la hoja es de XKB; el SW-520D del aula puede ser de otro fabricante). " +
+      "Fuentes (archivo, sha256): lcsc-sw520d-a.pdf 46a64c1b458ecb427a41ad9fd0ed54ef6539a4e0f2fba8a4e1c529e8b902101d; " +
+      "para comparar, lcsc-sw520d-b.pdf 693dacb48ba13c51c057c8408bd8175528d28830f37ff4a1fb26cc871306511c. " +
+      "Veredicto de la fila: FIRMABLE.",
+  }),
+  Object.freeze({
+    tipo: "final-de-carrera",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-A, Final de carrera en ESP32 DevKit V1, 2026-12-04)",
+    evidencia:
+      BASE_FAMILIA_A +
+      " Fila A2, Final de carrera. " +
+      "Modelo exacto aprobado y qué no cubre: Microinterruptor de palanca de dos terminales, normalmente abierto (Adafruit 818). " +
+      "Cubre también el de tres terminales (C, NO, NC; referencia SparkFun COM-13014) sólo cableando C y NO; la NC queda libre. No cubre finales de carrera industriales. " +
+      "Alimentación: ninguna. " +
+      "Tensión que entrega la señal: no entrega. " +
+      "Lo que admite el contacto (contra 3,3 V / 73 µA): 30 V DC / 250 mA recomendados, «no tenemos especificación detallada» — EXTRAÍDO (Adafruit 818). " +
+      "El de tres terminales: 250 V AC / 6 A, contacto ≤ 0,02 Ω — EXTRAÍDO (SparkFun 13014). " +
+      "Nivel activo (qué cierra el contacto): Cerrado (verdadero) mientras la palanca está apretada; momentáneo, vuelve solo — EXTRAÍDO (Adafruit 818). " +
+      "Si se cablea la NC en vez de la NO, la lógica queda al revés (verdadero = suelto); no daña nada — INFERIDO. " +
+      "Pines no válidos de más: ninguno además de la base. " +
+      "Tiempos: Rebote: NO ENCONTRADO. " +
+      "Rango: no aplica. " +
+      "Límite por proyecto: ninguno. " +
+      "Riesgo físico (no eléctrico): suele ir junto a algo que se mueve. " +
+      "Deudas propias: A2-NO-NC-01 (el docente tiene que identificar la NO; la serigrafía no se verificó en una pieza). " +
+      "A2-CARGA-MINIMA-01 (contacto de 6 A trabajando con 73 µA; ver FAMA-CARGA-MINIMA-01). " +
+      "Fuentes (archivo, sha256): adafruit-product-818.html 133359643651ddff46b4449f318ea119b1c1be466bbad0e6aef94840a623a235; " +
+      "sparkfun-microswitch-13014.html 0e80c3e6a2e227efc2ba48ba899d63afb202f35e711365eface3ff28210dfda1. " +
+      "Veredicto de la fila: FIRMABLE (la de dos terminales sin condición; la de tres, con la condición C + NO).",
+  }),
+  Object.freeze({
+    tipo: "reed",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-A, Reed switch en ESP32 DevKit V1, 2026-12-04)",
+    evidencia:
+      BASE_FAMILIA_A +
+      " Fila A3, Reed switch. " +
+      "Modelo exacto aprobado y qué no cubre: Ampolla de vidrio de dos patas, normalmente abierta (Hamlin MDSR-4, la que vende SparkFun COM-08642). " +
+      "No cubre sensores magnéticos con plaquita, los de efecto Hall (familia B) ni reeds normalmente cerrados o inversores. " +
+      "Alimentación: ninguna. " +
+      "Tensión que entrega la señal: no entrega. " +
+      "Lo que admite el contacto (contra 3,3 V / 73 µA): 10 W; conmuta hasta 200 V DC y 0,5 A; conduce 1,2 A; contacto ≤ 0,10 Ω — EXTRAÍDO (Hamlin MDSR-4). " +
+      "Nivel activo (qué cierra el contacto): Cerrado (verdadero) con un imán cerca; abierto sin imán — EXTRAÍDO (SparkFun 8642; Hamlin «contact form A»). " +
+      "Pines no válidos de más: ninguno además de la base. " +
+      "Tiempos: Cierra en 0,6 ms máx., abre en 0,2 ms máx. — EXTRAÍDO (Hamlin). " +
+      "Rango: A qué distancia del imán cierra: NO ENCONTRADO (la hoja da 12-23 amperevueltas con bobina de prueba, no centímetros). " +
+      "Límite por proyecto: ninguno. " +
+      "Riesgo físico (no eléctrico): vidrio frágil: hay que manejarlo con cuidado porque se rompe más fácil — EXTRAÍDO (SparkFun 8642). " +
+      "Doblar las patas pegado al vidrio puede rajarlo — INFERIDO. " +
+      "Deudas propias: A3-DISTANCIA-01 (a cuántos cm cierra con el imán del aula). " +
+      "Fuentes (archivo, sha256): sparkfun-mdsr-4.pdf 918efe373847df8967cd18f01ded9471973e754708cde1cabd0b6c25bba7a6ae; " +
+      "sparkfun-reed-8642.html 58f7ecfdf45813386516a3337b1c6f490641db1be8fa6256842e45f580b6a53e. " +
+      "Veredicto de la fila: FIRMABLE.",
+  }),
+  Object.freeze({
+    tipo: "boya",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-A, Boya (interruptor de nivel) en ESP32 DevKit V1, 2026-12-04)",
+    evidencia:
+      BASE_FAMILIA_A +
+      " Fila A4, Boya (interruptor de nivel). " +
+      "Modelo exacto aprobado y qué no cubre: Boya de dos cables con reed adentro y un imán en el flotador (Seeed Studio 311120001 «Water level switch»). " +
+      "Es un contacto seco de verdad: el flotador sube o baja con el líquido y su imán cierra el reed — EXTRAÍDO. " +
+      "No cubre boyas con electrónica, sensores por electrodos ni boyas que manejan una bomba directo. " +
+      "Alimentación: ninguna. " +
+      "Tensión que entrega la señal: no entrega. " +
+      "Lo que admite el contacto (contra 3,3 V / 73 µA): 10 W; conmuta hasta 100 V DC y 0,5 A; ruptura 250 V DC; contacto ≤ 0,4 Ω; cable 40 cm — " +
+      "EXTRAÍDO (Seeed, ficha publicada por Core). El reed de adentro aguanta 100 V DC: 30 veces la tensión del pull-up — CALCULADO. " +
+      "Nivel activo (qué cierra el contacto): Cerrado (verdadero) cuando el flotador llega a la altura del reed; abierto cuando se aleja — EXTRAÍDO (Seeed). " +
+      "Qué nivel de agua es «cerrado» según cómo se monte: NO ENCONTRADO; que dar vuelta el flotador invierte la lógica es pista de foros, no fuente. " +
+      "Pines no válidos de más: ninguno además de la base. " +
+      "Tiempos: NO ENCONTRADO. " +
+      "Rango: no aplica. " +
+      "Límite por proyecto: ninguno. " +
+      "Riesgo físico (no eléctrico): agua: la boya está sellada, pero el ESP32, la protoboard y los empalmes no — INFERIDO; " +
+      "el cable de 40 cm obliga a que la placa quede cerca del recipiente. " +
+      "Deudas propias: A4-FUENTE-01 (ficha del distribuidor oficial; la página de Seeed no la encontré). " +
+      "A4-MONTAJE-01 (qué nivel da «cerrado» según cómo se monte). " +
+      "Fuentes (archivo, sha256): core-seeed-water-level-switch.md 4ef48463901e5543e82bf841e9affb7d619808ac61f92315a7a2921f2bdf0078. " +
+      "Veredicto de la fila: FIRMABLE CON CONDICIÓN: sólo si el dueño acepta la ficha del distribuidor oficial como fuente del fabricante (decisión 1). " +
+      "Si no, NO FIRMABLE por falta de hoja del fabricante.",
   }),
 ])

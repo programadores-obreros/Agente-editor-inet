@@ -146,6 +146,9 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.
   PIN_STRAPPING_PULLUP_EXTERNO: (datos, nombres) =>
     `${campo(datos, "pin")} decide cómo arranca la placa, y la señal del ${nombreDe(datos, "componente", nombres)} queda en alto por su resistencia de pull-up: así la placa puede no arrancar. Elegí otro pin.`,
+  // CK-FAMILIA-A: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
+  PIN_ARRANQUE_CON_CONTACTO: (datos, nombres) =>
+    `${campo(datos, "pin")} decide cómo arranca la placa: si el ${nombreDe(datos, "componente", nombres)} está cerrado al encenderla, la placa no corre el programa. Elegí otro pin.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

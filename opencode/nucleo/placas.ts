@@ -41,8 +41,14 @@ export type Banco = "GPIO" | "D" | "A"
  * placa trae soldado (el «L» del UNO, en D13). Como salida anda igual; como entrada puede leer
  * mal. Evidencia: esquemático UNO-TH_Rev3e y Arduino, «Digital Pins» («harder to use as a
  * digital input»). Reabierto con el visto bueno del dueño del 2026-12-04.
+ *
+ * CK-FAMILIA-A lo reabrió una vez más: `arranqueEnBajoSinPrograma` = si el pin está en BAJO
+ * cuando la placa arranca, la placa no corre el programa (entra en modo de descarga). Evidencia:
+ * Espressif, ESP32 Series Datasheet v5.3, Tablas 3-1 (GPIO0 con pull-up por defecto) y 3-3 (con
+ * GPIO0 = 0 arranca en «Joint Download Boot»). Decisión del dueño del 2026-12-04 (recomendación 2
+ * de la revisión de la familia A, firmada).
  */
-export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca"
+export type Restriccion = "soloEntrada" | "strapping" | "flashReservado" | "uartUsb" | "strappingVddSdio" | "ledDePlaca" | "arranqueEnBajoSinPrograma"
 
 /** Capacidades eléctricas del pin. `touch` se DIFIERE (ningún proyecto lo usa hoy). */
 export interface Capacidades {
@@ -198,6 +204,15 @@ const ESP32_GPIO_STRAPPING: readonly number[] = [0, 2, 12, 15]
 // la flash. Un terminal elevado por un pull-up externo no puede ir acá
 // (`catalogo.ts::evaluarRestriccionesPin`). Los demás strapping conservan su política.
 const ESP32_GPIO_STRAPPING_VDD_SDIO: readonly number[] = [12]
+// CK-FAMILIA-A (recomendación 2, firmada por el dueño el 2026-12-04): con GPIO0 en BAJO al arrancar
+// el ESP32 entra en modo de descarga y no corre el programa (ESP32 Series Datasheet v5.3, Tablas 3-1
+// y 3-3). Un contacto cerrado a GND en ese momento lo deja en bajo: un pull-up débil no le gana a un
+// contacto directo a masa. Es SÓLO GPIO0 a propósito: en GPIO2 y GPIO12 un contacto cerrado al
+// arrancar deja el mismo valor que su configuración por defecto (pull-down), y GPIO15 en bajo sólo
+// silencia el mensaje de arranque (y, con GPIO5, cambia tiempos de SDIO esclavo, que esta placa no
+// usa): en ninguno de los tres un contacto cerrado al arrancar frena el programa (§2 de
+// REVISION-FAMILIA-A-ESP32.md, firmado). Lo consume `catalogo.ts::evaluarRestriccionesPin`.
+const ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA: readonly number[] = [0]
 // circuito.ts:344
 const ESP32_GPIO_SOLO_ENTRADA: readonly number[] = [34, 35, 36, 39]
 // circuito.ts:348
@@ -217,6 +232,7 @@ function crearPinEsp32(n: number): RegistroPin {
   if (strapping) restricciones.push("strapping")
   if (uartUsb) restricciones.push("uartUsb")
   if (ESP32_GPIO_STRAPPING_VDD_SDIO.includes(n)) restricciones.push("strappingVddSdio")
+  if (ESP32_GPIO_ARRANQUE_EN_BAJO_SIN_PROGRAMA.includes(n)) restricciones.push("arranqueEnBajoSinPrograma")
 
   const salidaDigital = !soloEntrada
   const etiquetaAlternativa = ESP32_ETIQUETAS_ALTERNATIVAS[n]

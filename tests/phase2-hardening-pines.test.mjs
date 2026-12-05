@@ -81,7 +81,12 @@ const MATRIZ_RESTRICCIONES = [
   { pin: "GPIO10", esperado: { codigo: "PIN_FLASH_RESERVADO", severidad: "blocking" } },
   { pin: "GPIO11", esperado: { codigo: "PIN_FLASH_RESERVADO", severidad: "blocking" } },
   { pin: "GPIO12", esperado: { codigo: "PIN_STRAPPING", severidad: "warning" } }, // D2: excepcion por pin
-  { pin: "GPIO0", esperado: { codigo: "PIN_STRAPPING", severidad: "info" } },
+  // REESCRITO A PROPÓSITO en CK-FAMILIA-A (catálogo 2.10.0, 2026-12-04): GPIO0 daba sólo
+  // PIN_STRAPPING info. El dueño decidió bloquear GPIO0 para un contacto (recomendación 2 de la
+  // revisión de la familia A, firmada): si el pulsador está apretado al encender, GPIO0 queda en
+  // bajo y la placa no corre el programa. Ahora da DOS motivos: el informativo de siempre y
+  // PIN_ARRANQUE_CON_CONTACTO, que bloquea (sigue `representable`: la operación no se rechaza).
+  { pin: "GPIO0", esperado: [{ codigo: "PIN_ARRANQUE_CON_CONTACTO", severidad: "blocking" }, { codigo: "PIN_STRAPPING", severidad: "info" }] },
   { pin: "GPIO15", esperado: { codigo: "PIN_STRAPPING", severidad: "info" } },
   { pin: "GPIO2", esperado: { codigo: "PIN_STRAPPING", severidad: "info" } }, // D3 (H-2b=A)
   { pin: "GPIO1", esperado: { codigo: "PIN_UART_USB", severidad: "warning" } },
@@ -99,11 +104,10 @@ test("gate §3: matriz de severidad por pin (D1/D2/D3/D7) -- pulsador.senal en c
       assert.deepEqual(motivos, [], `${pin}: esperaba sin motivos, obtuve ${JSON.stringify(motivos)}`)
       assert.equal(snap.validacion.readiness.listo, true, `${pin}: sin motivos blocking -> listo`)
     } else {
-      assert.equal(motivos.length, 1, `${pin}: esperaba EXACTAMENTE 1 motivo, obtuve ${JSON.stringify(motivos)}`)
-      assert.equal(motivos[0].codigo, esperado.codigo, pin)
-      assert.equal(motivos[0].severidad, esperado.severidad, pin)
-      assert.equal(motivos[0].clasificacion, "representable", `${pin}: D11 -- nunca "rechazo"`)
-      assert.equal(snap.validacion.readiness.listo, esperado.severidad !== "blocking", `${pin}: listo depende SOLO de severidad blocking (derivarReadiness, validar.ts)`)
+      const esperados = Array.isArray(esperado) ? esperado : [esperado]
+      assert.deepEqual(motivos.map((m) => ({ codigo: m.codigo, severidad: m.severidad })), esperados, `${pin}: esperaba EXACTAMENTE ${JSON.stringify(esperados)}, obtuve ${JSON.stringify(motivos)}`)
+      for (const m of motivos) assert.equal(m.clasificacion, "representable", `${pin}: D11 -- nunca "rechazo"`)
+      assert.equal(snap.validacion.readiness.listo, !esperados.some((e) => e.severidad === "blocking"), `${pin}: listo depende SOLO de severidad blocking (derivarReadiness, validar.ts)`)
     }
     servicio.cerrar()
   }

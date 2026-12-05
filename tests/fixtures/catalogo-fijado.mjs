@@ -81,11 +81,24 @@
 // 2.8.0. El hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y antes de
 // tocarlos se comprobó que la misma cuenta daba el hash fijado de la 2.8.0; no se copió de un test
 // en rojo.
+//
+// CK-FAMILIA-A (2026-12-04): el dueño firmó las revisiones eléctricas HUMANAS de los cuatro pares
+// (pieza, esp32-devkit-v1). Las cuatro entran a `oficiales` como resultado DERIVADO de la admisión,
+// como anunciaba el párrafo de arriba (que queda como historia de la 2.9.0). La revisión no es
+// identidad semántica: versión y hash NO cambian (siguen en 2.9.0).
+
+// 2.10.0 — CK-FAMILIA-A, recomendación 2: GPIO0 del ESP32 lleva la restricción nueva
+// `arranqueEnBajoSinPrograma` y un terminal que pide pull-up interno ahí da
+// `PIN_ARRANQUE_CON_CONTACTO` (bloquea). `restricciones` entra al hash. Las listas de abajo no
+// cambian: no se suma ninguna pieza y nadie entra ni sale de `oficiales`. `anterior` pasa a ser
+// 2.9.0. El hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta
+// con la restricción nueva quitada de los pines dio exactamente el hash fijado de la 2.9.0; no se
+// copió de un test en rojo.
 
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.9.0",
-  hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411",
+  version: "2.10.0",
+  hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  oficiales: Object.freeze(["arduino-uno", "dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" }),
+  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  anterior: Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" }),
 })

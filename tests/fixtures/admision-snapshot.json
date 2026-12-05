@@ -196,7 +196,7 @@
     "categoria": "entrada",
     "flags": {
       "semantico": true,
-      "electrico": false,
+      "electrico": true,
       "representacion": {
         "wokwi": true
       },
@@ -204,10 +204,8 @@
       "pedagogia": true,
       "procedencia": true
     },
-    "officiallySupported": false,
-    "problemas": [
-      "electrico: sin revisión eléctrica humana"
-    ]
+    "officiallySupported": true,
+    "problemas": []
   },
   {
     "kind": "componente",
@@ -215,7 +213,7 @@
     "categoria": "entrada",
     "flags": {
       "semantico": true,
-      "electrico": false,
+      "electrico": true,
       "representacion": {
         "wokwi": true
       },
@@ -223,10 +221,8 @@
       "pedagogia": true,
       "procedencia": true
     },
-    "officiallySupported": false,
-    "problemas": [
-      "electrico: sin revisión eléctrica humana"
-    ]
+    "officiallySupported": true,
+    "problemas": []
   },
   {
     "kind": "componente",
@@ -234,7 +230,7 @@
     "categoria": "entrada",
     "flags": {
       "semantico": true,
-      "electrico": false,
+      "electrico": true,
       "representacion": {
         "wokwi": true
       },
@@ -242,10 +238,8 @@
       "pedagogia": true,
       "procedencia": true
     },
-    "officiallySupported": false,
-    "problemas": [
-      "electrico: sin revisión eléctrica humana"
-    ]
+    "officiallySupported": true,
+    "problemas": []
   },
   {
     "kind": "componente",
@@ -253,7 +247,7 @@
     "categoria": "entrada",
     "flags": {
       "semantico": true,
-      "electrico": false,
+      "electrico": true,
       "representacion": {
         "wokwi": true
       },
@@ -261,9 +255,7 @@
       "pedagogia": true,
       "procedencia": true
     },
-    "officiallySupported": false,
-    "problemas": [
-      "electrico: sin revisión eléctrica humana"
-    ]
+    "officiallySupported": true,
+    "problemas": []
   }
 ]
