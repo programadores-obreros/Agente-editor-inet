@@ -250,8 +250,11 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
  *     pieza de ese tipo en serie;
  *   - «puenteada»: tiene dos patas distintas en este mismo terminal, o sus patas unidas
  *     entre sí. En los dos casos la corriente no pasa por ella.
- * Alcanza con UNA pieza sana. Si no hay ninguna pieza conectada no se dice nada acá: ese
- * motivo ya lo emitió `evaluarRequisito`, y dos motivos por la misma falta confunden.
+ * Hasta el 2026-12-05 alcanzaba con UNA pieza sana, y nada más del nodo se miraba: ver
+ * `topologiaConOtraConexion`, que es lo que se agregó. Ahora una sola pieza puenteada o compartida
+ * ya bloquea, y con todas sanas el armado tiene que ser exactamente ése («con-otra-conexion»).
+ * Si no hay ninguna pieza conectada no se dice nada acá: ese motivo ya lo emitió
+ * `evaluarRequisito`, y dos motivos por la misma falta confunden.
  *
  * Es por DATO, nunca por id de componente: vale para cualquier componente que declare
  * `resistencia-serie`, no sólo para el LED.
@@ -281,18 +284,17 @@ function requisitosSinPiezaPropia(proyecto: Proyecto, componente: Componente, co
     }
     if (patasPorPieza.size === 0) continue
 
-    let primerDefecto: { causa: "compartida" | "puenteada"; pieza: string; compartidaCon?: string } | null = null
-    let hayUnaSana = false
+    // Una pieza puenteada o compartida en el nodo ya bloquea, aunque haya otra sana al lado: la
+    // otra no saca del nodo a la que lo une con otro pin (fix del 2026-12-05, ver abajo).
+    let primerDefecto: { causa: "compartida" | "puenteada" | "con-otra-conexion"; pieza?: string; compartidaCon?: string } | null = null
     for (const [pieza, patas] of patasPorPieza) {
       const puenteada = patas.size > 1 || proyecto.conexiones.some((cx) => cx.desde.componente === pieza && cx.hasta.componente === pieza && cx.desde.terminal !== cx.hasta.terminal)
       const compartidaCon = puenteada ? undefined : otroQueLaPideEnSerie(proyecto, catalogo, pieza, tipoEsperado, componente.id)
-      if (!puenteada && compartidaCon === undefined) {
-        hayUnaSana = true
-        break
-      }
+      if (!puenteada && compartidaCon === undefined) continue
       primerDefecto ??= puenteada ? { causa: "puenteada", pieza } : { causa: "compartida", pieza, compartidaCon }
     }
-    if (hayUnaSana || primerDefecto === null) continue
+    primerDefecto ??= topologiaConOtraConexion(proyecto, componente, compCatalogo, terminal, patasPorPieza)
+    if (primerDefecto === null) continue
 
     motivos.push({
       codigo: "REQUISITO_INSATISFECHO",
@@ -306,6 +308,50 @@ function requisitosSinPiezaPropia(proyecto: Proyecto, componente: Componente, co
     })
   }
   return motivos
+}
+
+/**
+ * La topología EXACTA de la pieza en serie («esto y nada más»; fix de la revisión independiente
+ * del 2026-12-05). Con la pieza propia, sana y sin compartir, todavía quedaban LISTOS:
+ *   - la señal de otro pin unida al terminal que pide la pieza (el ánodo del LED): dos pines en
+ *     el mismo nodo, o un pin metiendo corriente al LED sin pasar por la resistencia;
+ *   - la misma señal en un terminal que ya va fijo a un riel por dato (el cátodo a GND);
+ *   - el componente unido consigo mismo (ánodo con cátodo);
+ *   - la señal de otro pin en la pata LIBRE de la resistencia: esa pata es la del pin. La vista,
+ *     que así no fusiona, dibujaba el GPIO directo al ánodo, sin resistencia, y el núcleo daba listo.
+ * Ahora: el terminal toca UNA sola conexión, la de su pieza; esa pieza no tiene ninguna otra
+ * conexión (la otra pata queda libre: es la del pin); y los terminales del componente que van
+ * fijos a un riel (`destinoFijo`) no tienen ninguna. Es justo lo que la vista fusiona: lo que el
+ * núcleo da por listo, la vista lo dibuja con la resistencia en el medio.
+ *
+ * Por dato (requisito, `destinoFijo`, tipo de la pieza), nunca por id de componente. Se llama
+ * sólo si ya hay al menos una pieza del tipo en el terminal (si no, el motivo es el de siempre).
+ */
+function topologiaConOtraConexion(
+  proyecto: Proyecto,
+  componente: Componente,
+  compCatalogo: ComponenteCatalogo,
+  terminal: string,
+  patasPorPieza: ReadonlyMap<string, ReadonlySet<string>>,
+): { causa: "con-otra-conexion" } | null {
+  const otra = { causa: "con-otra-conexion" } as const
+  const yo = componente.id
+  // Lo que tiene enfrente cada conexión de `yo` en el terminal `t`, salvo las de `yo` consigo mismo.
+  const ajenasEn = (t: string) =>
+    proyecto.conexiones.flatMap((cx) =>
+      cx.desde.componente === yo && cx.hasta.componente === yo ? [] : cx.desde.componente === yo && cx.desde.terminal === t ? [cx.hasta] : cx.hasta.componente === yo && cx.hasta.terminal === t ? [cx.desde] : [],
+    )
+  // 1. El terminal toca UNA sola conexión ajena, y es la de su pieza (dos piezas, o la señal de
+  //    otro pin al lado de la pieza, ya son otra cosa en el nodo).
+  if (ajenasEn(terminal).length !== 1) return otra
+  // 2. El componente no se une consigo mismo (ánodo con cátodo: el LED en corto).
+  if (proyecto.conexiones.some((cx) => cx.desde.componente === yo && cx.hasta.componente === yo)) return otra
+  // 3. La pieza: sólo esa conexión. Su otra pata es la del pin y no va a ningún otro lado.
+  const [pieza] = patasPorPieza.keys()
+  if (pieza === undefined || proyecto.conexiones.filter((cx) => cx.desde.componente === pieza || cx.hasta.componente === pieza).length !== 1) return otra
+  // 4. Los terminales que van fijos a un riel por dato (el cátodo a GND): ninguna conexión ajena.
+  if (compCatalogo.terminales.some((t) => t.destinoFijo !== undefined && ajenasEn(t.id).length > 0)) return otra
+  return null
 }
 
 /** El id de OTRO componente (distinto de `salvo`) que tiene a `pieza` conectada en un

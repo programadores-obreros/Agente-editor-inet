@@ -35,7 +35,8 @@
 //   - que la regla no excluya al propio LED                    → rojos los controles
 //   - que «puenteada» no mire las dos patas en el mismo ánodo  → rojo ese caso
 //   - que «puenteada» no mire la conexión entre sus patas      → rojo ese caso
-//   - exigir que TODAS las resistencias del LED sean propias   → rojo «una propia alcanza»
+//   - (desde el 2026-12-05 ya NO es mutación: es la regla. Una resistencia que no sirve en el
+//     ánodo bloquea aunque haya otra sana; ver tests/led-topologia-estricta.test.mjs)
 //   - emitir el motivo aunque no haya ninguna resistencia      → rojo «sin resistencia: un solo motivo»
 //   - `severidad: "warning"` en vez de `"blocking"`            → rojos los que miran `listo`
 //   - mirar las conexiones en un solo sentido (en cualquiera de las dos funciones) → rojo «el sentido»
@@ -176,7 +177,12 @@ test("una resistencia con sus dos patas unidas entre sí: no cuenta", () => {
   assert.equal(p.listo(), false)
 })
 
-test("una propia alcanza: el LED que además toca una compartida queda bien, el otro no", () => {
+test("una propia NO alcanza si al lado hay una compartida: los dos LEDs quedan marcados", () => {
+  // REESCRITO el 2026-12-05 (revisión independiente, LED con su resistencia). Antes se llamaba
+  // «una propia alcanza» y afirmaba que led1 quedaba sin motivo. Pero la compartida une el ánodo
+  // de led1 con el de led2: la corriente del pin de led2 entra a led1 sin pasar por su resistencia
+  // propia, y la vista (que con dos resistencias en el ánodo no fusiona) dibujaba el GPIO directo
+  // al ánodo. Una pieza que no sirve en el nodo bloquea aunque haya una sana al lado.
   const p = proyectoNuevo()
   const led1 = p.led("GPIO23")
   const led2 = p.led("GPIO22")
@@ -184,7 +190,10 @@ test("una propia alcanza: el LED que además toca una compartida queda bien, el 
   p.conectar(led1, "anodo", compartida, "a")
   p.conectar(led2, "anodo", compartida, "b")
   p.conectar(led1, "anodo", p.resistencia(), "a")
-  assert.deepEqual(deRequisito(p.motivos(), led1), [], "led1 tiene una resistencia que es sólo suya")
+  const m1 = deRequisito(p.motivos(), led1)
+  assert.equal(m1.length, 1, JSON.stringify(m1))
+  assert.equal(m1[0].datos.causa, "compartida")
+  assert.equal(m1[0].datos.pieza, compartida)
   assert.equal(deRequisito(p.motivos(), led2).length, 1)
   assert.equal(p.listo(), false)
 })
@@ -268,6 +277,12 @@ test("«compartida» es sólo por el terminal que PIDE la resistencia, no por cu
   // asunto de validarConexion, que hoy no existe.)
   // Mi primera versión no tenía este caso, y sacar `r.enTerminal === alla.terminal`
   // de la regla dejaba todo en verde.
+  //
+  // REESCRITO el 2026-12-05 (revisión independiente, LED con su resistencia). Antes afirmaba
+  // que no había NINGÚN motivo: «no es compartida» se leía como «está bien». No lo está: la pata
+  // libre de la resistencia es la del pin, y acá va al cátodo de led2, que está fijo a GND (el
+  // pin en corto a GND, led1 sin corriente). Y el cátodo de led2 tiene algo unido de más. Lo que
+  // este test protege sigue igual: la causa NO es «compartida»; ahora es «con-otra-conexion».
   const p = proyectoNuevo()
   const led1 = p.led("GPIO23")
   const led2 = p.led("GPIO22")
@@ -275,7 +290,12 @@ test("«compartida» es sólo por el terminal que PIDE la resistencia, no por cu
   p.conectar(led1, "anodo", r, "a")
   p.conectar(led2, "catodo", r, "b")
   p.conectar(led2, "anodo", p.resistencia(), "a")
-  assert.deepEqual(p.motivos().filter((m) => m.codigo === "REQUISITO_INSATISFECHO"), [])
+  for (const led of [led1, led2]) {
+    const m = deRequisito(p.motivos(), led)
+    assert.equal(m.length, 1, JSON.stringify(m))
+    assert.equal(m[0].datos.causa, "con-otra-conexion", `${led}: ${JSON.stringify(m)}`)
+  }
+  assert.equal(p.listo(), false)
 })
 
 test("sin resistencia: un solo motivo, el de siempre, sin causa", () => {

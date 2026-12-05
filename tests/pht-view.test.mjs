@@ -268,14 +268,20 @@ test("B6: una Resistencia conectada a DOS LEDs no fusiona con NINGUNO de los dos
   p = aplicar(p, "AsignarPin", { componente: "cmp-0", terminal: "anodo", pin: "GPIO18" })
   p = aplicar(p, "AsignarPin", { componente: "cmp-1", terminal: "anodo", pin: "GPIO19" })
 
+  // REESCRITO el 2026-12-05 (revisión independiente, LED con su resistencia): antes este test
+  // exigía que, sin fusión, el cable del pin fuera DIRECTO al ánodo. Ese dibujo saltea una
+  // resistencia que sí está en la IR: el GPIO pegado al ánodo es justo lo que el LED no puede
+  // tener. Ahora, con una resistencia en el ánodo que no fusiona, no se dibuja cable del pin, y
+  // el núcleo no da el proyecto por listo (lo ambiguo no se dibuja ni se da por bueno).
   const vista = proyectarVista(p, catalogo)
-  const cablePin0 = vista.cables.find((c) => c.id === "cable-pin-cmp-0-anodo")
-  const cablePin1 = vista.cables.find((c) => c.id === "cable-pin-cmp-1-anodo")
-  assert.ok(cablePin0 && cablePin1, `faltan cables de pin: ${JSON.stringify(vista.cables)}`)
-  assert.equal(cablePin0.hasta.componente, "cmp-0", "sin fusión: el cable de pin de cmp-0 sigue yendo directo a SU propio terminal")
-  assert.equal(cablePin0.hasta.terminal, "anodo")
-  assert.equal(cablePin1.hasta.componente, "cmp-1", "sin fusión: el cable de pin de cmp-1 sigue yendo directo a SU propio terminal")
-  assert.equal(cablePin1.hasta.terminal, "anodo")
+  assert.equal(vista.cables.find((c) => c.id === "cable-pin-cmp-0-anodo"), undefined, "sin fusión: ningún cable del pin de cmp-0")
+  assert.equal(vista.cables.find((c) => c.id === "cable-pin-cmp-1-anodo"), undefined, "sin fusión: ningún cable del pin de cmp-1")
+  for (const c of vista.cables) {
+    const tocaPin = [c.desde, c.hasta].some((e) => e.tipo === "pinPlaca")
+    const tocaAnodo = [c.desde, c.hasta].some((e) => e.tipo === "terminal" && e.terminal === "anodo")
+    assert.ok(!(tocaPin && tocaAnodo), `un GPIO va directo a un ánodo: ${c.id}`)
+  }
+  assert.equal(vista.readiness.listo, false, "lo que la vista no dibuja, el núcleo no lo da por listo")
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════

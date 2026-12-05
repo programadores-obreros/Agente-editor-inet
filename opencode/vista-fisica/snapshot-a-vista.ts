@@ -292,6 +292,35 @@ function resolverFusionesSerie(proyecto: Proyecto, catalogo: Catalogo, terminale
   return porAncla
 }
 
+/**
+ * Fix de la revisión del 2026-12-05: los terminales con pin que TIENEN una pieza del tipo que su
+ * `resistencia-serie` pide, pero que no fusionan (pieza compartida, dos piezas, la pata libre unida
+ * a otra cosa). Antes, sin fusión, el cable del pin iba directo al terminal: el GPIO pegado al
+ * ánodo, salteando la resistencia que sí está en la IR. Ese dibujo es falso, así que para estos
+ * terminales no se dibuja cable del pin (el mismo criterio de la llave con transistor: lo ambiguo
+ * no se dibuja), y el núcleo nunca los da por listos (`topologiaConOtraConexion`, en
+ * `nucleo/validar-tecnico.ts`). Sin ninguna pieza conectada el cable directo sigue: ahí es la
+ * verdad (falta la resistencia) y el núcleo lo dice.
+ */
+function anclasConPiezaSinFusion(proyecto: Proyecto, catalogo: Catalogo, terminalesDe: (componenteId: string) => Readonly<Record<string, TerminalVista>>, fusiones: ReadonlyMap<string, FusionSerie>): ReadonlySet<string> {
+  const sinCable = new Set<string>()
+  for (const componente of proyecto.componentes) {
+    for (const req of catalogo.obtenerComponente(componente.tipo)?.requisitos ?? []) {
+      if (req.tipo !== "resistencia-serie" || req.enTerminal === undefined) continue
+      const terminalId = req.enTerminal
+      const clave = claveAncla(componente.id, terminalId)
+      if (fusiones.has(clave) || terminalesDe(componente.id)[terminalId]?.estado !== "asignado") continue
+      const tipoEsperado = tipoEsperadoDeRequisito(req)
+      if (tipoEsperado === null) continue // PFX-2: sin tipo declarado no hay pieza que buscar
+      const tienePieza = proyecto.conexiones.some((cx) =>
+        [[cx.desde, cx.hasta], [cx.hasta, cx.desde]].some(([aca, alla]) => aca?.componente === componente.id && aca.terminal === terminalId && proyecto.componentes.find((c) => c.id === alla?.componente)?.tipo === tipoEsperado),
+      )
+      if (tienePieza) sinCable.add(clave)
+    }
+  }
+  return sinCable
+}
+
 // ════════════════════════════════════════════════════════════════════════════════════
 // CK-HCSR04: el divisor de tensión (requisito `adaptacion-nivel`) se ve como divisor
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -520,6 +549,7 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   // HD-W0-B: qué parejas (terminal-con-pin, instancia-puente) fusionan en una cadena
   // de 3 nodos — ver `resolverFusionesSerie`.
   const fusionesSerie = resolverFusionesSerie(proyecto, catalogo, terminalesDe)
+  const sinCableDelPin = anclasConPiezaSinFusion(proyecto, catalogo, terminalesDe, fusionesSerie)
   // CK-HCSR04: lo mismo para el divisor de un terminal con `adaptacion-nivel`.
   const fusionesDivisor = resolverFusionesDivisor(proyecto, catalogo, terminalesDe)
   const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor)
@@ -579,6 +609,8 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
         // serie), nunca del terminal: ese cable directo es justo lo que el divisor evita.
         const divisor = fusionesDivisor.get(claveAncla(componente.id, terminalId))
         const hastaPin = divisor ? extremo(divisor.serieId, divisor.serieLibre) : fusion ? extremo(fusion.resistenciaId, fusion.terminalLibre) : extremoTerminal
+        // Fix del 2026-12-05: con una resistencia en la IR que no fusiona, nunca el GPIO directo al terminal.
+        if (!divisor && sinCableDelPin.has(claveAncla(componente.id, terminalId))) continue
         cables.push({ id: `cable-pin-${componente.id}-${terminalId}`, desde: extremoPin, hasta: hastaPin, camino })
         if (divisor) {
           cables.push({ id: `cable-conexion-${divisor.conexionSerieId}`, desde: extremo(divisor.serieId, divisor.serieConectado), hasta: extremo(divisor.componenteId, divisor.terminalId), camino })
