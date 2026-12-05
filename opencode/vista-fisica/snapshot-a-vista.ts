@@ -26,6 +26,7 @@
 
 import type { Proyecto, Componente, ComportamientoRegla } from "../nucleo/ir.ts"
 import type { Catalogo, Terminal, Requisito } from "../nucleo/catalogo.ts"
+import { RIELES_DE_PULL } from "../nucleo/catalogo.ts"
 import type { RegistroPin, Placa } from "../nucleo/placas.ts"
 import type { Motivo } from "../nucleo/motivos.ts"
 import { crearConocimiento, type ComponentKnowledge } from "../conocimiento/conocimiento.ts"
@@ -397,10 +398,87 @@ function resolverFusionesDivisor(proyecto: Proyecto, catalogo: Catalogo, termina
   return porAncla
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════
+// LDR suelta (tanda 3): la fija de un divisor (requisito `resistencia-pull`) se ve colgada
+// del punto medio, con su otra pata al riel que dice el requisito
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Un terminal CON pin asignado que declara `resistencia-pull` y la ÚNICA instancia que lo cumple.
+ * A diferencia de la serie del LED, el pin NO sale de la pata libre de la resistencia: sale del
+ * terminal mismo (el punto medio del divisor), la resistencia cuelga de ese punto y su pata libre va
+ * al riel `hacia`. Ese cable al riel no es una `Conexion` de la IR: es lo que el requisito significa,
+ * leído del MISMO dato que la admisión chequea contra la curva (`Requisito.spec.hacia`), así que el
+ * dibujo y el sentido de la regla no pueden contradecirse.
+ */
+interface FusionPull {
+  readonly componenteId: string
+  readonly terminalId: string
+  readonly resistenciaId: string
+  readonly terminalConectado: string
+  readonly terminalLibre: string
+  readonly conexionId: string
+  readonly hacia: "GND" | "VLOGICA"
+  readonly ohmios: unknown
+  readonly requisito: Requisito["tipo"]
+}
+
+/**
+ * Mismo criterio fail-closed que `resolverFusionesSerie`, por dato, nunca por id de pieza. NINGUNA
+ * fusión si: el terminal no tiene pin; `hacia` no es un riel de `RIELES_DE_PULL`; no hay
+ * EXACTAMENTE una `Conexion` entre el terminal y una instancia del tipo esperado; esa instancia no
+ * es un puente de dos patas; o participa en alguna otra `Conexion`. Sin fusión la resistencia se
+ * dibuja suelta, sin ir a ningún riel: nunca se dibuja un divisor que la IR no tiene (y el núcleo
+ * ya avisa por qué con su motivo).
+ */
+function resolverFusionesPull(proyecto: Proyecto, catalogo: Catalogo, terminalesDe: (componenteId: string) => Readonly<Record<string, TerminalVista>>): ReadonlyMap<string, FusionPull> {
+  const porAncla = new Map<string, FusionPull>()
+  for (const componente of proyecto.componentes) {
+    const compCatalogo = catalogo.obtenerComponente(componente.tipo)
+    if (!compCatalogo) continue
+    for (const req of compCatalogo.requisitos) {
+      if (req.tipo !== "resistencia-pull" || req.enTerminal === undefined) continue
+      const terminalId = req.enTerminal
+      if (terminalesDe(componente.id)[terminalId]?.estado !== "asignado") continue
+      const hacia = RIELES_DE_PULL.find((r) => r === req.spec.hacia)
+      if (hacia === undefined) continue
+      const tipoEsperado = tipoEsperadoDeRequisito(req)
+      if (tipoEsperado === null) continue
+      const candidatas = proyecto.conexiones.filter((cx) => {
+        const propio = cx.desde.componente === componente.id && cx.desde.terminal === terminalId ? cx.desde : cx.hasta.componente === componente.id && cx.hasta.terminal === terminalId ? cx.hasta : null
+        if (!propio) return false
+        const otro = propio === cx.desde ? cx.hasta : cx.desde
+        return proyecto.componentes.find((c) => c.id === otro.componente)?.tipo === tipoEsperado
+      })
+      const conexion = candidatas.length === 1 ? candidatas[0] : undefined
+      if (!conexion) continue
+      const extremoR = conexion.desde.componente === componente.id && conexion.desde.terminal === terminalId ? conexion.hasta : conexion.desde
+      const instanciaR = proyecto.componentes.find((c) => c.id === extremoR.componente)
+      const terminalesR = instanciaR ? (catalogo.obtenerComponente(instanciaR.tipo)?.terminales ?? []) : []
+      const libre = terminalesR.length === 2 ? terminalesR.find((t) => t.id !== extremoR.terminal) : undefined
+      if (!instanciaR || !libre) continue
+      if (proyecto.conexiones.filter((cx) => cx.desde.componente === instanciaR.id || cx.hasta.componente === instanciaR.id).length !== 1) continue
+      porAncla.set(claveAncla(componente.id, terminalId), {
+        componenteId: componente.id,
+        terminalId,
+        resistenciaId: instanciaR.id,
+        terminalConectado: extremoR.terminal,
+        terminalLibre: libre.id,
+        conexionId: conexion.id,
+        hacia,
+        ohmios: req.spec.valor?.unidad === "ohm" ? req.spec.valor.valor : undefined,
+        requisito: req.tipo,
+      })
+    }
+  }
+  return porAncla
+}
+
 /**
  * Una pieza que existe por el REQUISITO de otra y que el dibujo funde con ella: la resistencia
- * en serie del LED (HD-W0-B) o cada una de las dos del divisor (CK-HCSR04). Es lo que consumen
- * la adyacencia, la zona y el valor en ohmios: una sola lista, en el orden en que se dibujan.
+ * en serie del LED (HD-W0-B), cada una de las dos del divisor (CK-HCSR04) o la fija de un divisor
+ * `resistencia-pull` (LDR suelta). Es lo que consumen la adyacencia, la zona y el valor en ohmios:
+ * una sola lista, en el orden en que se dibujan.
  */
 interface PiezaAuxiliar {
   readonly piezaId: string
@@ -409,13 +487,14 @@ interface PiezaAuxiliar {
   readonly ohmios: unknown
 }
 
-function piezasAuxiliares(fusionesSerie: ReadonlyMap<string, FusionSerie>, fusionesDivisor: ReadonlyMap<string, FusionDivisor>): readonly PiezaAuxiliar[] {
+function piezasAuxiliares(fusionesSerie: ReadonlyMap<string, FusionSerie>, fusionesDivisor: ReadonlyMap<string, FusionDivisor>, fusionesPull: ReadonlyMap<string, FusionPull>): readonly PiezaAuxiliar[] {
   const lista: PiezaAuxiliar[] = []
   for (const f of fusionesSerie.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
   for (const f of fusionesDivisor.values()) {
     lista.push({ piezaId: f.serieId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosSerie })
     lista.push({ piezaId: f.masaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmiosMasa })
   }
+  for (const f of fusionesPull.values()) lista.push({ piezaId: f.resistenciaId, anclaId: f.componenteId, requisito: f.requisito, ohmios: f.ohmios })
   return lista
 }
 
@@ -522,7 +601,9 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   const fusionesSerie = resolverFusionesSerie(proyecto, catalogo, terminalesDe)
   // CK-HCSR04: lo mismo para el divisor de un terminal con `adaptacion-nivel`.
   const fusionesDivisor = resolverFusionesDivisor(proyecto, catalogo, terminalesDe)
-  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor)
+  // LDR suelta: la fija de un terminal con `resistencia-pull`.
+  const fusionesPull = resolverFusionesPull(proyecto, catalogo, terminalesDe)
+  const auxiliares = piezasAuxiliares(fusionesSerie, fusionesDivisor, fusionesPull)
 
   // Corrección pedagógica del orquestador (diseño §2, "si visualmente sigue
   // pareciendo colgante → FAIL, aunque los tests estén en verde", verificado real en
@@ -556,7 +637,11 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   /** CK-HCSR04: el terminal de potencia que es la masa de ESTA placa (`destinosDeRiel.GND`), con
    * el rol que la placa le declara (igual que `potenciaDe`: sin rol declarado no se inventa uno). */
   function potenciaDeMasa(): { readonly id: string; readonly etiqueta: string; readonly anclasWokwi: readonly string[]; readonly rol: RolDePotencia } | null {
-    const id = placaCatalogo?.destinosDeRiel?.GND
+    return potenciaDeRiel("GND")
+  }
+  /** LDR suelta: lo mismo para cualquier riel de la placa (el `hacia` de una fija). */
+  function potenciaDeRiel(riel: keyof Placa["destinosDeRiel"]): { readonly id: string; readonly etiqueta: string; readonly anclasWokwi: readonly string[]; readonly rol: RolDePotencia } | null {
+    const id = placaCatalogo?.destinosDeRiel?.[riel]
     if (placaId === null || id === undefined) return null
     const declarado = conocimiento.terminalesDePotencia(placaId).find((t) => t.id === id)
     if (!declarado) return null
@@ -594,6 +679,14 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
           const hasta = extremo(fusion.componenteId, fusion.terminalId)
           cables.push({ id: `cable-conexion-${fusion.conexionId}`, desde, hasta, camino })
           conexionesFusionadasEmitidas.add(fusion.conexionId)
+        }
+        // LDR suelta: el pin ya salió del terminal (el punto medio); la fija cuelga de ahí y su
+        // pata libre va al riel que dice el requisito (`spec.hacia`), no a uno escrito acá.
+        const pull = fusionesPull.get(claveAncla(componente.id, terminalId))
+        if (pull) {
+          cables.push({ id: `cable-conexion-${pull.conexionId}`, desde: extremo(pull.resistenciaId, pull.terminalConectado), hasta: extremo(pull.componenteId, pull.terminalId), camino })
+          cables.push({ id: `cable-pull-${pull.resistenciaId}`, desde: extremo(pull.resistenciaId, pull.terminalLibre), hasta: { tipo: "rielFijo", destino: pull.hacia, potencia: potenciaDeRiel(pull.hacia) }, camino })
+          conexionesFusionadasEmitidas.add(pull.conexionId)
         }
       } else if (terminalVista.estado === "rielFijo") {
         cables.push({ id: `cable-riel-${componente.id}-${terminalId}`, desde: extremoTerminal, hasta: { tipo: "rielFijo", destino: terminalVista.destino, potencia: potenciaDe(componente, terminalId) }, camino })

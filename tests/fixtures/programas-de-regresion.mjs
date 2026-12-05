@@ -88,6 +88,44 @@ function proyectos(verdadero) {
 }
 
 /**
+ * LDR suelta (corte 2 de la tanda 3, 2026-12-05): las mismas huellas para los programas CON lectura
+ * analógica que ya generaban antes de la LDR (el potenciómetro, que necesita una revisión INYECTADA
+ * porque la real no está firmada). La revisión inyectada se arma con el `REVISIONES_DEL_ANEXO` de
+ * `repo`, así que el mismo código sirve contra la copia del commit anterior (ab776fd, `git archive`).
+ */
+export async function huellasDeLaLecturaAnalogica(repo) {
+  const { CONOCIMIENTO_ACTIVO: K } = await import(join(repo, "opencode/conocimiento/conocimiento-activo.ts"))
+  const { REVISIONES_DEL_ANEXO } = await import(join(repo, "opencode/conocimiento/admision.ts"))
+  const { crearProyecto } = await import(join(repo, "opencode/nucleo/cargador.ts"))
+  const { ejecutarOperacion } = await import(join(repo, "opencode/nucleo/operaciones.ts"))
+  const { generarPrograma } = await import(join(repo, "opencode/codegen/programa.ts"))
+  const revisiones = { placas: REVISIONES_DEL_ANEXO.placas, componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: "potenciometro", placa: ESP32, revisadoPor: "revisión de prueba de regresión", evidencia: "inyectada, no firmada" }] }
+  const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
+  const casos = Object.fromEntries(
+    [
+      [">", 50, "GPIO34"],
+      ["<", 20, "GPIO35"],
+      [">=", 12.25, "GPIO36"],
+      ["<=", 0.3, "GPIO39"],
+    ].map(([comparador, valor, pin]) => [`potenciometro-${comparador}-${valor}`, sensorYLed(ESP32, "potenciometro", pin, "GPIO4", { capacidad: "posicion", comparador, umbral: PCT(valor) })]),
+  )
+  const huellas = {}
+  for (const [nombre, ops] of Object.entries(casos)) {
+    let p = crearProyecto({ catalogoVersion: K.catalogo.version, catalogoHash: K.catalogo.hash, generadorId: () => `regresion-${nombre}`, ahora: () => "2026-01-01T00:00:00.000Z" })
+    for (const [i, [tipo, payload]] of ops.entries()) {
+      const r = ejecutarOperacion(p, { idOperacion: `op-${i}`, actor: "agente", baseRevision: p.revision, tipo, payload }, K.catalogo)
+      if (!r.ok) throw new Error(`${nombre}, ${tipo}: ${JSON.stringify(r.motivos)}`)
+      p = r.proyecto
+    }
+    const g = generarPrograma(p, K, { revisiones })
+    huellas[nombre] = g.ok
+      ? createHash("sha256").update(`${g.archivos["src/main.cpp"]}\u0000${g.archivos["platformio.ini"]}`.replaceAll(K.catalogo.hash, "<catalogo>")).digest("hex")
+      : `error: ${g.error.codigo}`
+  }
+  return huellas
+}
+
+/**
  * `{ nombre: sha256(main.cpp + "\0" + platformio.ini) }` de cada proyecto, generado con el código y
  * el anexo REAL de `repo`. Las huellas no llevan el hash del catálogo: el corte 1 lo cambió a
  * propósito y el encabezado del programa lo nombra. Un proyecto que no genera deja su error.

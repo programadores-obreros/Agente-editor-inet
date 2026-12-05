@@ -199,9 +199,12 @@ function catalogoCon(componentes) {
   return construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
 }
 
+// REESCRITO A PROPÓSITO (LDR suelta, 2026-12-05): usaba «resistencia-pull» como el requisito sin
+// evaluador. Ese corte le dio evaluador, así que el caso pasó a «componente-auxiliar», que sigue sin
+// él. Lo que se fija es lo mismo: un tipo que el motor no evalúa apaga `electrico`.
 test("F7 sensibilidad: un requisito sin evaluador apaga `electrico` (no se finge validación)", () => {
   const led = COMPONENTES_CATALOGO_MINIMO.find((c) => c.id === "led")
-  const ledConPull = { ...led, requisitos: [...led.requisitos, { tipo: "resistencia-pull", enTerminal: "anodo", spec: {} }] }
+  const ledConPull = { ...led, requisitos: [...led.requisitos, { tipo: "componente-auxiliar", enTerminal: "anodo", spec: {} }] }
   const otro = crearConocimiento(catalogoCon(COMPONENTES_CATALOGO_MINIMO.map((c) => (c.id === "led" ? ledConPull : c))))
   const informe = admitirComponente(otro, "led")
   assert.equal(informe.flags.electrico, false)
@@ -341,6 +344,11 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // Lectura analógica, corte 1 (catálogo 2.11.0, 2026-12-04): se AGREGÓ al final la entrada del
 // `potenciometro`, con `electrico` y `officiallySupported` en `false` y un solo problema: «sin
 // revisión eléctrica humana». El script sólo escribía si las entradas anteriores salían idénticas.
+//
+// Lectura analógica, corte 2 (catálogo 2.12.0, 2026-12-05): se AGREGÓ al final la entrada de la
+// `ldr`, con `semantico` en `true` (su curva sube y su fija va a GND: el chequeo del montaje pasa),
+// `electrico` y `officiallySupported` en `false` y un solo problema: «sin revisión eléctrica
+// humana». Mismo script: sólo escribía si las entradas anteriores salían idénticas.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)
