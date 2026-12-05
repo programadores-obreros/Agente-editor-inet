@@ -95,10 +95,19 @@
 // con la restricción nueva quitada de los pines dio exactamente el hash fijado de la 2.9.0; no se
 // copió de un test en rojo.
 
+// 2.11.0 — Lectura analógica, corte 1 (tanda 3 de la meta de 30 piezas; decisiones del dueño del
+// 2026-12-04, D2 y D3): la lectura de una capacidad puede ser `analogica` (terminal + curva), el
+// registro `CURVAS_ANALOGICAS` entra al hash y se agrega `potenciometro`. `componentesShippeados`
+// suma el potenciómetro; `oficiales` NO cambia a propósito: no tiene revisión eléctrica humana
+// firmada, y sin ella la admisión no lo da por oficial. `anterior` pasa a ser 2.10.0. El hash se
+// calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta sin el
+// potenciómetro y sin el registro de curvas dio exactamente el hash fijado de la 2.10.0; no se
+// copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.10.0",
-  hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  version: "2.11.0",
+  hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" }),
+  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
 })

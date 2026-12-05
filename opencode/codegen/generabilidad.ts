@@ -20,7 +20,8 @@ import { admitirPlaca, REVISIONES_DEL_ANEXO, type RevisionesElectricas } from ".
 import type { BackendDeProtocolo } from "./protocolos.ts"
 import { BACKENDS_DE_PROTOCOLO } from "./protocolos.ts"
 import type { BackendDeEscritura } from "./escrituras.ts"
-import { admisionDeTipoEnPlaca, resolverEscritura, resolverLectura, type CodigoErrorCodegen } from "./programa.ts"
+import type { BackendDeConversor } from "./conversores.ts"
+import { admisionDeTipoEnPlaca, resolverConversor, resolverEscritura, resolverLectura, type CodigoErrorCodegen } from "./programa.ts"
 
 export interface OpcionesGenerabilidad {
   /** Revisiones eléctricas a consultar; por defecto, el anexo (las mismas que usa `generarPrograma`). */
@@ -29,6 +30,8 @@ export interface OpcionesGenerabilidad {
   readonly protocolos?: Readonly<Record<string, BackendDeProtocolo>>
   /** Backends de escritura por protocolo; por defecto, los de `escrituras.ts`. */
   readonly escrituras?: Readonly<Record<string, readonly BackendDeEscritura[]>>
+  /** Backends de lectura analógica por conversor; por defecto, los de `conversores.ts`. */
+  readonly conversores?: readonly BackendDeConversor[]
 }
 
 export interface PlacaGenerable {
@@ -54,8 +57,8 @@ export interface SoporteDelBackend {
 
 export interface CapacidadGenerable {
   readonly capacidad: string
-  /** El backend sabe leerla: `mecanismo` "protocolo" (con su `protocolo`) o "nivel" (topología). */
-  readonly lectura: SoporteDelBackend & { readonly mecanismo: "protocolo" | "nivel" | null; readonly protocolo: string | null }
+  /** El backend sabe leerla: `mecanismo` "protocolo" (con su `protocolo`), "nivel" (topología) o "analogica" (con el conversor de la placa). */
+  readonly lectura: SoporteDelBackend & { readonly mecanismo: "protocolo" | "nivel" | "analogica" | null; readonly protocolo: string | null }
   /** Placas donde esta capacidad llega hoy a un programa compilable. */
   readonly generableEn: readonly string[]
 }
@@ -105,10 +108,17 @@ export function generabilidad(conocimiento: ComponentKnowledge, opciones: Opcion
 
     const capacidades: CapacidadGenerable[] = componente.capacidades.map((capacidad) => {
       const r = resolverLectura(conocimiento, componente, capacidad, backends)
-      const lectura = r.ok
-        ? { ...soportada(), mecanismo: r.valor.kind, protocolo: r.valor.kind === "protocolo" ? r.valor.protocolo : null }
-        : { soportada: false, codigo: r.falla.codigo, datos: r.falla.datos, mecanismo: null, protocolo: null }
-      return { capacidad: capacidad.id, lectura, generableEn: lectura.soportada ? admitidoEn : [] }
+      if (!r.ok) return { capacidad: capacidad.id, lectura: { soportada: false, codigo: r.falla.codigo, datos: r.falla.datos, mecanismo: null, protocolo: null }, generableEn: [] }
+      if (r.valor.kind !== "analogica") return { capacidad: capacidad.id, lectura: { ...soportada(), mecanismo: r.valor.kind, protocolo: r.valor.kind === "protocolo" ? r.valor.protocolo : null }, generableEn: admitidoEn }
+      // Lectura analógica (corte 2): el conversor es de cada placa, igual que el temporizador de una
+      // escritura. Se resuelve PARA CADA placa donde el tipo está admitido; si en ninguna, por qué no
+      // en la primera (o, sin ninguna placa admitida, sin placa).
+      const contexto = { tipo: componente.id, capacidad: capacidad.id }
+      const porPlacaAdmitida = admitidoEn.map((id) => ({ placa: id, c: resolverConversor(conocimiento.placa(id), contexto, opciones.conversores) }))
+      const generableEn = porPlacaAdmitida.filter((x) => x.c.ok).map((x) => x.placa)
+      const referencia = porPlacaAdmitida.find((x) => x.c.ok)?.c ?? porPlacaAdmitida[0]?.c ?? resolverConversor(undefined, contexto, opciones.conversores)
+      const soporte: SoporteDelBackend = referencia.ok ? soportada() : { soportada: false, codigo: referencia.falla.codigo, datos: referencia.falla.datos }
+      return { capacidad: capacidad.id, lectura: { ...soporte, mecanismo: "analogica" as const, protocolo: null }, generableEn }
     })
 
     // Codegen servo: una escritura puede depender de la placa (el temporizador es de cada familia),

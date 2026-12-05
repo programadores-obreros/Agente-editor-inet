@@ -69,6 +69,19 @@ export function recorteDeId(id: string): string {
 }
 
 /**
+ * F-09: el lugar de un componente entre los de su mismo tipo, en el orden de `Proyecto.componentes`
+ * (1 el primero; 0 si el id no está). Con esto la vista física nombra «LED 2», y el generador nombra
+ * lo que imprime por el puerto serie (lectura analógica, corte 4): una sola regla para los dos, así
+ * el alumno ve el mismo nombre en el dibujo y en el monitor.
+ */
+export function ordinalPorTipo(componentes: readonly { readonly id: string; readonly tipo: string }[], id: string): number {
+  const indice = componentes.findIndex((c) => c.id === id)
+  if (indice < 0) return 0
+  const tipo = componentes[indice]?.tipo
+  return componentes.slice(0, indice + 1).filter((c) => c.tipo === tipo).length
+}
+
+/**
  * Orden ESTABLE de ids locales por su número (no por orden de aparición ni
  * lexicográfico puro: "cmp-2" < "cmp-10" numéricamente, aunque "cmp-10" < "cmp-2"
  * como string). Ningún id de la IR tiene identidad posicional (a diferencia de

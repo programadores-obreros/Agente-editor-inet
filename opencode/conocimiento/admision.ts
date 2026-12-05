@@ -18,10 +18,10 @@
 //
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
-import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
+import type { Cantidad, ComponenteCatalogo, LecturaAnalogica, PuntoDeCurva, Requisito } from "../nucleo/catalogo.ts"
 import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
-import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
+import { AVISOS_DE_COMPONENTE, CLASES, CURVAS_ANALOGICAS, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
 import { etiquetaDeEstadoObjetivo, etiquetaDePropiedad, textoDeAvisoDeComponente } from "./anexos/pedagogia-es-AR.ts"
 import { PINES_VERIFICADOS_WOKWI } from "./anexos/golden-wokwi.ts"
@@ -200,6 +200,47 @@ function chequearRequisito(componente: ComponenteCatalogo, requisito: Requisito,
   return ok
 }
 
+/**
+ * Lectura analógica (tanda 3, forma B): qué no cierra en una lectura `analogica` declarada. Vacío =
+ * está bien. Lo que se exige:
+ * - el terminal es una ENTRADA ANALÓGICA (el conversor lee una tensión; un terminal digital iría a
+ *   un pin sin conversor);
+ * - no trae campos de un protocolo (protocolo, disparo, tiempos): una lectura que es las dos cosas
+ *   no se sabe cómo leerla;
+ * - la curva es de una forma registrada (`CURVAS_ANALOGICAS`) y, para `proporcional`, trae dos
+ *   puntos con la escala entre 0 y 1, en escalas distintas y con valores distintos (si no, no es
+ *   una recta: no se puede decir qué escala corresponde a un umbral), y cada valor está en la
+ *   magnitud y la unidad de la capacidad (la curva entrega ESA capacidad, no otra).
+ */
+function problemasDeLecturaAnalogica(capacidad: ComponenteCatalogo["capacidades"][number], lectura: LecturaAnalogica, terminal: ComponenteCatalogo["terminales"][number] | undefined): readonly string[] {
+  const problemas: string[] = []
+  if (terminal !== undefined && (terminal.electrica !== "analogica" || terminal.direccion !== "entrada")) problemas.push(`la lectura analógica apunta a un terminal que no es una entrada analógica "${terminal.id}"`)
+  const declarada = lectura as unknown as Readonly<Record<string, unknown>>
+  for (const campo of ["protocolo", "terminalDeDisparo", "periodoMinimo", "esperaTrasEncendido"]) {
+    if (declarada[campo] !== undefined) problemas.push(`la lectura analógica trae un campo de protocolo ("${campo}")`)
+  }
+  const curva: unknown = lectura.curva
+  const forma = typeof curva === "object" && curva !== null ? (curva as { forma?: unknown }).forma : undefined
+  if (typeof forma !== "string" || !Object.hasOwn(CURVAS_ANALOGICAS, forma)) {
+    problemas.push(`la curva de la lectura analógica es de una forma desconocida "${String(forma)}"`)
+    return problemas
+  }
+  const puntos: unknown = (curva as { puntos?: unknown }).puntos
+  const lista: readonly unknown[] = Array.isArray(puntos) ? puntos : []
+  const puntoValido = (p: unknown): p is PuntoDeCurva => {
+    if (typeof p !== "object" || p === null) return false
+    const { escala, valor } = p as { escala?: unknown; valor?: unknown }
+    return typeof escala === "number" && Number.isFinite(escala) && escala >= 0 && escala <= 1 && esCantidadValida(valor) && (valor as Cantidad).magnitud === capacidad.magnitud && (valor as Cantidad).unidad === capacidad.unidad
+  }
+  if (lista.length !== 2 || !lista.every(puntoValido)) {
+    problemas.push("la curva proporcional no trae dos puntos con la escala entre 0 y 1 y el valor en la magnitud y la unidad de la capacidad")
+    return problemas
+  }
+  const [a, b] = lista as readonly PuntoDeCurva[]
+  if (a!.escala === b!.escala || a!.valor.valor === b!.valor.valor) problemas.push("la curva proporcional no es una recta: sus dos puntos tienen la misma escala o el mismo valor")
+  return problemas
+}
+
 export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string, revisiones: RevisionesElectricas = REVISIONES_DEL_ANEXO): InformeDeAdmision {
   const problemas: string[] = []
   const componente = conocimiento.tipoComponente(tipo)
@@ -246,7 +287,14 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
     if (lectura !== undefined) {
       const terminal = componente.terminales.find((t) => t.id === lectura.terminal)
       if (!terminal || !terminal.asignable) fallaSemantica(`capacidad "${c.id}": la lectura apunta a un terminal inexistente o no asignable "${lectura.terminal}"`)
-      if (!(MECANISMOS_DE_LECTURA as readonly string[]).includes(lectura.mecanismo)) fallaSemantica(`capacidad "${c.id}": mecanismo de lectura desconocido "${lectura.mecanismo}"`)
+      const mecanismo: string = lectura.mecanismo
+      if (!(MECANISMOS_DE_LECTURA as readonly string[]).includes(mecanismo)) fallaSemantica(`capacidad "${c.id}": mecanismo de lectura desconocido "${mecanismo}"`)
+      else if (lectura.mecanismo === "analogica") {
+        for (const texto of problemasDeLecturaAnalogica(c, lectura, terminal)) fallaSemantica(`capacidad "${c.id}": ${texto}`)
+        continue
+      }
+      // Desde acá, una lectura por protocolo (la única otra forma registrada).
+      if (lectura.mecanismo !== "protocolo") continue
       if (!Object.hasOwn(PROTOCOLOS_DE_LECTURA, lectura.protocolo)) fallaSemantica(`capacidad "${c.id}": protocolo de lectura desconocido "${lectura.protocolo}"`)
       // CK-HCSR04: el terminal de disparo lo maneja el microcontrolador: tiene que existir, ir a
       // un pin, ser de salida y no ser el mismo por el que llega la respuesta.

@@ -18,7 +18,7 @@ import type { ComportamientoRegla } from "./ir.ts"
 import type { Motivo } from "./motivos.ts"
 import { canonicalizar, clonarProfundo, congelarProfundo } from "./canonico.ts"
 import type { AVISOS_DE_COMPONENTE, CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
-import { PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
+import { CURVAS_ANALOGICAS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // Tipos (T_diseno_consolidado.md §4.1)
@@ -76,6 +76,17 @@ export interface TerminalDatos {
    */
   readonly pullUpExterno?: boolean
   /**
+   * Lectura analógica (decisión del dueño, 2026-12-05: «sí a las cuatro del potenciómetro y la
+   * LDR»): el terminal sólo puede ir a un pin que NO se puede manejar como salida
+   * (`RegistroPin.capacidades.salidaDigital` en `false`). Es un hecho de la pieza: el cursor de un
+   * potenciómetro puede quedar pegado a un extremo, y si el pin quedara como salida por error (un
+   * programa equivocado, otra regla) el pin y el riel se pelearían sin ninguna resistencia en el
+   * medio. En un pin que no puede ser salida eso no pasa nunca. Lo consume `evaluarRestriccionesPin`
+   * (`PIN_CON_SALIDA`, bloqueante), mirando la CAPACIDAD del pin, nunca su número.
+   * `undefined`/`false` = cualquier pin que acepte el terminal.
+   */
+  readonly requierePinSinSalida?: boolean
+  /**
    * CK-HCSR04: el terminal ENTREGA en alto la tensión del terminal de alimentación de la MISMA
    * pieza que se nombra acá (su `id`). Es un hecho de la pieza: un módulo que se alimenta con
    * 5 V y saca su señal con esa misma tensión. Cuánto es en volts depende de la placa (a qué
@@ -128,7 +139,10 @@ function derivarAsignable(terminal: TerminalDatos): boolean {
  * la condición se evalúa verdadera o falsa) o INVÁLIDA, que no es «falso»: no satisface la
  * condición, invalida la lectura anterior y lleva al actuador de esa regla a su reposo.
  */
-export interface LecturaDeCapacidad {
+export type LecturaDeCapacidad = LecturaPorProtocolo | LecturaAnalogica
+
+/** Lectura por un protocolo de `PROTOCOLOS_DE_LECTURA` (un DHT, el ultrasónico). */
+export interface LecturaPorProtocolo {
   /** Terminal asignable por el que llega la capacidad. */
   readonly terminal: string
   /**
@@ -137,12 +151,45 @@ export interface LecturaDeCapacidad {
    * `pulso-eco`). Ausente = el protocolo inicia y lee por el mismo `terminal`.
    */
   readonly terminalDeDisparo?: string
-  readonly mecanismo: (typeof MECANISMOS_DE_LECTURA)[number]
+  readonly mecanismo: Extract<(typeof MECANISMOS_DE_LECTURA)[number], "protocolo">
   readonly protocolo: keyof typeof PROTOCOLOS_DE_LECTURA
   /** Intervalo mínimo entre lecturas (magnitud `tiempo`). */
   readonly periodoMinimo?: Cantidad
   /** Espera mínima después del encendido antes de la primera instrucción (magnitud `tiempo`). */
   readonly esperaTrasEncendido?: Cantidad
+}
+
+/**
+ * Lectura analógica (tanda 3, forma B del diseño del 2026-12-04): la pieza entrega una tensión en
+ * `terminal` y declara qué significa con una curva (`CURVAS_ANALOGICAS`). Cómo la convierte en un
+ * número cada placa NO va acá: es del generador (un conversor por placa). Sin tiempos: una lectura
+ * analógica no tiene trama ni espera de protocolo.
+ */
+export interface LecturaAnalogica {
+  /** Terminal asignable, analógico y de entrada, por el que llega la tensión. */
+  readonly terminal: string
+  readonly mecanismo: Extract<(typeof MECANISMOS_DE_LECTURA)[number], "analogica">
+  readonly curva: CurvaAnalogica
+}
+
+export type CurvaAnalogica = CurvaProporcional
+
+/**
+ * Un punto de una curva sobre la escala del conversor: en la escala `escala` (fracción del tope,
+ * de 0 a 1) la capacidad vale `valor` (en la magnitud y la unidad de la capacidad).
+ */
+export interface PuntoDeCurva {
+  readonly escala: number
+  readonly valor: Cantidad
+}
+
+/**
+ * `proporcional` (`CURVAS_ANALOGICAS`): la capacidad es lineal en la escala, por los dos puntos.
+ * Fuera del tramo entre los dos, la recta sigue (la escala no se recorta acá).
+ */
+export interface CurvaProporcional {
+  readonly forma: Extract<keyof typeof CURVAS_ANALOGICAS, "proporcional">
+  readonly puntos: readonly [PuntoDeCurva, PuntoDeCurva]
 }
 
 export interface Capacidad {
@@ -410,6 +457,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePwm: terminal.requierePwm,
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
+    requierePinSinSalida: terminal.requierePinSinSalida,
     nivelDeSalida: terminal.nivelDeSalida,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
@@ -455,6 +503,9 @@ export function proyeccionSemanticaCatalogo(datos: DatosCatalogo): unknown {
     protocolosDeLectura: PROTOCOLOS_DE_LECTURA,
     // Codegen servo: ídem para lo que significa cada protocolo de `ComponenteDatos.escritura`.
     protocolosDeEscritura: PROTOCOLOS_DE_ESCRITURA,
+    // Lectura analógica (tanda 3): ídem para lo que significa cada forma de curva de una lectura
+    // `analogica`.
+    curvasAnalogicas: CURVAS_ANALOGICAS,
   }
 }
 
@@ -825,6 +876,21 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
       severidad: "blocking",
       clasificacion: "representable",
       datos: { pin: pin.id, terminal: terminal.id, restriccion: "strappingVddSdio" satisfies Restriccion },
+    })
+  }
+
+  // Lectura analógica (decisión del dueño, 2026-12-05): un terminal que pide un pin sin salida
+  // (el cursor de un potenciómetro) no va a un pin que el programa pueda manejar como salida.
+  // Dato del terminal × capacidad del pin, nunca un número de pin. `representable`, como todos. Sólo
+  // en un pin que el terminal acepta: en uno que no, ya está `CAPACIDAD_PIN_INCOMPATIBLE` y esto
+  // sería un segundo motivo para lo mismo (la regla de arriba: nunca duplicarlo).
+  if (terminal.requierePinSinSalida && pin.capacidades.salidaDigital && asignarPin(terminal, pin) === null) {
+    motivos.push({
+      codigo: "PIN_CON_SALIDA",
+      categoria: "tecnica",
+      severidad: "blocking",
+      clasificacion: "representable",
+      datos: { pin: pin.id, terminal: terminal.id },
     })
   }
 

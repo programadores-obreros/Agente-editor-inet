@@ -31,6 +31,7 @@ import type { Motivo } from "../nucleo/motivos.ts"
 import { crearConocimiento, type ComponentKnowledge } from "../conocimiento/conocimiento.ts"
 import { validarProyecto, derivarReadiness } from "../nucleo/validar.ts"
 import { valorBooleanoDeCondicion } from "../nucleo/estado-booleano.ts"
+import { ordinalPorTipo } from "../nucleo/id.ts"
 // Component System Foundation #1 (F5): datos de render y textos salen de los ANEXOS de
 // `conocimiento/` (representación, pedagogía es-AR), no del núcleo semántico.
 import { nombreWokwiDePin, ELEMENTO_WOKWI_POR_TIPO, ELEMENTO_WOKWI_POR_PLACA, TERMINAL_WOKWI_POR_TIPO, ATRIBUTOS_POR_TIPO, ESCALA_WOKWI_POR_PLACA, ANCLAS_EQUIVALENTES_WOKWI_POR_TIPO, POTENCIA_WOKWI_POR_PLACA } from "../conocimiento/anexos/representacion.ts"
@@ -480,8 +481,8 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
   // Fase 3, Wave 0 (F-09): ordinal ESTABLE por tipo — el PRIMER componente de un tipo
   // dado nunca lleva sufijo ("LED"), el segundo del MISMO tipo sí ("LED 2"), etc. En
   // el orden de `Proyecto.componentes` (nunca reordenado): el mismo criterio
-  // determinista que ya usa el resto del adaptador.
-  const ocurrenciasPorTipo = new Map<string, number>()
+  // determinista que ya usa el resto del adaptador. La regla vive en `nucleo/id.ts`
+  // (`ordinalPorTipo`): el generador la usa para lo que imprime por el puerto serie.
   const componentes: ComponenteVista[] = proyecto.componentes.map((componente) => {
     const compCatalogo = catalogo.obtenerComponente(componente.tipo)
     const elementoWokwi = ELEMENTO_WOKWI_POR_TIPO[componente.tipo] ?? null
@@ -496,8 +497,7 @@ export function proyectarVista(proyecto: Proyecto, catalogo: Catalogo, conocimie
       }
     }
     const nombreBase = compCatalogo ? (nombreDeComponente(componente.tipo) ?? componente.tipo) : componente.tipo // fail-closed: nunca inventa un nombre
-    const ocurrencia = (ocurrenciasPorTipo.get(componente.tipo) ?? 0) + 1
-    ocurrenciasPorTipo.set(componente.tipo, ocurrencia)
+    const ocurrencia = ordinalPorTipo(proyecto.componentes, componente.id)
     const nombre = ocurrencia === 1 ? nombreBase : `${nombreBase} ${ocurrencia}`
     // PFX-1: `agrupadoCon` se resuelve recién en `reordenarParaAdyacencia` (abajo,
     // necesita la fusión ya calculada) — acá siempre `null`, nunca una segunda

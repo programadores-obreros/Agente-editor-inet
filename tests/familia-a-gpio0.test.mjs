@@ -126,9 +126,14 @@ test("G4 el pulsador en GPIO2, GPIO12 y GPIO15 conserva lo que daba antes (sólo
   }
 })
 
+// REESCRITO A PROPÓSITO en la lectura analógica, corte 1 (catálogo 2.11.0, 2026-12-04): tomaba la
+// identidad de `CATALOGO_FIJADO.anterior` y afirmaba que era la 2.9.0. Con la 2.11.0, `anterior` pasó
+// a ser la 2.10.0, que YA trae la restricción de GPIO0: un proyecto «guardado con ella» no probaría
+// lo que dice el título. La identidad de la 2.9.0 queda literal, igual que en `familia-a-contacto` ID-1.
+const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 test("G5 un proyecto guardado con la 2.9.0 con el pulsador en GPIO0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y queda NO listo", () => {
-  assert.equal(CATALOGO_FIJADO.anterior.version, "2.9.0")
-  const anterior = CATALOGO_FIJADO.anterior
+  assert.notEqual(K.catalogo.hash, IDENTIDAD_290.hash, "control: la 2.9.0 no es el catálogo activo")
+  const anterior = IDENTIDAD_290
   const directorio = nuevoDir("gpio0-recarga-290")
   const idProyecto = nuevoIdProyecto("gpio0-recarga-290")
   const servicio = obtenerServicioDeProyecto({ directorio, idProyecto })

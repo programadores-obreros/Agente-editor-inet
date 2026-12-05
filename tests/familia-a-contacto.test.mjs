@@ -6,8 +6,8 @@
 //   CAT  cada pieza tiene EXACTAMENTE la forma del interruptor (pull-up interno en la señal, GND
 //        fijo, capacidad booleana, sin requisitos): si alguien le saca el pull-up o la capacidad,
 //        el generador dejaría de leerla o la leería sin pull-up.
-//   ID   versión 2.10.0 con el hash fijado; sin la restricción de GPIO0 da EXACTO la 2.9.0, y sin
-//        eso ni las cuatro da EXACTO la 2.8.0 (prueba de que cada corte no tocó nada más).
+//   ID   el hash fijado; sin la lectura analógica da EXACTO la 2.10.0, sin la restricción de GPIO0
+//        la 2.9.0, y sin eso ni las cuatro la 2.8.0 (prueba de que cada corte no tocó nada más).
 //   PIN  se arma en ESP32 con un pin con pull-up; en GPIO34-39 el motor dice PIN_SIN_PULLUP_INTERNO
 //        por esa pieza, igual que con el interruptor; en el UNO entra en D2.
 //   VIS  se dibuja, con un ancla verificada por terminal (sin ancla la admisión no la da por buena).
@@ -38,7 +38,8 @@ import { REPO } from "./phase2-helpers.mjs"
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
-const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizarCatalogo, proyeccionSemanticaCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
@@ -126,18 +127,32 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // restricción nueva de GPIO0 (recomendación 2), y `anterior` pasó a ser la 2.9.0. Las identidades
 // viejas quedan literales, para que el test siga probando lo mismo: sin la restricción de GPIO0 da
 // EXACTO la 2.9.0, y sin eso ni las cuatro piezas da EXACTO la 2.8.0.
+//
+// REESCRITO A PROPÓSITO otra vez en la lectura analógica, corte 1 (catálogo 2.11.0, 2026-12-04): el
+// test afirmaba que el activo era la 2.10.0 y comparaba con `anterior`. El catálogo subió a 2.11.0
+// (lectura analógica + potenciómetro) y `anterior` pasó a ser la 2.10.0, así que eso dejó de ser
+// cierto. La cadena histórica sigue probándose igual, un eslabón más atrás: sin el potenciómetro ni
+// el registro de curvas da EXACTO la 2.10.0, y desde ahí lo mismo que antes. Sin sacar el registro
+// de curvas de la proyección, ninguna de las identidades viejas se podría reproducir.
+const IDENTIDAD_2100 = Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" })
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-test("ID-1 el catálogo activo es la 2.10.0 fijada; sin la restricción de GPIO0 da EXACTO la 2.9.0, y sin eso ni las cuatro da EXACTO la 2.8.0", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.10.0")
+test("ID-1 el catálogo activo es el fijado; sin la lectura analógica da EXACTO la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_290)
+  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2100)
   const sinRestriccionNueva = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => r !== "arranqueEnBajoSinPrograma") })) }))
-  const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
+  const datos = (componentes, placas) => ({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
+  const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo(datos(componentes, placas)))
+  /** Antes de la 2.11.0: sin el potenciómetro y sin el registro de curvas en la proyección. */
+  const hashPrevioALaAnalogica = (componentes, placas = PLACAS_CATALOGO_MINIMO) => {
+    const { curvasAnalogicas: _curvas, ...proyeccion } = proyeccionSemanticaCatalogo(datos(componentes.filter((c) => c.id !== "potenciometro"), placas))
+    return sha256Hex(canonicalizar(proyeccion))
+  }
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
-  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
-  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
+  assert.equal(hashPrevioALaAnalogica(COMPONENTES_CATALOGO_MINIMO), IDENTIDAD_2100.hash, "la 2.11.0 sólo sumó la lectura analógica y el potenciómetro")
+  assert.equal(hashPrevioALaAnalogica(COMPONENTES_CATALOGO_MINIMO, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
+  assert.equal(hashPrevioALaAnalogica(COMPONENTES_CATALOGO_MINIMO.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
   for (const tipo of FAMILIA) assert.notEqual(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== tipo)), K.catalogo.hash, `${tipo} es semántica`)
   assert.deepEqual(CATALOGO_FIJADO.componentesShippeados, [...K.catalogo.componentes.map((c) => c.id)].sort())
 })

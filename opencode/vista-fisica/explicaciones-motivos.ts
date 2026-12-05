@@ -149,6 +149,10 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // CK-FAMILIA-A: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
   PIN_ARRANQUE_CON_CONTACTO: (datos, nombres) =>
     `${campo(datos, "pin")} decide cómo arranca la placa: si el ${nombreDe(datos, "componente", nombres)} está cerrado al encenderla, la placa no corre el programa. Elegí otro pin.`,
+  // Lectura analógica (decisión del dueño, 2026-12-05): texto PROPUESTO, pendiente de aprobación del
+  // dueño; el código estructurado es la verdad.
+  PIN_CON_SALIDA: (datos, nombres) =>
+    `El ${nombreDe(datos, "componente", nombres)} va en un pin que sólo puede leer, y ${campo(datos, "pin")} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,
