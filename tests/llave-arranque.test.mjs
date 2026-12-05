@@ -162,7 +162,12 @@ test("ARR-6 la admisión no acepta `nivelActivo` donde no significa nada: en un 
   }
   const semantico = (pieza) => {
     const informe = admitirComponente(crearConocimiento(catalogoCon(pieza)), "carga-de-prueba")
-    return { ok: informe.flags.semantico, problemas: informe.problemas.filter((x) => x.includes("nivelActivo")) }
+    // REESCRITO a propósito en L3 (2026-12-05): el filtro tomaba todo problema que nombrara
+    // `nivelActivo`. Desde L3 la regla 3 de la admisión suma uno ELÉCTRICO («declara nivelActivo y
+    // ningún requisito "llave-transistor" lo protege»), que esta pieza de prueba sin llave tiene a
+    // propósito. Este test mira la forma del dato (lo semántico); lo eléctrico lo prueba ADM-3 en
+    // `llave-requisito.test.mjs`.
+    return { ok: informe.flags.semantico, problemas: informe.problemas.filter((x) => x.startsWith("semantico:") && x.includes("nivelActivo")) }
   }
   assert.deepEqual(semantico(cargaDePrueba("alto")), { ok: true, problemas: [] }, "control: bien declarado no tiene problemas de nivelActivo")
   for (const [cambio, texto] of [

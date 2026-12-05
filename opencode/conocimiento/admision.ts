@@ -19,7 +19,7 @@
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
 import type { ComponenteCatalogo, Requisito } from "../nucleo/catalogo.ts"
-import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion } from "../nucleo/catalogo.ts"
+import { DEFINICIONES_ACCION, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion, piezaDeBase } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
 import { AVISOS_DE_COMPONENTE, CLASES, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
 import { nombreWokwiDePin } from "./anexos/representacion.ts"
@@ -162,8 +162,56 @@ function chequearProcedencia(conocimiento: ComponentKnowledge, assetId: string |
 // Componentes
 // ════════════════════════════════════════════════════════════════════════════════════
 
-function chequearRequisito(componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
+/** Llave con transistor (L3): los terminales de `pieza` con rol `rol`. */
+function terminalesConRol(pieza: ComponenteCatalogo, rol: string): ComponenteCatalogo["terminales"] {
+  return pieza.terminales.filter((t) => t.rol === rol)
+}
+
+/**
+ * Llave con transistor (L3): una llave o un diodo a medio declarar no se dan por buenos. Reglas 1 y 2
+ * de DISENO-LLAVE-TRANSISTOR.md §1.4. Por dato y por rol: nunca nombra una pieza.
+ */
+function chequearRequisitoDeLlave(conocimiento: ComponentKnowledge, componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
   let ok = true
+  const falla = (texto: string) => {
+    problemas.push(`electrico: el requisito "${requisito.tipo}" ${texto}`)
+    ok = false
+  }
+  const tipoPieza = requisito.spec.tipoComponente
+  const pieza = typeof tipoPieza === "string" ? conocimiento.tipoComponente(tipoPieza) : undefined
+  if (!pieza) {
+    falla("no dice con qué pieza del catálogo se arma (tipoComponente)")
+    return ok
+  }
+  if (requisito.tipo === "llave-transistor") {
+    // Regla 1: un transistor de tres patas por rol, con el emisor a GND por dato.
+    for (const rol of ["base", "colector", "emisor"]) if (terminalesConRol(pieza, rol).length !== 1) falla(`pide una pieza sin exactamente una pata con rol "${rol}"`)
+    const [emisor] = terminalesConRol(pieza, "emisor")
+    if (emisor && emisor.destinoFijo !== "GND") falla("pide una pieza cuyo emisor no va fijo a GND")
+    const deBase = piezaDeBase(requisito)
+    const tipoDeBase = deBase.tipoComponente
+    if (typeof tipoDeBase !== "string" || !conocimiento.tipoComponente(tipoDeBase)) falla("no dice con qué pieza del catálogo va la base al pin")
+    const valor = deBase.valor
+    if (valor === undefined || !esCantidadValida(valor) || valor.unidad !== "ohm" || valor.valor <= 0) falla("no trae un valor en ohm válido para la pieza de la base")
+  } else {
+    // Regla 2: un diodo con ánodo y cátodo; si el cátodo es fijo, al mismo riel que la alimentación de la carga.
+    const anodos = terminalesConRol(pieza, "anodo")
+    const catodos = terminalesConRol(pieza, "catodo")
+    if (anodos.length !== 1 || catodos.length !== 1) falla("pide una pieza sin exactamente un ánodo y un cátodo")
+    const [catodo] = catodos
+    if (catodo?.destinoFijo !== undefined) {
+      const alimentaciones = terminalesConRol(componente, "alimentacion")
+      if (!alimentaciones.some((t) => JSON.stringify(t.destinoFijo) === JSON.stringify(catodo.destinoFijo))) falla("pide un diodo con el cátodo fijo a un riel que no es el de la alimentación de la carga")
+    }
+  }
+  return ok
+}
+
+function chequearRequisito(conocimiento: ComponentKnowledge, componente: ComponenteCatalogo, requisito: Requisito, problemas: string[]): boolean {
+  let ok = true
+  if (requisito.tipo === "llave-transistor" || requisito.tipo === "diodo-de-rueda-libre") {
+    if (!chequearRequisitoDeLlave(conocimiento, componente, requisito, problemas)) ok = false
+  }
   if (!TIPOS_DE_REQUISITO_CON_EVALUADOR.has(requisito.tipo)) {
     // Un requisito sin evaluador no se finge validado (D-13).
     problemas.push(`electrico: el requisito "${requisito.tipo}" no tiene evaluador en el motor`)
@@ -367,7 +415,25 @@ export function admitirComponente(conocimiento: ComponentKnowledge, tipo: string
       }
     }
   }
-  for (const r of componente.requisitos) if (!chequearRequisito(componente, r, problemas)) electrico = false
+  for (const r of componente.requisitos) if (!chequearRequisito(conocimiento, componente, r, problemas)) electrico = false
+  // Llave con transistor (L3), regla 3: la polaridad declarada no puede contradecir a la llave NPN a
+  // masa (con la base en alto, conduce). Un terminal con `nivelActivo` tiene que estar protegido por
+  // una llave, y una llave pide escritura por nivel en ese terminal con «encender» en alto y
+  // `nivelActivo: "alto"`. Si no, el motor dejaría escribir al revés de lo que la llave hace.
+  for (const t of componente.terminales) {
+    const llave = componente.requisitos.some((r) => r.tipo === "llave-transistor" && r.enTerminal === t.id)
+    if (t.nivelActivo !== undefined && !llave) {
+      problemas.push(`electrico: el terminal "${t.id}" declara nivelActivo y ningún requisito "llave-transistor" lo protege`)
+      electrico = false
+    }
+    if (!llave) continue
+    const escritura = componente.escritura
+    const porNivel = escritura?.mecanismo === "nivel" && escritura.terminal === t.id ? escritura : undefined
+    if (t.nivelActivo !== "alto" || porNivel === undefined || porNivel.nivelDe["encender"] !== "alto") {
+      problemas.push(`electrico: el terminal "${t.id}" pide "llave-transistor" y no declara nivelActivo "alto" con escritura por nivel que encienda en alto`)
+      electrico = false
+    }
+  }
   // CK-HCSR04: declarar que un terminal entrega una tensión propia y no exigir nada con ese dato
   // sería un hecho sin consecuencia: el motor dejaría cablearlo directo. Se exige el requisito.
   for (const t of componente.terminales) {
