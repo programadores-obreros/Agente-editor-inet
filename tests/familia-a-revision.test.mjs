@@ -303,8 +303,10 @@ test("5. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
 // lectura analógica y el potenciómetro, que tampoco son revisiones; el literal se mueve con él.
 // Y en el corte 2 (LDR suelta, 2026-12-05): decía «es la 2.11.0». Subió a 2.12.0 por la LDR, que
 // tampoco es una revisión.
-test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.12.0, por la lectura analógica, no por ellas)", () => {
-  assert.equal(K.catalogo.version, "2.12.0")
+// Y con el LM35 (2026-12-05): decía «es la 2.12.0». Subió a 2.13.0 por el LM35 y su curva, que
+// tampoco son revisiones.
+test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.13.0, por el LM35, no por ellas)", () => {
+  assert.equal(K.catalogo.version, "2.13.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })

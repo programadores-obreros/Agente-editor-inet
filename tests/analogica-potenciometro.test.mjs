@@ -108,8 +108,9 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
   assert.deepEqual(c.terminales.map((t) => [t.id, t.requierePinSinSalida ?? false]), [["vcc", false], ["senal", true], ["gnd", false]], "sólo el cursor pide un pin sin salida")
   // REESCRITO A PROPÓSITO en el corte 2 (LDR suelta, 2026-12-05): decía «sólo el potenciómetro». La
   // LDR declara lo mismo por la misma razón (decisión del dueño del 2026-12-05); lo que se fija sigue
-  // siendo que ninguna pieza ANTERIOR a la lectura analógica lo declara.
-  assert.deepEqual(K.catalogo.componentes.filter((x) => x.terminales.some((t) => t.requierePinSinSalida)).map((x) => x.id), [POTE, "ldr"], "ninguna pieza anterior lo declara")
+  // siendo que ninguna pieza ANTERIOR a la lectura analógica lo declara. Con el LM35 (2026-12-05) pasa
+  // lo mismo: su salida también va a un pin de sólo entrada.
+  assert.deepEqual(K.catalogo.componentes.filter((x) => x.terminales.some((t) => t.requierePinSinSalida)).map((x) => x.id), [POTE, "ldr", "lm35"], "ninguna pieza anterior lo declara")
   assert.deepEqual(c.requisitos, [], "es su propio divisor: no pide ninguna pieza más")
   assert.deepEqual(c.capacidades, [
     {
@@ -122,9 +123,11 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
   ])
   assert.deepEqual(K.lecturaDeCapacidad(POTE, "posicion"), c.capacidades[0].lectura)
   assert.deepEqual([...MECANISMOS_DE_LECTURA], ["protocolo", "analogica"])
-  assert.deepEqual(Object.keys(CURVAS_ANALOGICAS), ["proporcional"])
+  // REESCRITO A PROPÓSITO con el LM35 (2026-12-05): decía sólo `proporcional` y sólo el pote y la LDR.
+  // El LM35 trae la forma `lineal-en-tension` y su temperatura; el pote sigue con la proporcional.
+  assert.deepEqual(Object.keys(CURVAS_ANALOGICAS), ["proporcional", "lineal-en-tension"])
   const analogicas = K.catalogo.componentes.flatMap((x) => x.capacidades.filter((k) => k.lectura?.mecanismo === "analogica").map((k) => [x.id, k.id]))
-  assert.deepEqual(analogicas, [[POTE, "posicion"], ["ldr", "luz"]]) // el corte 2 suma la LDR (ver arriba)
+  assert.deepEqual(analogicas, [[POTE, "posicion"], ["ldr", "luz"], ["lm35", "temperatura"]]) // el corte 2 suma la LDR (ver arriba)
   assert.equal(K.lecturaDeCapacidad("ntc", "temperatura"), undefined, "el NTC sigue sin lectura declarada (es otro corte)")
 })
 
@@ -133,12 +136,25 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
 // da EXACTO la 2.11.0, y sin la LDR, el potenciómetro y el registro, la 2.10.0 (la LDR también lee
 // por la curva, así que sale antes de sacar el registro).
 const IDENTIDAD_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
-test("ID-1 el catálogo activo es la 2.12.0 fijada; sin la LDR da EXACTO la 2.11.0; sin ella, el potenciómetro y el registro de curvas, la 2.10.0; la curva y el registro son semántica", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.12.0")
+// REESCRITO A PROPÓSITO con el LM35 (catálogo 2.13.0, 2026-12-05): fijaba que el activo ERA la 2.12.0
+// y que sacando la LDR daba la 2.11.0. La 2.13.0 sumó el LM35 Y una forma al registro de curvas, que
+// entra al hash: sacar sólo una pieza ya no reconstruye ninguna versión anterior. La cadena se
+// reconstruye ahora sin el LM35 y sin esa forma; lo que fija sigue siendo lo mismo (cada versión sumó
+// sólo lo que dice), y la 2.13.0 la fija `lm35-esp32.test.mjs`.
+const IDENTIDAD_2120 = Object.freeze({ version: "2.12.0", hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f" })
+/** La proyección del catálogo activo sin el LM35, sin `quitar` y sin la forma de curva que trajo el LM35. */
+const proyeccionAntesDelLm35 = (...quitar) => {
+  const p = proyeccionSemanticaCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "lm35" && !quitar.includes(c.id))))
+  const { "lineal-en-tension": _forma, ...curvas } = p.curvasAnalogicas
+  return { ...p, curvasAnalogicas: curvas }
+}
+
+test("ID-1 el catálogo activo es el fijado; sin el LM35 ni su forma de curva da EXACTO la 2.12.0; sin la LDR, la 2.11.0; sin ella, el potenciómetro y el registro de curvas, la 2.10.0; la curva y el registro son semántica", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
-  assert.equal(sha256Hex(canonicalizarCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ldr")))), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
+  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2120)
+  assert.equal(sha256Hex(canonicalizar(proyeccionAntesDelLm35())), IDENTIDAD_2120.hash, "la 2.13.0 sólo sumó el LM35 y su forma de curva")
+  assert.equal(sha256Hex(canonicalizar(proyeccionAntesDelLm35("ldr"))), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(POTE))
   // REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía `false`, «sin revisión
   // eléctrica no es oficial». Con el par firmado es oficial; la identidad (hash) no cambió por eso.
@@ -146,7 +162,7 @@ test("ID-1 el catálogo activo es la 2.12.0 fijada; sin la LDR da EXACTO la 2.11
   const proyeccion = proyeccionSemanticaCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO))
   assert.equal(sha256Hex(canonicalizar(proyeccion)), K.catalogo.hash, "control: la proyección da el hash activo")
   assert.deepEqual(proyeccion.curvasAnalogicas, CURVAS_ANALOGICAS)
-  const { curvasAnalogicas: _c, ...sinCurvas } = proyeccionSemanticaCatalogo(datosDelCatalogo(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== POTE && c.id !== "ldr")))
+  const { curvasAnalogicas: _c, ...sinCurvas } = proyeccionAntesDelLm35(POTE, "ldr")
   assert.equal(sha256Hex(canonicalizar(sinCurvas)), IDENTIDAD_2100.hash, "la 2.11.0 sólo sumó el registro de curvas y el potenciómetro")
   assert.notEqual(sha256Hex(canonicalizar({ ...proyeccion, curvasAnalogicas: {} })), K.catalogo.hash, "el registro de curvas entra al hash")
   const hashCon = (transformar) => sha256Hex(canonicalizarCatalogo(datosDelCatalogo(conPote(transformar))))

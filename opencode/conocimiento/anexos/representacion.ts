@@ -165,6 +165,13 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // el pulsador: la LDR se dibuja con ese módulo y la fija aparte, colgada de la señal. El nombre de
   // la pieza en la vista dice que es la suelta. Dibujo propio de dos patas: pendiente.
   ldr: "wokwi-photoresistor-sensor",
+  // LM35 suelto (2026-12-05): el bundle vendorizado (sha256 4f860e90…a06d) no trae ningún sensor de
+  // temperatura TO-92. Lo más cercano es el módulo NTC de tres patas (`wokwi-ntc-temperature-sensor`:
+  // GND, VCC, OUT). Se PRESTA, como la LDR presta el módulo de luz: el nombre de la pieza en la vista
+  // dice que es el LM35. Ojo: el orden de las patas del módulo (GND, VCC, OUT) NO es el del LM35
+  // visto de frente (+VS, VOUT, GND); el armado se sigue por la etiqueta de cada pata, no por la
+  // posición del dibujo. Dibujo propio TO-92: pendiente.
+  lm35: "wokwi-ntc-temperature-sensor",
 }
 
 /**
@@ -226,6 +233,8 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // salida analógica). `GND` y `DO` quedan sin conectar: en la suelta, la pata a GND es la de la
   // fija, que se dibuja aparte (presentación, no una regla eléctrica).
   ldr: { alimentacion: "VCC", senal: "AO" },
+  // LM35: cada pata del modelo a la del módulo prestado con la misma función.
+  lm35: { vcc: "VCC", senal: "OUT", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`
