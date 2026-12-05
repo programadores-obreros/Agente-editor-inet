@@ -38,7 +38,7 @@ import { crearCircuitoDeLaCarpeta, type DependenciasCircuito } from "./circuito-
 import { direccionSegura } from "./cuenta.ts"
 import { crearGestor } from "./gestor-proyectos.ts"
 
-export const ACCIONES = ["listar", "guardar", "abrir", "renombrar", "papelera"] as const
+export const ACCIONES = ["listar", "guardar", "abrir", "renombrar", "papelera", "versiones", "volver"] as const
 export type AccionProyectos = (typeof ACCIONES)[number]
 
 /** Lo que puede venir del modelo. Todo es `unknown` hasta que se revisa. */
@@ -48,6 +48,8 @@ export interface ArgumentosProyectos {
   pisar?: unknown
   confirmar?: unknown
   comoNuevo?: unknown
+  /** El número de una versión anterior, como viene en 'versiones'. Sólo para 'volver'. */
+  version?: unknown
 }
 
 export interface DependenciasProyectos {
@@ -98,6 +100,17 @@ function leerTexto(nombre: string, valor: unknown): string | undefined | Malo {
   return { malo: `No hice nada: '${nombre}' tiene que ser un texto, y llegó otra cosa. Es una falla de cómo se armó el pedido, no algo que el docente tenga que corregir.` }
 }
 
+/**
+ * Un número de versión: un entero de verdad, 1 o más. Ausente vale como ausente. Un
+ * texto como "3" no se interpreta: es señal de un pedido que no se entendió, igual que
+ * con las llaves.
+ */
+function leerVersion(valor: unknown): number | undefined | Malo {
+  if (valor === undefined) return undefined
+  if (typeof valor === "number" && Number.isSafeInteger(valor) && valor >= 1) return valor
+  return { malo: "No hice nada: 'version' tiene que ser un número entero, el de la lista de 'versiones', y llegó otra cosa. Es una falla de cómo se armó el pedido, no algo que el docente tenga que corregir." }
+}
+
 export function crearProyectosDeLaCarpeta(deps: DependenciasProyectos): {
   ejecutar(accion: unknown, argumentos?: ArgumentosProyectos): Promise<string>
   avisoTemprano(): Promise<string>
@@ -126,7 +139,7 @@ export function crearProyectosDeLaCarpeta(deps: DependenciasProyectos): {
     if (typeof accion !== "string" || !(ACCIONES as readonly string[]).includes(accion)) {
       return `No hice nada: no conozco esa acción. Las que hay son: ${ACCIONES.join(", ")}.`
     }
-    // Se leen los cinco antes de mirar la acción: una llave mal armada se rechaza
+    // Se leen los seis antes de mirar la acción: una llave mal armada se rechaza
     // aunque esa acción no la use, porque es señal de un pedido que no se entendió.
     const nombre = leerTexto("nombre", argumentos.nombre)
     if (esMalo(nombre)) return nombre.malo
@@ -138,6 +151,8 @@ export function crearProyectosDeLaCarpeta(deps: DependenciasProyectos): {
     if (esMalo(confirmar)) return confirmar.malo
     const comoNuevo = leerLlave("comoNuevo", argumentos.comoNuevo)
     if (esMalo(comoNuevo)) return comoNuevo.malo
+    const version = leerVersion(argumentos.version)
+    if (esMalo(version)) return version.malo
 
     switch (accion as AccionProyectos) {
       case "listar":
@@ -151,6 +166,11 @@ export function crearProyectosDeLaCarpeta(deps: DependenciasProyectos): {
         return gestor.renombrar(nombre, id)
       case "papelera":
         return gestor.papelera(id)
+      case "versiones":
+        return gestor.versiones(id)
+      case "volver":
+        if (version === undefined) return "No hice nada: para volver a una versión hace falta su número. Usá primero la acción 'versiones' y preguntale al docente a cuál quiere volver."
+        return gestor.volver({ id, version, confirmar })
     }
   }
 

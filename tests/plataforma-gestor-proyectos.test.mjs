@@ -1339,3 +1339,228 @@ test("plataforma ocupada: lo dice, invita a repetir, no reintenta sola y no afir
     assert.deepEqual(leerAnotado(c.dirDatos).guardado, guardadoEn(), `${camino}: lo anotado no cambia`)
   }
 })
+
+// ── historial: versiones y volver (agregado 7, cerrado el 4/12/2026) ─────────
+//
+// Contra un `fetch` falso: el historial no está publicado al escribir esto. Lo que se
+// prueba es lo que el bot hace con cada respuesta, y que volver tenga los cuidados de
+// abrir (obligación 25) más el guardado sobre la versión actual (obligación 22).
+
+const IR_VIEJO = '{ "schemaVersion":"1.0.0", "id":"activo", "placa":"esp32-devkit-v1", "revision":1 }'
+// El motor de verdad escribe un JSON válido con OTRA revisión. El reemplazo de mentira
+// de `armar` le pega un comentario, que no es JSON: sirve para abrir, pero un guardado
+// posterior lo rechaza antes de mandarlo (con razón). Volver guarda después de abrir,
+// así que acá el reemplazo imita al motor. Lo encontró la primera corrida: tres rojos
+// que eran de la prueba, no del código.
+const VIEJO_EN_DISCO = IR_VIEJO.replace('"revision":1', '"revision":10')
+function comoMotor(c) {
+  c.estado.reemplazar = (irJson) => {
+    const enDisco = irJson.replace('"revision":1', '"revision":10')
+    c.estado.circuito = { estado: "ok", irJson: enDisco, resumen: RESUMEN, vacio: false }
+    return { estado: "ok", irJson: enDisco }
+  }
+  return c
+}
+const versionesResp = (versiones) => ({ status: 200, cuerpo: { versiones, tope: 10 } })
+const versionLeida = (extra = {}) => ({ status: 200, cuerpo: { esquema: 1, id: ID, version: 3, irJson: IR_VIEJO, irEsquema: "1.0.0", resumen: "Placa: ESP32 DevKit.\nPiezas (0).", actualizado: FECHA - 100, etiquetaCompu: "PC-DE-CASA", ...extra } })
+/** La versión actual del proyecto ID en la cuenta: la 5, con el mismo circuito que la carpeta. */
+const actual = (extra = {}) => leido({ version: 5, ...extra })
+/** Una carpeta atada a ID en la versión 5 y sin cambios. */
+const guardadaEn5 = (dirDatos) => anotar(dirDatos, { guardado: guardadoEn(dirDatos, { version: 5 }) })
+
+test("versiones: en modo aula, sin id válido o sin saber cuál, no sale ningún pedido", async (t) => {
+  const aula = armar(t, { modo: "aula" })
+  assert.match(await aula.gestor.versiones(ID), /modo aula/)
+  const malId = armar(t)
+  assert.match(await malId.gestor.versiones("../memoria"), /no es válido/)
+  const sinId = armar(t)
+  assert.match(await sinId.gestor.versiones(), /no sé a cuál te referís/)
+  for (const c of [aula, malId, sinId]) assert.deepEqual(c.pedidos, [])
+})
+
+test("versiones: lista las anteriores con fecha, compu y resumen, y explica cómo volver", async (t) => {
+  const { gestor, pedidos, dirDatos } = armar(t, {
+    respuestas: [versionesResp([
+      { version: 4, actualizado: FECHA, etiquetaCompu: "NOTEBOOK", resumen: "Placa: ESP32 DevKit.\nPiezas (2): LED, Pulsador." },
+      { version: 3, actualizado: FECHA - 100, etiquetaCompu: "", resumen: "Placa: ESP32 DevKit." },
+    ])],
+  })
+  guardadaEn5(dirDatos)
+  const texto = await gestor.versiones()
+  assert.deepEqual(pedidos.map((x) => x.ruta), [`GET /proyectos/${ID}/versiones`], "sin id, el proyecto de esta carpeta")
+  assert.match(texto, /^Versiones ANTERIORES de este proyecto en la cuenta \(2; se guardan hasta 10\)/)
+  assert.match(texto, /La versión actual no está en esta lista/)
+  assert.match(texto, /- Versión 4: guardada el <fecha 1764590000000> desde la compu «NOTEBOOK»\.\n {5}Placa: ESP32 DevKit\.\n {5}Piezas \(2\): LED, Pulsador\./)
+  assert.match(texto, /- Versión 3: guardada el <fecha 1764589999900> desde otra compu \(sin nombre\)/)
+  assert.ok(texto.indexOf("Versión 4") < texto.indexOf("Versión 3"), "la más nueva primero")
+  assert.match(texto, /acción 'volver'/)
+  assert.match(texto, /Volver no borra nada/)
+})
+
+test("versiones: sin historial lo dice y explica por qué; los demás casos tienen su texto", async (t) => {
+  const vacia = armar(t, { respuestas: [versionesResp([])] })
+  const sin = await vacia.gestor.versiones(ID)
+  assert.match(sin, /todavía no tiene versiones anteriores/)
+  assert.match(sin, /últimas 10 versiones anteriores/)
+  const casos = [
+    [{ status: 404, cuerpo: { error: "sin-proyecto" } }, /ya no existe en la cuenta/],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }, /está en la papelera.*Después de recuperarlo se pueden ver sus versiones/s],
+    [{ status: 410, cuerpo: { error: "en-papelera", recuperable: false } }, /ya NO se puede recuperar/],
+    [{ status: 500, cuerpo: "boom" }, /No pude traer las versiones anteriores.*No sé qué versiones hay/s],
+  ]
+  for (const [respuesta, dice] of casos) {
+    const { gestor } = armar(t, { respuestas: [respuesta] })
+    const texto = await gestor.versiones(ID)
+    assert.match(texto, dice)
+    assert.doesNotMatch(texto, /Versiones ANTERIORES/)
+  }
+  // Obligación 20: sólo con recuperable true se promete algo. Lo agregó una mutación que vivía.
+  for (const cuerpo of [{ error: "en-papelera", recuperable: false }, { error: "en-papelera" }]) {
+    const { gestor } = armar(t, { respuestas: [{ status: 410, cuerpo }] })
+    assert.doesNotMatch(await gestor.versiones(ID), PROMETE, JSON.stringify(cuerpo))
+  }
+})
+
+test("volver: un número de versión que no sirve no sale de la compu", async (t) => {
+  for (const version of [0, -2, 1.5, Number.NaN, 1_000_000_000, "3"]) {
+    const { gestor, pedidos, estado, dirDatos } = armar(t)
+    guardadaEn5(dirDatos)
+    assert.match(await gestor.volver({ version }), /no es válido/, String(version))
+    assert.deepEqual(pedidos, [])
+    assert.deepEqual(estado.reemplazos, [])
+  }
+})
+
+test("volver sobre una carpeta guardada: trae la versión, la abre con copia, y la guarda como nueva sobre la ACTUAL", async (t) => {
+  const { gestor, pedidos, dirDatos, estado } = comoMotor(armar(t, { respuestas: [versionLeida(), actual(), { status: 200, cuerpo: { version: 6 } }] }))
+  guardadaEn5(dirDatos)
+  const texto = await gestor.volver({ version: 3 })
+  assert.deepEqual(pedidos.map((x) => x.ruta), [`GET /proyectos/${ID}/versiones/3`, `GET /proyectos/${ID}`, `PUT /proyectos/${ID}`])
+  // Obligación 22: un guardado normal, sobre la versión actual, con lo que quedó en la carpeta.
+  assert.deepEqual(pedidos[2].json, { esquema: 1, irJson: VIEJO_EN_DISCO, resumen: RESUMEN, versionAnterior: 5 })
+  assert.deepEqual(estado.respaldos, [IR], "la copia es del circuito que había")
+  assert.deepEqual(estado.reemplazos, [{ irJson: IR_VIEJO, anotadoEnEseMomento: { estado: "ok" }, respaldosHastaAhi: 1 }])
+  assert.match(texto, /^Volví «Semáforo» a la versión 3, guardada el <fecha 1764589999900> desde la compu «PC-DE-CASA»: quedó en la cuenta como la versión 6, y la plataforma lo confirmó\./)
+  assert.match(texto, /La que había hasta ahora \(la 5\) no se perdió: pasó al historial\./)
+  assert.match(texto, /copia de seguridad en esta compu: \/copias\/copia-1\.json/)
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 6, huella: huellaDe(VIEJO_EN_DISCO) }) })
+})
+
+test("volver: «esa versión no está» no es un error del bot, y no toca nada (obligación 23)", async (t) => {
+  const { gestor, pedidos, dirDatos, estado } = armar(t, { respuestas: [{ status: 404, cuerpo: { error: "sin-version" } }] })
+  guardadaEn5(dirDatos)
+  const antes = leerAnotado(dirDatos)
+  const texto = await gestor.volver({ version: 3, confirmar: true })
+  assert.match(texto, /La versión 3 no está en el historial de la cuenta/)
+  assert.match(texto, /ya rotó/)
+  assert.match(texto, /ni la carpeta ni la cuenta cambiaron/)
+  assert.doesNotMatch(texto, /Tecnia Bot/, "no se presenta como una falla del bot")
+  assert.equal(pedidos.length, 1)
+  assert.deepEqual(estado.reemplazos, [])
+  assert.deepEqual(leerAnotado(dirDatos), antes)
+})
+
+test("volver: cada otra respuesta de la plataforma deja todo como estaba", async (t) => {
+  const casos = [
+    [[{ status: 404, cuerpo: { error: "sin-proyecto" } }], /ya no existe en la cuenta/],
+    [[{ status: 410, cuerpo: { error: "en-papelera", recuperable: true } }], /está en la papelera/],
+    [[versionLeida({ esquema: 2 })], /formato más nuevo.*hay que actualizar Tecnia Bot/s],
+    [[{ status: 500, cuerpo: "boom" }], /No pude traer la versión 3/],
+    // La versión vino bien, pero la actual no se pudo leer: sin ella no se sabe sobre qué guardar.
+    [[versionLeida(), { status: 404, cuerpo: { error: "sin-proyecto" } }], /ya no existe en la cuenta/],
+    [[versionLeida(), { status: 500, cuerpo: "boom" }], /No pude leer la versión actual/],
+  ]
+  for (const [respuestas, dice] of casos) {
+    const { gestor, dirDatos, estado, pedidos } = armar(t, { respuestas })
+    guardadaEn5(dirDatos)
+    const antes = leerAnotado(dirDatos)
+    const texto = await gestor.volver({ version: 3, confirmar: true })
+    assert.match(texto, dice)
+    assert.match(texto, /ni la carpeta ni la cuenta cambiaron/)
+    assert.equal(pedidos.length, respuestas.length)
+    assert.deepEqual(estado.reemplazos, [])
+    assert.deepEqual(estado.respaldos, [])
+    assert.deepEqual(leerAnotado(dirDatos), antes)
+  }
+})
+
+test("volver con cambios sin guardar: la primera llamada no hace nada aunque traiga confirmar; la segunda sí, con copia", async (t) => {
+  const { gestor, dirDatos, estado, pedidos } = comoMotor(armar(t, { respuestas: [versionLeida(), actual(), versionLeida(), actual(), { status: 200, cuerpo: { version: 6 } }] }))
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos, { version: 5, huella: huellaDe(IR_CAMBIADO) }) })
+  const primera = await gestor.volver({ version: 3, confirmar: true })
+  assert.match(primera, /^NO hice nada: el circuito que hay ahora en esta carpeta NO está guardado/)
+  assert.match(primera, /confirmar en true/)
+  assert.deepEqual(estado.reemplazos, [])
+  assert.equal(pedidos.length, 2, "ni un PUT")
+  const segunda = await gestor.volver({ version: 3, confirmar: true })
+  assert.match(segunda, /^Volví «Semáforo» a la versión 3/)
+  assert.deepEqual(estado.respaldos, [IR])
+})
+
+test("volver: confirmar no vale si cambió el circuito de la carpeta desde el aviso", async (t) => {
+  // Lo agregó una mutación que vivía: sin esto, se podía avisar sobre un circuito y
+  // reemplazar otro distinto.
+  const { gestor, dirDatos, estado } = armar(t, { respuestas: [versionLeida(), actual(), versionLeida(), actual()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos, { version: 5, huella: huellaDe(IR_CAMBIADO) }) })
+  assert.match(await gestor.volver({ version: 3 }), /^NO hice nada/)
+  estado.circuito = { estado: "ok", irJson: IR_CAMBIADO.replace('"revision":4', '"revision":44'), resumen: RESUMEN, vacio: false }
+  assert.match(await gestor.volver({ version: 3, confirmar: true }), /^NO hice nada/)
+  assert.deepEqual(estado.reemplazos, [])
+})
+
+test("volver: el confirmar de un aviso de 'abrir' no habilita un 'volver', ni el de otra versión", async (t) => {
+  const { gestor, dirDatos, estado } = armar(t, { respuestas: [leido({ version: 5 }), versionLeida(), actual(), versionLeida({ version: 2 }), actual()] })
+  anotar(dirDatos, { guardado: guardadoEn(dirDatos, { version: 5, huella: huellaDe(IR_CAMBIADO) }) })
+  assert.match(await gestor.abrir({ id: ID }), /^NO abrí nada/)
+  assert.match(await gestor.volver({ version: 3, confirmar: true }), /^NO hice nada/, "lo avisado por abrir no vale para volver")
+  assert.match(await gestor.volver({ version: 2, confirmar: true }), /^NO hice nada/, "lo avisado para la 3 no vale para la 2")
+  assert.deepEqual(estado.reemplazos, [])
+})
+
+test("volver: sin copia de seguridad no se reemplaza; si el motor la rechaza, lo dice y la carpeta vuelve a quedar atada como antes", async (t) => {
+  const sinCopia = armar(t, { respuestas: [versionLeida(), actual()] })
+  guardadaEn5(sinCopia.dirDatos)
+  sinCopia.estado.respaldar = () => ({ estado: "no-pude" })
+  assert.match(await sinCopia.gestor.volver({ version: 3 }), /no pude dejar una copia de seguridad/)
+  assert.deepEqual(sinCopia.estado.reemplazos, [])
+  assert.equal(sinCopia.pedidos.length, 2, "ni un PUT")
+
+  const rechazada = armar(t, { respuestas: [versionLeida(), actual()] })
+  guardadaEn5(rechazada.dirDatos)
+  const antes = leerAnotado(rechazada.dirDatos)
+  rechazada.estado.reemplazar = () => ({ estado: "rechazado", motivo: "El proyecto usa piezas que este Tecnia Bot no conoce." })
+  const texto = await rechazada.gestor.volver({ version: 3 })
+  assert.match(texto, /^No volví a la versión 3.*El proyecto usa piezas que este Tecnia Bot no conoce\. Esa versión no se puede abrir con esta versión de Tecnia Bot\./s)
+  assert.match(texto, /ni la carpeta ni la cuenta cambiaron/)
+  assert.equal(rechazada.pedidos.length, 2, "obligación 25: si no abre, no se guarda nada")
+  assert.deepEqual(leerAnotado(rechazada.dirDatos), antes)
+})
+
+test("volver: si justo guardaron otra versión, no pisa: lo muestra, y 'pisar' después vale sobre eso", async (t) => {
+  const conflicto = { status: 409, cuerpo: { error: "conflicto", version: 7, actualizado: FECHA + 50, etiquetaCompu: "PC-DE-CASA" } }
+  const { gestor, dirDatos, pedidos } = comoMotor(armar(t, { respuestas: [versionLeida(), actual(), conflicto, { status: 200, cuerpo: { version: 8 } }] }))
+  guardadaEn5(dirDatos)
+  const texto = await gestor.volver({ version: 3 })
+  assert.match(texto, /^En esta carpeta ya está abierta la versión 3/)
+  assert.match(texto, /PERO no la guardé en la cuenta: justo ahora se guardó otra versión de «Semáforo», el <fecha 1764590000050> desde la compu «PC-DE-CASA»/)
+  assert.match(texto, /pisar en true/)
+  // La carpeta quedó atada a la versión actual que se leyó, con el circuito distinto: nada se perdió.
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 5 }) })
+  const pisado = await gestor.guardar({ pisar: true })
+  assert.match(pisado, /^Guardé los cambios de «Semáforo»/)
+  assert.deepEqual(pedidos[3].json, { esquema: 1, irJson: VIEJO_EN_DISCO, resumen: RESUMEN, versionAnterior: 7 }, "pisa sobre lo que se mostró")
+})
+
+test("volver: si el guardado se corta, la carpeta queda con la versión vieja y atada a la actual; un 'guardar' normal termina el trabajo", async (t) => {
+  const { gestor, dirDatos, pedidos } = comoMotor(armar(t, { respuestas: [versionLeida(), actual(), { lanza: new TypeError("fetch failed") }, { status: 200, cuerpo: { version: 6 } }] }))
+  guardadaEn5(dirDatos)
+  const texto = await gestor.volver({ version: 3 })
+  assert.match(texto, /^En esta carpeta ya está abierta la versión 3/)
+  assert.match(texto, /PERO no la pude guardar en la cuenta/)
+  assert.match(texto, /La cuenta sigue con la versión 5; no doy nada por guardado\./)
+  assert.match(texto, /repetí 'guardar' \(sin nombre\)/)
+  assert.doesNotMatch(texto, /^Volví/)
+  assert.deepEqual(leerAnotado(dirDatos), { estado: "ok", guardado: guardadoEn(dirDatos, { version: 5 }) })
+  assert.match(await gestor.guardar(), /^Guardé los cambios de «Semáforo» en la cuenta/)
+  assert.deepEqual(pedidos[3].json, { esquema: 1, irJson: VIEJO_EN_DISCO, resumen: RESUMEN, versionAnterior: 5 }, "el mismo guardado que habría hecho volver")
+})

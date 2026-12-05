@@ -4,6 +4,10 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+### Nuevo
+
+- **Volver a una versión anterior de un proyecto guardado.** Pedile a Tecnia Bot «¿qué versiones tiene mi proyecto?» y te muestra las anteriores (se guardan las últimas 10), con la fecha, la compu desde donde se guardó y qué tenía cada una. Elegís una y se la pedís: la abre en la carpeta y la guarda en la cuenta como una versión nueva. No se pierde nada: lo que había pasa al historial. Antes de reemplazar el circuito de la carpeta tiene los mismos cuidados que abrir un proyecto: si lo de la carpeta no está guardado, avisa y pregunta, y deja una copia. Necesita que la plataforma Tecnia Lab tenga publicado el historial; los proyectos guardados antes de eso no tienen versiones anteriores a esa fecha. **Todavía no se probó contra la plataforma real:** sólo contra una simulada y contra la de prueba.
+
 ### Arreglado
 
 - **Tecnia Bot ya no inventa por qué un proyecto volvió de la papelera.** Si mandabas un proyecto a la papelera desde el chat, lo recuperabas desde la plataforma y le pedías la lista, el bot lo mostraba bien pero suponía una causa falsa («puede que la lista tarde en refrescarse») y ofrecía sacarlo de la papelera, cosa que no sabe hacer. Ahora dice lo que pasó: lo restauraste desde la plataforma. Se vio el 4 de diciembre de 2026 probando la 0.6.0 en una notebook real. La lista y la plataforma estaban bien: lo que fallaba era la explicación.

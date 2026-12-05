@@ -87,23 +87,26 @@ Acciones:
 - abrir: trae un proyecto de la cuenta y REEMPLAZA el circuito de esta carpeta. Con 'id' (el de 'listar') abre ése; sin id, el que esta carpeta ya tiene en la cuenta.
 - renombrar: cambia el nombre en la cuenta. Hace falta 'nombre'.
 - papelera: manda el proyecto a la papelera de la cuenta. NO lo borra: nunca digas "lo borré".
+- versiones: las versiones ANTERIORES de un proyecto (las últimas 10), con su número. La actual no aparece: es la que se abre con 'abrir'.
+- volver: vuelve a una versión anterior. Hace falta 'version' (el número de 'versiones'). Reemplaza el circuito de esta carpeta por esa versión y la guarda en la cuenta como una versión nueva: lo que había pasa al historial, no se pierde.
 
 TRES LLAVES QUE NUNCA VAN EN LA PRIMERA LLAMADA:
 - pisar: sólo DESPUÉS de que 'guardar' devolvió que en la cuenta hay una versión más nueva, se lo mostraste al docente y él eligió quedarse con lo de esta carpeta.
-- confirmar: sólo DESPUÉS de que 'abrir' avisó que el circuito de esta carpeta no está guardado, se lo contaste al docente y él eligió abrir igual.
+- confirmar: sólo DESPUÉS de que 'abrir' o 'volver' avisó que el circuito de esta carpeta no está guardado, se lo contaste al docente y él eligió seguir igual.
 - comoNuevo: sólo si el docente pidió guardarlo como un proyecto APARTE, con otro nombre.
 Las tres deciden algo que no tiene vuelta atrás fácil: las decide el docente, no vos. Si dudás, preguntá.
 
 Repetile al docente lo que devuelve el tool tal como viene. Si dice "NO guardé nada", "NO abrí nada" o "NO SÉ si quedó guardado", es eso: no digas que salió bien. Si dice que no se puede recuperar, no prometas que sí.`,
   args: {
     accion: tool.schema
-      .enum(["listar", "guardar", "abrir", "renombrar", "papelera"])
-      .describe("'listar' los proyectos de la cuenta; 'guardar' el circuito de esta carpeta; 'abrir' uno guardado (reemplaza el de esta carpeta); 'renombrar'; 'papelera' (no borra)."),
+      .enum(["listar", "guardar", "abrir", "renombrar", "papelera", "versiones", "volver"])
+      .describe("'listar' los proyectos de la cuenta; 'guardar' el circuito de esta carpeta; 'abrir' uno guardado (reemplaza el de esta carpeta); 'renombrar'; 'papelera' (no borra); 'versiones' anteriores de un proyecto; 'volver' a una de ellas."),
     nombre: tool.schema.string().optional().describe("El nombre del proyecto, como lo dijo el docente. Para 'guardar' la primera vez o con comoNuevo, y para 'renombrar'."),
-    id: tool.schema.string().optional().describe("El id de un proyecto, copiado tal cual de lo que devolvió 'listar'. Para 'abrir', 'renombrar' o 'papelera' sobre un proyecto que no es el de esta carpeta."),
+    id: tool.schema.string().optional().describe("El id de un proyecto, copiado tal cual de lo que devolvió 'listar'. Para 'abrir', 'renombrar', 'papelera', 'versiones' o 'volver' sobre un proyecto que no es el de esta carpeta."),
     pisar: tool.schema.boolean().optional().describe("Sólo para 'guardar', y sólo DESPUÉS de que el tool mostró un conflicto y el docente eligió pisar lo de la cuenta. Nunca en la primera llamada."),
-    confirmar: tool.schema.boolean().optional().describe("Sólo para 'abrir', y sólo DESPUÉS de que el tool avisó que lo de esta carpeta no está guardado y el docente eligió abrir igual. Nunca en la primera llamada."),
+    confirmar: tool.schema.boolean().optional().describe("Sólo para 'abrir' o 'volver', y sólo DESPUÉS de que el tool avisó que lo de esta carpeta no está guardado y el docente eligió seguir igual. Nunca en la primera llamada."),
     comoNuevo: tool.schema.boolean().optional().describe("Sólo para 'guardar': guardarlo como un proyecto aparte. Sólo si el docente lo pidió."),
+    version: tool.schema.number().int().optional().describe("Sólo para 'volver': el número de una versión, copiado de lo que devolvió 'versiones'. La elige el docente."),
   },
   async execute(args, ctx) {
     // Antes de cargar nada: una configuración a medias no llega a tocar la carpeta ni la red.
@@ -117,7 +120,7 @@ Repetile al docente lo que devuelve el tool tal como viene. Si dice "NO guardé 
       return error instanceof Error ? error.message : "No pude cargar los proyectos guardados. No hice nada."
     }
     try {
-      return await proyectos.ejecutar(args.accion, { nombre: args.nombre, id: args.id, pisar: args.pisar, confirmar: args.confirmar, comoNuevo: args.comoNuevo })
+      return await proyectos.ejecutar(args.accion, { nombre: args.nombre, id: args.id, pisar: args.pisar, confirmar: args.confirmar, comoNuevo: args.comoNuevo, version: args.version })
     } catch {
       // El detalle no se muestra: un error de acá adentro podría traer el token.
       return "No pude completar la acción por un error inesperado. NO doy nada por hecho: usá la acción 'listar' para ver cómo quedó en la cuenta."

@@ -201,6 +201,11 @@ test("un argumento mal armado se rechaza con mensaje, sin tirar", async () => {
     const c = carpetaDeTrabajo("mal-armado", "esp32-devkit-v1", 1)
     const r = await tool.execute({ accion: "guardar", nombre: "Semáforo", pisar: "true" }, { directory: c.directory })
     assert.match(r, /^No hice nada: 'pisar' tiene que ser true o false/)
+    // 'version' llega a la puerta: de texto se rechaza, y un número de verdad pasa el
+    // control de «hace falta su número». Sin esto vivía la mutación «el envoltorio no
+    // pasa 'version'», y 'volver' no habría andado nunca desde el chat.
+    assert.match(await tool.execute({ accion: "volver", version: "1" }, { directory: c.directory }), /'version' tiene que ser un número entero/)
+    assert.doesNotMatch(await tool.execute({ accion: "volver", version: 1 }, { directory: c.directory }), /hace falta su número/)
     assert.deepEqual(pedidos, [])
   } finally {
     sinVariables()
@@ -224,7 +229,12 @@ test("el agente tiene permiso para el tool, y el prompt dice cuándo usarlo y su
   for (const pieza of ["lo restauró desde la plataforma", "No supongas otra causa", "Restaurar no se hace desde Tecnia Bot"]) {
     assert.ok(seccion.includes(pieza), `la sección no dice: ${pieza}`)
   }
+  // HISTORIAL (agregado 7, 4/12/2026): volver es a pedido, la versión la elige el docente,
+  // y «esa versión no está» no se presenta como un error.
+  for (const pieza of ["Primero `versiones`", "No elijas vos una versión", "Volver no borra nada", "no es un error tuyo ni de Tecnia Bot"]) {
+    assert.ok(seccion.includes(pieza), `la sección no dice: ${pieza}`)
+  }
   // Las acciones del prompt son las del tool: si se agrega una, que alguien decida qué decirle al modelo.
   const fuente = readFileSync(join(REPO, "opencode/tool/proyectos-guardados.ts"), "utf8")
-  assert.match(fuente, /\.enum\(\["listar", "guardar", "abrir", "renombrar", "papelera"\]\)/)
+  assert.match(fuente, /\.enum\(\["listar", "guardar", "abrir", "renombrar", "papelera", "versiones", "volver"\]\)/)
 })
