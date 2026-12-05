@@ -29,7 +29,7 @@
 
 import type { Comparador, Componente, Proyecto } from "../nucleo/ir.ts"
 import type { Motivo } from "../nucleo/motivos.ts"
-import type { Cantidad, Capacidad, ComponenteCatalogo, PropiedadDeclarada } from "../nucleo/catalogo.ts"
+import type { Cantidad, Capacidad, ComponenteCatalogo, NivelLogico, PropiedadDeclarada } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
 import { complementoDeAccion } from "../nucleo/catalogo.ts"
 import { derivarReadiness, validarProyecto } from "../nucleo/validar.ts"
@@ -77,7 +77,7 @@ export type CodigoErrorCodegen =
   | "CODEGEN_LECTURA_INCOHERENTE"
   /** Codegen servo: la pieza declara un protocolo de escritura que este backend no implementa para esa placa. */
   | "CODEGEN_ESCRITURA_SIN_BACKEND"
-  /** Codegen servo: la escritura declarada no se puede cumplir tal cual (terminal, tiempos, propiedad, valor o canales). */
+  /** Codegen servo: la escritura declarada no se puede cumplir tal cual (terminal, tiempos, propiedad, valor o canales; por nivel: terminal o nivel). */
   | "CODEGEN_ESCRITURA_INCOHERENTE"
   /**
    * U-5a: la señal de esa pieza sólo sale por los pines que la placa declara como salidas del
@@ -247,7 +247,7 @@ interface SalidaPlan {
 
 /** Cómo se escribe UNA salida: un nivel (LED) o una posición por pulso (servo), ya con sus números. */
 type EscrituraPlan =
-  | { readonly kind: "nivel"; readonly nivelObjetivo: NivelDigital; readonly nivelReposo: NivelDigital }
+  | { readonly kind: "nivel"; readonly nivelObjetivo: NivelDigital; readonly nivelReposo: NivelDigital; readonly declarada: boolean }
   | {
       readonly kind: "posicion"
       readonly protocolo: string
@@ -400,9 +400,18 @@ export interface ContextoDeEscritura {
   readonly escrituras?: Readonly<Record<string, readonly BackendDeEscritura[]>>
 }
 
-/** Cómo escribe el backend una acción, sin pines ni valores todavía: por nivel (topología) o por un protocolo de posición. */
+/** Cómo escribe el backend una acción, sin pines ni valores todavía: por nivel (declarado por la pieza, o derivado de la topología) o por un protocolo de posición. */
 export type EscrituraResuelta =
-  | { readonly ok: true; readonly kind: "nivel"; readonly terminal: string; readonly reposo: string; readonly nivelObjetivo: NivelDigital; readonly nivelReposo: NivelDigital }
+  | {
+      readonly ok: true
+      readonly kind: "nivel"
+      readonly terminal: string
+      readonly reposo: string
+      readonly nivelObjetivo: NivelDigital
+      readonly nivelReposo: NivelDigital
+      /** N1: `true` si los niveles los DECLARA la pieza (`mecanismo: "nivel"`). Ausente = salieron de la topología (un LED). */
+      readonly declarada?: true
+    }
   | {
       readonly ok: true
       readonly kind: "posicion"
@@ -421,9 +430,21 @@ export type EscrituraResuelta =
 const UINT16_MAX = 65535
 
 /**
+ * Escritura por nivel (N1): el nivel que declara la pieza, en la palabra del core Arduino. Tabla
+ * cerrada: un nivel que no está acá no se traduce a nada (nunca a un HIGH o un LOW por defecto).
+ */
+const NIVEL_DIGITAL_DE: Readonly<Record<NivelLogico, NivelDigital>> = Object.freeze({ alto: "HIGH", bajo: "LOW" })
+const nivelDigitalDe = (nivel: unknown): NivelDigital | undefined => (typeof nivel === "string" && Object.hasOwn(NIVEL_DIGITAL_DE, nivel) ? NIVEL_DIGITAL_DE[nivel as NivelLogico] : undefined)
+
+/**
  * Paso 3, escritura: la acción tiene complemento declarado (su reposo) y, o bien la pieza declara
- * un protocolo de escritura que este backend implementa PARA ESA PLACA, o bien la topología da un
- * nivel para las dos (un LED).
+ * un protocolo de escritura que este backend implementa PARA ESA PLACA, o bien declara el nivel de
+ * cada acción, o bien la topología da un nivel para las dos (un LED).
+ *
+ * Por nivel declarado (N1): los dos niveles salen del dato de la pieza, nunca de su forma. No
+ * depende de la placa (escribir un nivel existe en todo core Arduino), así que no pide `contexto`
+ * ni temporizador. El terminal tiene que ser una salida digital que va a un pin, y la acción y su
+ * reposo tienen que tener niveles declarados, conocidos y DISTINTOS: si no, falla cerrado.
  *
  * Con protocolo, el backend y el dato tienen que estar de acuerdo, igual que en `resolverLectura`:
  * el terminal es el que el driver sabe manejar, el período declarado es el que el driver genera,
@@ -435,7 +456,22 @@ export function resolverEscritura(actuador: ComponenteCatalogo, accion: string, 
   const reposo = complementoDeAccion(actuador, accion)
   if (reposo === undefined) return { ok: false, falla: { codigo: "CODEGEN_REPOSO_NO_DECLARADO", datos: { tipo: actuador.id, accion } } }
   const declarada = actuador.escritura
+  if (declarada !== undefined && declarada.mecanismo === "nivel") {
+    const incoherente = (causa: string) => ({ ok: false as const, falla: { codigo: "CODEGEN_ESCRITURA_INCOHERENTE" as const, datos: { tipo: actuador.id, mecanismo: declarada.mecanismo, causa } } })
+    const terminal = actuador.terminales.find((t) => t.id === declarada.terminal)
+    // Un terminal digital siempre va a un pin (`asignable` se deriva de la eléctrica): mirarlo
+    // aparte sería una condición que no puede fallar sola.
+    if (!terminal || terminal.electrica !== "digital" || terminal.direccion !== "salida") return incoherente("terminal")
+    const niveles: Readonly<Record<string, unknown>> = declarada.nivelDe ?? {}
+    const nivelObjetivo = nivelDigitalDe(niveles[accion])
+    const nivelReposo = nivelDigitalDe(niveles[reposo])
+    if (nivelObjetivo === undefined || nivelReposo === undefined || nivelObjetivo === nivelReposo) return incoherente("nivel")
+    return { ok: true, kind: "nivel", terminal: terminal.id, reposo, nivelObjetivo, nivelReposo, declarada: true }
+  }
   if (declarada !== undefined) {
+    // Un mecanismo que este backend no conoce no se trata como un protocolo: no hay escritura.
+    const mecanismo: string = declarada.mecanismo
+    if (mecanismo !== "protocolo") return { ok: false, falla: { codigo: "CODEGEN_SIN_ESCRITURA", datos: { tipo: actuador.id, acciones: [accion, reposo], mecanismo } } }
     const backend = contexto && backendDeEscritura(contexto.escrituras ?? BACKENDS_DE_ESCRITURA, declarada.protocolo, contexto.placa.backends.platformio.temporizadores ?? [])
     if (!contexto || !backend) return { ok: false, falla: { codigo: "CODEGEN_ESCRITURA_SIN_BACKEND", datos: { tipo: actuador.id, protocolo: declarada.protocolo, placa: contexto?.placa.id ?? null } } }
     const incoherente = (causa: string) => ({ ok: false as const, falla: { codigo: "CODEGEN_ESCRITURA_INCOHERENTE" as const, datos: { tipo: actuador.id, protocolo: declarada.protocolo, causa } } })
@@ -587,7 +623,7 @@ function generar(proyecto: Proyecto, conocimiento: ComponentKnowledge, opciones:
     const pin = pinDe(actuador, escritura.terminal, placa)
     if (!pin) return falla("CODEGEN_PIN_NO_DERIVABLE", { componente: actuador.id, terminal: escritura.terminal, pin: actuador.pines[escritura.terminal] ?? null, placa: placa.id })
     let escrituraPlan: EscrituraPlan
-    if (escritura.kind === "nivel") escrituraPlan = { kind: "nivel", nivelObjetivo: escritura.nivelObjetivo, nivelReposo: escritura.nivelReposo }
+    if (escritura.kind === "nivel") escrituraPlan = { kind: "nivel", nivelObjetivo: escritura.nivelObjetivo, nivelReposo: escritura.nivelReposo, declarada: escritura.declarada === true }
     else {
       // U-5a: hay temporizadores que sólo salen por algunos pines. En otro pin el driver compila y
       // no mueve nada (un OK falso), así que se frena acá, que es donde ya se conoce el pin. Se
@@ -823,9 +859,32 @@ function renderizarMain(
       pasos.push({ papel: "salida", componente: s.pin.componente, pin: s.pin.pin, reposo: s.reposo, lineas: { desde, hasta: l.length } })
       continue
     }
-    l.push(cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);`)
+    // Escritura por nivel (N1): el orden de las dos líneas del arranque.
+    // - Lo de siempre: se configura la salida y después se escribe el reposo. Así arrancan todas
+    //   las salidas con reposo en BAJO y todas las que sacan su nivel de la topología (un LED).
+    //   El texto de esos programas no cambia ni un carácter.
+    // - Una pieza que DECLARA sus niveles y tiene el reposo en ALTO: se escribe PRIMERO y después
+    //   se configura la salida. Al revés, entre una línea y la otra el pin ya es salida y todavía
+    //   tiene el nivel que traía (bajo, al arrancar): una pieza que se activa en bajo quedaría
+    //   activada ese instante. Escribiendo antes, el pin pasa de entrada a salida ya en alto.
+    //   Que escribir antes de configurar deje el nivel puesto depende del core de la placa: leído
+    //   en el core de Espressif instalado (`digitalWrite` no mira el modo del pin y `pinMode` no
+    //   escribe ningún nivel); NO medido con un instrumento.
+    //
+    // Por qué no alcanza a un LED con la regla «apagar» (su reposo también es ALTO): el diseño
+    // proponía decidir sólo por el nivel, creyendo que ningún test fijaba ese programa. Sí lo
+    // fijan, byte a byte (`codegen-h02-inyeccion` D1, `codegen-pulso-eco` REG-1). En un LED el
+    // instante en bajo es un LED apagado unos microsegundos antes de quedar encendido: no activa
+    // nada. Extenderlo a toda salida con reposo en alto es sacar `s.escritura.declarada` de esta
+    // condición y recalcular esas huellas: es una decisión, no un descuido.
+    const reposoEnAlto = s.escritura.declarada && s.escritura.nivelReposo === NIVEL_DIGITAL_DE.alto
+    const configurar = reposoEnAlto
+      ? cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);  ${comentario`el reposo ya esta escrito: asi el pin no arranca como salida en bajo`}`
+      : cpp`  pinMode(${constanteDePin(s.pin)}, OUTPUT);`
+    const dejarEnReposo = cpp`  digitalWrite(${constanteDePin(s.pin)}, ${nivelDe(s.escritura.nivelReposo, "nivelReposo")});  ${comentario`${componente(s.actuador).dato} arranca en reposo (${texto(s.reposo, "reposo")})`}`
+    l.push(reposoEnAlto ? dejarEnReposo : configurar)
     const desde = l.length
-    l.push(cpp`  digitalWrite(${constanteDePin(s.pin)}, ${nivelDe(s.escritura.nivelReposo, "nivelReposo")});  ${comentario`${componente(s.actuador).dato} arranca en reposo (${texto(s.reposo, "reposo")})`}`)
+    l.push(reposoEnAlto ? configurar : dejarEnReposo)
     pasos.push({ papel: "salida", componente: s.pin.componente, pin: s.pin.pin, reposo: s.reposo, lineas: { desde, hasta: l.length } })
   }
   l.push(cpp`}`)
