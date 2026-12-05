@@ -37,16 +37,24 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // CK-CG2: piezas dibujadas por Tecnia Bot (SVG propio, estilo Wokwi) para lo que el bundle no
   // trae. El sha256 es el del archivo tal como se commitea: cambiar el dibujo obliga a actualizar
   // este registro a propósito (igual que el bundle). Licencia: la del repo (package.json).
+  //
+  // Llave con transistor (L2, 2026-12-05): el archivo suma `pb-transistor-npn` y `pb-diodo`. Lo que
+  // respalda la procedencia es de quién es el dibujo y bajo qué licencia: dibujos propios, GPL del
+  // repo. El dueño aprobó dibujarlos acá al elegir la opción A de la llave (decisión 1 del
+  // 2026-12-05, DISENO-LLAVE-TRANSISTOR.md §5: «dibujo propio nuevo … en piezas-tecnia.js con su
+  // asset de procedencia»). Esa aprobación NO es haber mirado los dos dibujos: el dueño todavía no
+  // los vio en un navegador. Si eso cambia la lectura de `revisadoPor`, se decide aparte.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12)",
-      sha256: "95803cbcab5dd979caa873d27d1c4553617c53ca79bf0e09096c98afdd9528d7",
+      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05)",
+      sha256: "5af6265778cfd9f59240bab29845131c2ffa14e393f9101f0cca60682135873b",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
-    revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12)",
+    revisadoPor:
+      "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12; llave con transistor, opción A: transistor y diodo como piezas propias, 2026-12-05)",
   },
 ]
 

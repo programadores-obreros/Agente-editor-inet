@@ -337,6 +337,11 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // `officiallySupported` pasan a `true`, `problemas` queda vacío) al entrar sus revisiones
 // eléctricas humanas en ESP32. El script sólo escribía si en las cuatro cambiaban EXACTAMENTE esos
 // tres campos y si todas las demás entradas salían idénticas; así fue.
+//
+// Llave con transistor L2 (catálogo 2.11.0, 2026-12-05): se AGREGARON al final `transistor-pn2222a`
+// y `diodo-1n4007`, con `electrico` y `officiallySupported` en `false` y un solo problema: «sin
+// revisión eléctrica humana». Mismo script: sólo escribía si todas las entradas anteriores salían
+// idénticas y las nuevas eran exactamente esas dos, al final.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)

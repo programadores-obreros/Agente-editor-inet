@@ -78,4 +78,57 @@
     { name: 'VCC', x: 45, y: 95, signals: [ALIM('VCC')] },
     { name: 'GND', x: 63, y: 95, signals: [ALIM('GND')] },
   ]);
+
+  // --- Transistor NPN PN2222A (TO-92) ---------------------------------------
+  // Llave con transistor, corte L2. Se dibuja de frente, con la cara plana a la
+  // vista y las patas hacia abajo, en el orden del PN2222A de onsemi: E, B, C de
+  // izquierda a derecha («TO-92 EBC», hoja de onsemi; sha256 f1eda848…a6d2). Otro
+  // modelo (BC547: C-B-E) tiene otro orden: por eso el rótulo de cada pata está
+  // dibujado debajo y la pieza lleva el aviso `patas-segun-modelo`. Dibujo
+  // esquemático, no a escala. Sin señales de alimentación: el emisor va a GND por
+  // un dato del catálogo, no por un borne de la pieza.
+  definir('pb-transistor-npn', () => `
+    <svg width="60" height="96" viewBox="0 0 60 96" xmlns="http://www.w3.org/2000/svg">
+      <path d="M10 46 V22 Q10 6 30 6 Q50 6 50 22 V46 Z" fill="#2b2b2b"/>
+      <text x="30" y="26" font-size="6.5" fill="#eee" text-anchor="middle" font-family="sans-serif">PN2222A</text>
+      <text x="30" y="36" font-size="6" fill="#bbb" text-anchor="middle" font-family="sans-serif">NPN</text>
+      <rect x="15" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <rect x="29" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <rect x="43" y="46" width="2" height="36" fill="#9e9e9e"/>
+      <circle cx="16" cy="84" r="3" fill="#b0b0b0"/>
+      <circle cx="30" cy="84" r="3" fill="#b0b0b0"/>
+      <circle cx="44" cy="84" r="3" fill="#b0b0b0"/>
+      <text x="16" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">E</text>
+      <text x="30" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">B</text>
+      <text x="44" y="95" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">C</text>
+    </svg>`, [
+    // La punta de cada pata: el <circle cy="84"> de x = 16 / 30 / 44, y la letra
+    // debajo (<text> E / B / C). El orden es el de la hoja del PN2222A.
+    { name: 'E', x: 16, y: 84, signals: [] },
+    { name: 'B', x: 30, y: 84, signals: [] },
+    { name: 'C', x: 44, y: 84, signals: [] },
+  ]);
+
+  // --- Diodo 1N4007 ------------------------------------------------------------
+  // Llave con transistor, corte L2. Cuerpo negro con la raya gris del lado del
+  // cátodo (a la derecha), como se marca el 1N4007 (hoja de onsemi, sha256
+  // 403a8acc…d141). Patas axiales: A (ánodo) a la izquierda, K (cátodo) a la
+  // derecha. Dibujo esquemático, no a escala.
+  definir('pb-diodo', () => `
+    <svg width="90" height="40" viewBox="0 0 90 40" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="14" width="22" height="2" fill="#9e9e9e"/>
+      <rect x="64" y="14" width="22" height="2" fill="#9e9e9e"/>
+      <rect x="26" y="8" width="38" height="14" rx="3" fill="#1c1c1c"/>
+      <rect x="54" y="8" width="5" height="14" fill="#c9c9c9"/>
+      <text x="39" y="17.5" font-size="6" fill="#eee" text-anchor="middle" font-family="sans-serif">1N4007</text>
+      <circle cx="4" cy="15" r="3" fill="#b0b0b0"/>
+      <circle cx="86" cy="15" r="3" fill="#b0b0b0"/>
+      <text x="6" y="34" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">A</text>
+      <text x="84" y="34" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">K</text>
+    </svg>`, [
+    // Las puntas de las patas: <circle cy="15"> de x = 4 (ánodo) y 86 (cátodo,
+    // del lado de la raya).
+    { name: 'A', x: 4, y: 15, signals: [] },
+    { name: 'K', x: 86, y: 15, signals: [] },
+  ]);
 })();

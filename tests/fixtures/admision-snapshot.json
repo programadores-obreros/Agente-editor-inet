@@ -257,5 +257,43 @@
     },
     "officiallySupported": true,
     "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "transistor-pn2222a",
+    "categoria": "pasivo",
+    "flags": {
+      "semantico": true,
+      "electrico": false,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": false,
+    "problemas": [
+      "electrico: sin revisión eléctrica humana"
+    ]
+  },
+  {
+    "kind": "componente",
+    "id": "diodo-1n4007",
+    "categoria": "pasivo",
+    "flags": {
+      "semantico": true,
+      "electrico": false,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": false,
+    "problemas": [
+      "electrico: sin revisión eléctrica humana"
+    ]
   }
 ]

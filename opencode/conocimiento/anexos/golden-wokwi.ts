@@ -41,6 +41,11 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).
   "pb-dht11": ["DATA", "VCC", "GND"],
+  // Llave con transistor (L2): piezas PROPIAS del mismo archivo. `el.pinInfo` leído en Chromium
+  // headless (`chromium --headless=new --dump-dom`) contra el archivo del worktree el 2026-12-05, con
+  // el sha256 que registra `procedencia.ts`. Lo fija también `tests/llave-piezas.test.mjs` (VIS-2).
+  "pb-transistor-npn": ["E", "B", "C"],
+  "pb-diodo": ["A", "K"],
   "wokwi-esp32-devkit-v1": [
     "3V3", "D12", "D13", "D14", "D15", "D18", "D19", "D2", "D21", "D22", "D23", "D25", "D26", "D27", "D32", "D33",
     "D34", "D35", "D4", "D5", "EN", "GND.1", "GND.2", "RX0", "RX2", "TX0", "TX2", "VIN", "VN", "VP",

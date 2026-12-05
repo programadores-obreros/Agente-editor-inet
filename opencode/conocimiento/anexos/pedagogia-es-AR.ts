@@ -30,6 +30,9 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "final-de-carrera": "Final de carrera",
   reed: "Interruptor reed",
   boya: "Flotante de nivel",
+  // Llave con transistor (L2): textos PROPUESTOS, pendientes de aprobación del dueño.
+  "transistor-pn2222a": "Transistor NPN PN2222A",
+  "diodo-1n4007": "Diodo 1N4007",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -59,6 +62,10 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   "final-de-carrera": ["entrada digital", "INPUT_PULLUP", "fin de recorrido"],
   reed: ["entrada digital", "INPUT_PULLUP", "imán"],
   boya: ["entrada digital", "INPUT_PULLUP", "nivel de líquido"],
+  // Llave con transistor (L2): PROPUESTOS. El transistor es la llave que deja pasar la corriente de
+  // la carga cuando el pin pone la base en alto; el diodo frena el golpe de tensión de una bobina.
+  "transistor-pn2222a": ["llave con transistor", "transistor NPN", "corriente de base"],
+  "diodo-1n4007": ["diodo de rueda libre", "polaridad"],
 }
 
 /**
@@ -83,6 +90,10 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
   // CK-SERVO: el servo no trae nombres impresos: se lo reconoce por el color de cada cable.
   "servo-sg90": { vcc: "cable rojo (5 V)", senal: "cable naranja (señal)", gnd: "cable marrón (GND)" },
+  // Llave con transistor (L2): PROPUESTOS. La letra es la de la hoja del fabricante; el destino fijo,
+  // entre paréntesis, porque esa pata no se elige.
+  "transistor-pn2222a": { base: "base (B)", colector: "colector (C)", emisor: "emisor (E, a GND)" },
+  "diodo-1n4007": { anodo: "ánodo", catodo: "cátodo (la raya, a 5 V)" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como
@@ -286,6 +297,10 @@ export function etiquetaDePropiedad(propiedad: string): string | undefined {
 export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "alimentacion-no-garantizada":
     "El {pieza} puede pedir más corriente de la que entrega la placa. Si la placa se reinicia cuando se mueve, necesita una fuente de 5 V aparte, con su GND unido al GND de la placa.",
+  // Llave con transistor (L2): texto PROPUESTO (DISENO-LLAVE-TRANSISTOR.md §2.3), pendiente del dueño.
+  // Lo que afirma sale de las hojas de onsemi (PN2222A «TO-92 EBC»; BC547 «1. COLLECTOR 2. BASE 3. EMITTER»).
+  "patas-segun-modelo":
+    "El {pieza} tiene tres patas y el orden cambia según el modelo. El PN2222A, mirando la cara plana, es emisor, base y colector. Antes de pincharlo, leé lo que dice impreso.",
 }
 
 export function textoDeAvisoDeComponente(aviso: string): string | undefined {

@@ -102,15 +102,19 @@
 //   todavía). Las listas de abajo no cambian. `anterior` pasa a ser 2.10.0. El hash se calculó con
 //   `construirCatalogoMinimoReal()`, y la misma cuenta con la restricción nueva quitada de los pines
 //   dio exactamente el hash fijado de la 2.10.0; no se copió de un test en rojo.
+// - L2: se suman `transistor-pn2222a` y `diodo-1n4007` (con los roles `base`/`colector`/`emisor` y el
+//   aviso `patas-segun-modelo`). `componentesShippeados` suma los dos; `oficiales` NO cambia: no tienen
+//   revisión eléctrica firmada. Hash recalculado con `construirCatalogoMinimoReal()`; quitando las dos
+//   piezas da exacto el hash de L1 (6044d02b…9d16), y quitando además la restricción, el de la 2.10.0.
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.11.0",
-  hash: "6044d02b1ca191057d2bf15fb38d55a308eb87abb14c20cb1bbc675fd78b9d16",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  hash: "c683f32f6f8d1f19a10330d539ec6909cae23a857fc87529cffef67979092869",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
   // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
   // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
   // cada corte de la rama que cambia el hash, nunca se borra un renglón sin cambiar `anterior`.
-  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze([]) }),
+  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze(["altoAlArrancar"]), componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007"]) }),
 })
