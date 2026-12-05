@@ -14,13 +14,23 @@
 //   escribe su reposo ANTES de `pinMode`, también con el reposo en bajo. El buzzer arranca callado.
 // - Sin revisión eléctrica FIRMADA no hay programa: el anexo real no trae la del buzzer, ni la del
 //   transistor ni la del diodo (revision-electrica.ts no se tocó; la firma es del dueño). Los tests de
-//   programa inyectan revisiones de prueba, como `familia-a-contacto` en 6bceda0.
+//   programa inyectaban revisiones de prueba, como `familia-a-contacto` en 6bceda0.
+//
+// REESCRITO A PROPÓSITO en CK-FAMILIA-C (2026-12-05). El dueño firmó la base de la llave y las filas
+// del buzzer, el transistor y el diodo en ESP32 («sí, firmo la base de la llave y las tres filas:
+// buzzer, transistor y diodo»), y los tres pares entraron a `revision-electrica.ts`. Con eso eran
+// falsas tres afirmaciones de acá: CAT-2 («el buzzer no es oficial»), ADM-1 («con el anexo REAL nadie
+// firmó») y GEN-0 («con el anexo real el ejemplo da CODEGEN_NO_ADMITIDO»). Se reescribieron para
+// proteger lo mismo dicho al revés: lo único que faltaba era la firma, y SIN ella (sacando los pares
+// del anexo real) el programa se cae. GEN-1 y GEN-2 dejaron de inyectar revisiones de prueba: encima
+// del anexo real ya no probaban nada sobre la firma (seguían verdes aunque se borrara), y ahora corren
+// con el anexo real. La firma en sí la protege `familia-c-revision.test.mjs`.
 //
 // Mutaciones que este archivo atrapa: ver el commit del corte.
 //
 // LO QUE NO PRUEBA: nada en una placa (la prueba es el buzzer en GPIO25 sobre el montaje de la familia
-// A); que el buzzer que compre la escuela sea magnético y de 5 V; las revisiones (sin firmar); los
-// textos (PROPUESTOS); el dibujo en un navegador; el agente armándolo en una conversación.
+// A); que el buzzer que compre la escuela sea magnético y de 5 V; los textos (PROPUESTOS); el dibujo en
+// un navegador; el agente armándolo en una conversación.
 
 import test from "node:test"
 import assert from "node:assert/strict"
@@ -47,10 +57,10 @@ const DE_LA_LLAVE = [BUZZER, "transistor-pn2222a", "diodo-1n4007"]
 // La identidad de L2 (2.11.0 antes de sumar el buzzer).
 const HASH_L2 = "c683f32f6f8d1f19a10330d539ec6909cae23a857fc87529cffef67979092869"
 
-/** El anexo real MÁS revisiones de PRUEBA (no firmadas) para `tipos` en el ESP32. */
-const conRevisionesDePrueba = (tipos = DE_LA_LLAVE) => ({
+/** El anexo real SIN los pares de `tipos` en el ESP32 (para ver qué pasa sin esa firma). */
+const sinLosPares = (tipos = DE_LA_LLAVE) => ({
   placas: REVISIONES_DEL_ANEXO.placas,
-  componentes: [...REVISIONES_DEL_ANEXO.componentes, ...tipos.map((tipo) => ({ tipo, placa: ESP32, revisadoPor: "revisión de prueba del test ck-buzzer", evidencia: "inyectada en el test, no firmada" }))],
+  componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(tipos.includes(r.tipo) && r.placa === ESP32)),
 })
 
 function proyecto(opsEnOrdenDeLectura) {
@@ -119,7 +129,8 @@ test("CAT-2 identidad: el catálogo es el fijado, el buzzer es lo que sumó L5 y
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(BUZZER))
   assert.ok(CATALOGO_FIJADO.sumaSobreAnterior.componentes.includes(BUZZER))
-  assert.ok(!CATALOGO_FIJADO.oficiales.includes(BUZZER))
+  // REESCRITO (CK-FAMILIA-C): decía «no es oficial». Con la revisión firmada lo es, como resultado derivado.
+  assert.ok(CATALOGO_FIJADO.oficiales.includes(BUZZER))
   const hashDe = (componentes) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== BUZZER)), HASH_L2)
@@ -129,37 +140,40 @@ test("CAT-2 identidad: el catálogo es el fijado, el buzzer es lo que sumó L5 y
 // Admisión y firma
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ADM-1 con el anexo REAL el buzzer está admitido en todo salvo lo eléctrico: nadie firmó su revisión, ni la del transistor ni la del diodo", () => {
-  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => DE_LA_LLAVE.includes(r.tipo)), [], "este corte no agrega revisiones: la firma es del dueño")
-  const informe = admitirComponente(K, BUZZER)
+// REESCRITO a propósito (CK-FAMILIA-C): afirmaba que con el anexo REAL nadie había firmado. Ahora
+// están firmados los tres; lo que se sigue protegiendo es que al buzzer sólo le faltaba lo eléctrico.
+test("ADM-1 el buzzer sólo dependía de lo eléctrico: con el anexo REAL los tres están admitidos, y sin el par del buzzer vuelve a faltarle sólo la revisión", () => {
+  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => DE_LA_LLAVE.includes(r.tipo)).map((r) => [r.tipo, r.placa]), DE_LA_LLAVE.map((t) => [t, ESP32]))
+  for (const tipo of DE_LA_LLAVE) assert.equal(admitirComponente(K, tipo).officiallySupported, true, tipo)
+  const informe = admitirComponente(K, BUZZER, sinLosPares([BUZZER]))
   assert.deepEqual({ ...informe.flags, representacion: { ...informe.flags.representacion } }, { semantico: true, electrico: false, representacion: { wokwi: true }, pedagogia: true, procedencia: true, acciones: true })
   assert.deepEqual(informe.problemas, ["electrico: sin revisión eléctrica humana"])
   assert.equal(informe.officiallySupported, false)
-  // Con las tres revisiones de prueba no le falta nada más.
-  const revisiones = conRevisionesDePrueba()
-  for (const tipo of DE_LA_LLAVE) assert.equal(admitirComponente(K, tipo, revisiones).officiallySupported, true, tipo)
 })
 
-test("GEN-0 SIN firma NO hay programa: el ejemplo bien armado y listo da CODEGEN_NO_ADMITIDO por el buzzer, el transistor y el diodo", () => {
+// REESCRITO a propósito (CK-FAMILIA-C): decía «con el anexo real no hay programa». Con la firma sí lo
+// hay (GEN-1); este test ahora saca los pares del anexo REAL y comprueba que el programa se cae.
+test("GEN-0 SIN firma NO hay programa: sacando los pares del anexo real, el ejemplo bien armado y listo da CODEGEN_NO_ADMITIDO por el buzzer, el transistor y el diodo", () => {
   const p = ejemplo()
   assert.equal(derivarReadiness(p, validarProyecto(p, K.catalogo)).listo, true, "control: el proyecto está listo; lo único que falta es la firma")
-  const r = generarPrograma(p, K)
+  assert.equal(generarPrograma(p, K).ok, true, "control: con el anexo real genera")
+  const r = generarPrograma(p, K, { revisiones: sinLosPares() })
   assert.equal(r.ok, false)
   assert.equal("archivos" in r, false)
   assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
   assert.deepEqual(r.error.datos.noAdmitidos.map((n) => n.id).sort(), [...DE_LA_LLAVE].sort())
   // Firmar sólo el buzzer no alcanza: el transistor y el diodo también van en la mesa.
-  const soloBuzzer = generarPrograma(p, K, { revisiones: conRevisionesDePrueba([BUZZER]) })
+  const soloBuzzer = generarPrograma(p, K, { revisiones: sinLosPares(["transistor-pn2222a", "diodo-1n4007"]) })
   assert.equal(soloBuzzer.error.codigo, "CODEGEN_NO_ADMITIDO")
   assert.deepEqual(soloBuzzer.error.datos.noAdmitidos.map((n) => n.id).sort(), ["diodo-1n4007", "transistor-pn2222a"])
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
-// Programa (con revisiones de PRUEBA inyectadas)
+// Programa (con el anexo REAL, desde CK-FAMILIA-C)
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 con revisiones inyectadas: el buzzer arranca callado con el reposo escrito ANTES de pinMode (decisión 4), y suena con la base en ALTO mientras el pulsador está presionado", () => {
-  const r = generarPrograma(ejemplo(), K, { revisiones: conRevisionesDePrueba() })
+test("GEN-1 con el anexo real: el buzzer arranca callado con el reposo escrito ANTES de pinMode (decisión 4), y suena con la base en ALTO mientras el pulsador está presionado", () => {
+  const r = generarPrograma(ejemplo(), K)
   assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
   assert.equal(r.environment, ESP32)
   const l = lineasDe(r)
@@ -177,16 +191,16 @@ test("GEN-1 con revisiones inyectadas: el buzzer arranca callado con el reposo e
   // Ni el transistor, ni la resistencia, ni el diodo tienen pin: el programa sólo maneja la base por la pata de la carga.
   assert.equal(l.filter((x) => x.startsWith("static const uint8_t PIN_")).length, 2)
   // Con la regla «apagar» el reposo es encendido (ALTO), y también va antes de pinMode.
-  const alReves = generarPrograma(ejemplo("apagar"), K, { revisiones: conRevisionesDePrueba() })
+  const alReves = generarPrograma(ejemplo("apagar"), K)
   assert.deepEqual(bloque(alReves, "void setup() {").slice(2, 4), [
     "  digitalWrite(PIN_CMP_1_LLAVE, HIGH);  // cmp-1 arranca en reposo (encender)",
     "  pinMode(PIN_CMP_1_LLAVE, OUTPUT);  // el reposo ya esta escrito: asi el pin no arranca como salida en bajo",
   ])
 })
 
-test("GEN-2 con revisiones inyectadas pero la llave mal armada (directo al pin): no hay programa, por el proyecto, no por la firma", () => {
+test("GEN-2 con el anexo real pero la llave mal armada (directo al pin): no hay programa, por el proyecto, no por la firma", () => {
   const directo = proyecto([["SetPlaca", { placa: ESP32 }], agregar("pulsador"), agregar(BUZZER), ["AsignarPin", { componente: "cmp-0", terminal: "senal", pin: "GPIO18" }], ["AsignarPin", { componente: "cmp-1", terminal: "llave", pin: "GPIO25" }], regla()])
-  const r = generarPrograma(directo, K, { revisiones: conRevisionesDePrueba() })
+  const r = generarPrograma(directo, K)
   assert.equal(r.ok, false)
   assert.equal(r.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
   assert.deepEqual(r.error.datos.motivos.map((m) => [m.datos.requisito, m.datos.causa]), [["llave-transistor", "sin-llave"], ["diodo-de-rueda-libre", "sin-diodo"]])

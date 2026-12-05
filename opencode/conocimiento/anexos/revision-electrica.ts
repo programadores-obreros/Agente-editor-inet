@@ -64,6 +64,50 @@ const BASE_FAMILIA_A =
   "Fuentes de la base: Espressif, ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf); " +
   "revisión vigente del interruptor en ESP32 (Post-D0 Electrical Review Hardening #1, 2026-10-05), de la que esta base es una generalización."
 
+// CK-FAMILIA-C (llave con transistor): texto base que firmó Alejandro Palestrini (humano) el
+// 2026-12-05, literal, de §1 de FIRMA-FAMILIA-C-ESP32-BUZZER.md (catalogo-30/revisiones, sha256
+// 7ca989c4…206e). Cada renglón del bloque firmado es una oración de abajo, unidas con un espacio,
+// como en `BASE_FAMILIA_A`. Vale SÓLO junto con la fila de cada pieza (§2), nunca solo: es el
+// comienzo de los tres pares de la llave, al final de `REVISIONES_DE_COMPONENTE`. Dos nombres del
+// código están en el texto firmado (PIN_ACTIVA_CARGA_AL_ARRANCAR y la deuda LLAVE-RBASE-VALOR-01):
+// si cambian, vuelve a firma.
+const BASE_FAMILIA_C_LLAVE =
+  "Familia C, salida por llave con transistor NPN, en ESP32 DevKit V1 (texto base; vale junto con la fila de cada pieza en la tabla de diferencias, nunca solo). " +
+  "Modelo pedagógico aprobado en Tecnia Bot: una pieza que pide más corriente o más tensión de la que da un pin del ESP32 (una bobina o un buzzer de 5 V) " +
+  "no se conecta al pin. Se conecta entre el riel de 5 V (VIN) y el colector de un transistor NPN, cuyo emisor va a GND; el pin de la placa maneja la base " +
+  "a través de una resistencia. El transistor hace de llave: con el pin en ALTO conduce y la pieza recibe 5 V; con el pin en BAJO corta y la pieza queda " +
+  "sin corriente. Un diodo de rueda libre va en paralelo con la pieza: el ánodo a la pata de la pieza que va al colector y el cátodo (la raya) a 5 V (VIN). " +
+  "No cubre módulos con plaquita (con transistor, optoacoplador o LED propios): esos son otra pieza, con otro id. No cubre el Arduino UNO. " +
+  "Piezas de la llave: transistor NPN PN2222A (onsemi; corriente de colector 1,0 A máx., 40 V entre colector y emisor), resistencia de base de 330 Ω " +
+  "y diodo 1N4007 (onsemi; 1000 V, 1 A). Son piezas sueltas, y el transistor y el diodo tienen cada uno su fila. El orden de patas depende del modelo: " +
+  "el PN2222A de onsemi es E-B-C y el BC547 de onsemi es C-B-E (mirando la cara plana); un transistor con otro orden cambiado de lugar invierte colector " +
+  "y emisor. Antes de armar se confirma el orden del transistor que se tiene en la mano. " +
+  "Armado en Tecnia Bot: en el proyecto, el emisor va fijo a GND y el cátodo del diodo fijo a 5 V. Si falta el transistor, la resistencia de base o el " +
+  "diodo, o si alguno está unido de otra forma (la pieza en otra pata del transistor, una llave o un diodo compartidos entre dos piezas, el diodo unido " +
+  "a la pieza por el cátodo), Tecnia Bot no deja el proyecto listo y no genera programa. Pide la resistencia de 330 Ω pero no comprueba su valor " +
+  "(deuda LLAVE-RBASE-VALOR-01), y no ve cómo están pinchadas las piezas en la protoboard. " +
+  "Alimentación: la pieza toma su corriente del riel de 5 V (VIN, con la placa por USB), nunca de 3V3 ni del pin. La corriente de cada pieza está en su " +
+  "fila; Tecnia Bot no suma corrientes entre piezas (no hay presupuesto de corriente). " +
+  "Señal: el pin es una salida digital que sólo entrega la corriente de base: con 330 Ω, (3,3 V − 0,8 V) / 330 Ω ≈ 7,6 mA nominales y, en el peor caso " +
+  "de la hoja (pin en 2,64 V, base en 1,2 V), ≈ 4,4 mA; los dos por debajo de la fuerza de salida por defecto del pin (≈20 mA, Espressif, ESP32 Series " +
+  "Datasheet v5.3, nota 8 de la tabla IO_MUX). Activo en alto: encender = ALTO, apagar = BAJO; el programa deja escrito el BAJO antes de hacer salida " +
+  "el pin, así la pieza arranca apagada. " +
+  "Pines no válidos: GPIO34–39 (no son salida), GPIO6–11 (flash; bloqueados). La base no va a GPIO0, GPIO1, GPIO3, GPIO5, GPIO14 ni GPIO15: GPIO0, " +
+  "GPIO5 y GPIO15 tienen resistencia interna hacia arriba durante el arranque (Espressif, Tabla 3-1), GPIO14 la tiene apenas termina el reset, y GPIO1 " +
+  "y GPIO3, que son la carga del programa y el monitor serie, también quedan hacia arriba (Espressif, tabla IO_MUX); en todos pasa corriente de base " +
+  "antes de que corra el programa. Tecnia Bot los bloquea para un terminal que enciende su pieza en alto (PIN_ACTIVA_CARGA_AL_ARRANCAR); GPIO1 y GPIO3 " +
+  "conservan además su advertencia. " +
+  "Tiempos: la llave conmuta mucho más rápido que la pieza; los tiempos propios de cada pieza están en su fila. " +
+  "No cubre: piezas que pidan más de 1,0 A, tensiones de la pieza distintas de los 5 V de VIN, ni cargas con otra fuente (salvo el lado de contactos " +
+  "del relé, que tiene su bloque propio). " +
+  "Pendiente de medir en una pieza real, para toda la familia: la tensión real de VIN con la placa por USB (deuda FAMC-VIN-01; no hay dato del " +
+  "fabricante de la placa), la tensión entre colector y emisor con la pieza encendida (FAMC-SATURACION-01) y que la pieza no se active al enchufar " +
+  "ni al resetear (FAMC-ARRANQUE-01). No se probó en una placa real. " +
+  "Fuentes de la base: Espressif, ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf); " +
+  "onsemi PN2222A (sha256 f1eda8482f5f227f5c80c8ba750ae28ff2159139e268158bd656bc8f0db0a6d2); " +
+  "onsemi BC546/547/548 (sha256 3c9cb390e5daadfaca42bf6fb73a30e2b7ee94f68ed70444f19bc029e4ce0eb7); " +
+  "onsemi 1N4001–1N4007 (sha256 403a8acc154cb3da70fcfd9724e918ab99ecc6f635cdb03560391b505711d141)."
+
 export const REVISIONES_DE_PLACA: readonly RevisionDePlaca[] = Object.freeze([
   Object.freeze({
     placa: "esp32-devkit-v1",
@@ -441,5 +485,108 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "Fuentes (archivo, sha256): core-seeed-water-level-switch.md 4ef48463901e5543e82bf841e9affb7d619808ac61f92315a7a2921f2bdf0078. " +
       "Veredicto de la fila: FIRMABLE CON CONDICIÓN: sólo si el dueño acepta la ficha del distribuidor oficial como fuente del fabricante (decisión 1). " +
       "Si no, NO FIRMABLE por falta de hoja del fabricante.",
+  }),
+  // CK-FAMILIA-C (llave con transistor): los tres pares de abajo los firmó Alejandro Palestrini
+  // (humano) el 2026-12-05 («sí, firmo la base de la llave y las tres filas: buzzer, transistor y
+  // diodo»), sobre FIRMA-FAMILIA-C-ESP32-BUZZER.md (catalogo-30/revisiones, sha256 7ca989c4…206e):
+  // el texto base de §1 (`BASE_FAMILIA_C_LLAVE`, arriba) y las filas C3, C5 y C6 de §2, literales
+  // (ya venían en prosa; no cambia ningún dato ni ninguna marca de fuente). Valen para ESTOS pares
+  // sobre ESP32 DevKit V1, nada más: no cubren el UNO, el relé ni el ventilador. El transistor y el
+  // diodo tienen fila propia porque el generador exige que TODA pieza del proyecto esté revisada en
+  // la placa (`codegen/programa.ts`, admisión eléctrica); la resistencia de 330 Ω de la base usa el
+  // par `resistencia`/ESP32 del Decision Freeze (arriba). Condiciones de la firma: C3, buzzer del aula
+  // de 5 V y ≤ 30 mA, y VIN ≥ 4,3 V medido en la prueba; C5, el transistor del aula identificado
+  // (PN2222A u orden E-B-C) antes de armar; C6, mirar la raya antes de enchufar. Nada se probó en una
+  // placa: la prueba es el buzzer en GPIO25 sobre el montaje de la familia A.
+  // `tests/familia-c-revision.test.mjs` fija el sha256 de cada texto y sus fragmentos clave.
+  Object.freeze({
+    tipo: "buzzer-activo-5v",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Buzzer activo suelto en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_C_LLAVE +
+      " Fila C3, Buzzer activo suelto. " +
+      "Modelo exacto aprobado y qué no cubre: Buzzer magnético con oscilador interno de 5 V, dos patas con polaridad, Ø12 × 9,5 mm (hoja de referencia: " +
+      "Same Sky CMI-1295IC-0585T; su gemelo CMI-1295-0585T da lo mismo en corriente). No cubre el buzzer pasivo (sin oscilador: es la familia F3), " +
+      "el de 3 V, ni el módulo KY-012 ni ninguno con plaquita. " +
+      "Alimentación: VIN (5 V) → pata + del buzzer; pata − al colector. " +
+      "Corriente que toma de VIN: 30 mA máx. a 5 V — EXTRAÍDO (Same Sky). " +
+      "Tensión que admite la pieza (contra VIN menos la llave): funciona de 4 a 7 V — EXTRAÍDO. Con VIN = 5 V y el PN2222A saturado (≤ 0,3 V a 150 mA, " +
+      "EXTRAÍDO) le quedan ≥ 4,7 V — CALCULADO. Si VIN real baja de ~4,3 V queda por debajo del mínimo: FAMC-VIN-01. " +
+      "Nivel activo: encender = ALTO (suena); apagar = BAJO. " +
+      "Pines no válidos de más: ninguno además de la base. " +
+      "Tiempos: tono fijo de 2,3 a 2,5 kHz (EXTRAÍDO); arranque del sonido: NO ENCONTRADO. " +
+      "Rango: no aplica (dos estados, un solo tono). " +
+      "Límite por proyecto: uno (INFERIDO: no hay presupuesto de corriente en VIN). " +
+      "Diodo: obligatorio, por decisión del dueño (tanda 2, 2026-12-04: el buzzer magnético también lleva diodo): un 1N4007 con el ánodo en la pata − " +
+      "del buzzer (la que va al colector) y el cátodo (raya) en VIN. La hoja no lo pide (NO ENCONTRADO); el oscilador interno maneja su propia bobina y " +
+      "la llave sólo le da continua — INFERIDO; si al cortar la llave aparece un pico que haga falta recortar, nadie lo midió: deuda C3-DIODO-01. " +
+      "Riesgo físico (no eléctrico): ruido: 85 dB a 10 cm (EXTRAÍDO); cerca del oído, molesta. " +
+      "Deudas propias: C3-FABRICANTE-01 (el buzzer del aula no tiene hoja; se aprueba sólo si su rótulo dice 5 V y su consumo medido es ≤ 30 mA); " +
+      "C3-DIODO-01 (mirar el colector al cortar). " +
+      "Fuentes (archivo, sha256): samesky-cmi-1295ic-0585t.pdf 298d5cc0f6436efa742d690007a681ab209457ffd50fe41cae8a7bc7d276910f; " +
+      "samesky-cmi-1295-0585t.pdf 6350d4f977bac8439a1f340cdd1cea9db66953624a4d86b6ee55c46796e59bd0. " +
+      "Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el buzzer del aula sea de 5 V con consumo ≤ 30 mA (rótulo o medición) y que la prueba en placa " +
+      "mida VIN ≥ 4,3 V. Directo al pin: NO FIRMABLE.",
+  }),
+  Object.freeze({
+    tipo: "transistor-pn2222a",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Transistor NPN PN2222A en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_C_LLAVE +
+      " Fila C5, Transistor NPN PN2222A (pieza de la llave). " +
+      "Modelo exacto aprobado y qué no cubre: Transistor NPN PN2222A de onsemi, cápsula TO-92, patas E-B-C mirando la cara plana — EXTRAÍDO " +
+      "(onsemi, «TO-92 EBC»). Vale sólo como llave de una pieza de esta familia: base a la resistencia de 330 Ω, colector a la pata de la pieza, emisor " +
+      "a GND. No cubre el BC547 (100 mA máx., patas C-B-E — EXTRAÍDO, onsemi), otros transistores vendidos como «2N2222A» en TO-92 con otro orden de " +
+      "patas — INFERIDO (no se bajaron otras hojas), ni un transistor usado para otra cosa que la llave. " +
+      "Alimentación: ninguna propia; el emisor va a GND y por el colector pasa la corriente de la pieza que maneja. " +
+      "Corriente que toma de VIN: la de la pieza que maneja, que está en su fila (buzzer: 30 mA máx.), contra 1,0 A máx. de colector — EXTRAÍDO " +
+      "(onsemi): el 3 % — CALCULADO. Por la base entran ≈ 7,6 mA nominales y ≈ 4,4 mA en el peor caso (texto base). " +
+      "Tensión que admite la pieza (contra VIN menos la llave): 40 V entre colector y emisor — EXTRAÍDO; cortado ve VIN (≈ 5 V) — INFERIDO, más el pico " +
+      "al cortar, que recorta el diodo de la fila C6. Saturado: ≤ 0,3 V entre colector y emisor a 150 mA — EXTRAÍDO; ganancia mínima de 35 a 0,1 mA " +
+      "— EXTRAÍDO. " +
+      "Nivel activo: conduce con el pin en ALTO (a través de la resistencia de base); corta con el pin en BAJO. " +
+      "Pines no válidos de más: ninguna pata va a un pin: la base llega al pin a través de la resistencia, y los pines vedados para la base son los del " +
+      "texto base. " +
+      "Tiempos: conmuta mucho más rápido que la pieza (texto base). " +
+      "Rango: no aplica. " +
+      "Límite por proyecto: ninguno propio; cada pieza lleva su propio transistor. " +
+      "Diodo: no aplica (lo lleva la pieza; fila C6). " +
+      "Riesgo físico (no eléctrico): ninguno además del orden de patas: un transistor con otro orden, pinchado como si fuera E-B-C, invierte colector y " +
+      "emisor. " +
+      "Deudas propias: FAMC-SATURACION-01 (de la base); C5-PATAS-01 (orden de patas del transistor del aula: leer lo impreso y buscar la base con el " +
+      "multímetro en modo diodo antes de armar); LLAVE-MESA-01 (nadie ve cómo está pinchado en la protoboard). " +
+      "Fuentes (archivo, sha256): pn2222a-onsemi.pdf f1eda8482f5f227f5c80c8ba750ae28ff2159139e268158bd656bc8f0db0a6d2; para comparar, bc547-onsemi.pdf " +
+      "3c9cb390e5daadfaca42bf6fb73a30e2b7ee94f68ed70444f19bc029e4ce0eb7. " +
+      "Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el transistor del aula sea un PN2222A, o que se confirme su orden de patas antes de armar " +
+      "(C5-PATAS-01). La hoja es del fabricante.",
+  }),
+  Object.freeze({
+    tipo: "diodo-1n4007",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-C, Diodo 1N4007 en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_C_LLAVE +
+      " Fila C6, Diodo 1N4007 (pieza de la llave). " +
+      "Modelo exacto aprobado y qué no cubre: Diodo rectificador 1N4007 de onsemi (serie 1N4001–1N4007), axial, dos patas; la raya marca el cátodo. " +
+      "Vale sólo como diodo de rueda libre de una pieza de esta familia: en paralelo con la pieza, ánodo a la pata de la pieza que va al colector y " +
+      "cátodo (raya) a VIN (5 V). No cubre otros diodos (1N4148, Schottky, zener), ni LEDs, ni el 1N4007 usado para otra cosa. " +
+      "Alimentación: el cátodo va a VIN (5 V); el ánodo, a la pata de la pieza. " +
+      "Corriente que toma de VIN: ninguna; con la llave conduciendo o cortada queda en inverso — INFERIDO. Al cortar la llave hace circular por un " +
+      "instante la corriente que traía la pieza (buzzer: 30 mA máx., fila C3) contra 1 A — EXTRAÍDO (onsemi; EF-relé §6.4). " +
+      "Tensión que admite la pieza (contra VIN menos la llave): 1000 V en inverso — EXTRAÍDO (onsemi; EF-relé §6.4); en el circuito ve en inverso como " +
+      "mucho VIN (≈ 5 V) — INFERIDO. " +
+      "Nivel activo: no aplica. " +
+      "Pines no válidos de más: ninguna pata va a un pin. " +
+      "Tiempos: no aplica. " +
+      "Rango: no aplica. " +
+      "Límite por proyecto: ninguno propio; cada pieza lleva su propio diodo. " +
+      "Diodo: no aplica (esta fila es el diodo). " +
+      "Riesgo físico (no eléctrico): ninguno propio. El error que importa es de la mesa: pinchado al revés (la raya del lado del colector), cada vez que " +
+      "la llave conduce pone 5 V contra GND a través del diodo y el transistor (EF-relé §6.7); cuánta corriente pasa: NO ENCONTRADO. " +
+      "Deudas propias: C6-DIODO-MESA-01 (nadie ve si el diodo se pinchó al revés en la protoboard; igual que RELE-DIODO-MESA-01). " +
+      "Fuentes (archivo, sha256): 1n4007-onsemi.pdf 403a8acc154cb3da70fcfd9724e918ab99ecc6f635cdb03560391b505711d141. " +
+      "Veredicto de la fila: FIRMABLE. La hoja es del fabricante.",
   }),
 ])

@@ -109,12 +109,16 @@
 // - L5: se suma `buzzer-activo-5v`. `componentesShippeados` lo suma; `oficiales` NO cambia (sin
 //   revisión eléctrica firmada). Hash recalculado igual; quitando el buzzer da exacto el de L2
 //   (c683f32f…2869), y quitando todo lo que suma la rama, el de la 2.10.0.
+// - CK-FAMILIA-C (2026-12-05): el dueño firmó las revisiones eléctricas HUMANAS de la llave en ESP32
+//   (buzzer, transistor y diodo). Las tres entran a `oficiales` como resultado DERIVADO de la
+//   admisión, como anunciaban los renglones de L2 y L5 (que quedan como historia). La revisión no es
+//   identidad semántica: versión y hash NO cambian (siguen en 2.11.0, 48f2cca3…aa03).
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.11.0",
   hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03",
   componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a"]),
   anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
   // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
   // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
