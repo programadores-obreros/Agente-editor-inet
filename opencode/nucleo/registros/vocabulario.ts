@@ -72,8 +72,31 @@ export const DIRECCIONES = congelarProfundo(["entrada", "salida", "bidireccional
  * Sólo lo necesario hoy: una capacidad sin `lectura` se lee por el nivel de su terminal (la
  * derivación por topología de Codegen S1); `protocolo` = la pieza habla un protocolo de
  * PROTOCOLOS_DE_LECTURA. Familias futuras (I2C, SPI, UART…) se agregan acá con evidencia.
+ *
+ * Lectura analógica (tanda 3 de la meta de 30 piezas, forma B del diseño del 2026-12-04):
+ * `analogica` = la pieza entrega una TENSIÓN en un terminal y la placa la convierte en un número
+ * con su conversor. La pieza no dice cómo se lee (eso es de cada placa): dice qué significa lo que
+ * entrega, con una curva de `CURVAS_ANALOGICAS`.
  */
-export const MECANISMOS_DE_LECTURA = congelarProfundo(["protocolo"] as const)
+export const MECANISMOS_DE_LECTURA = congelarProfundo(["protocolo", "analogica"] as const)
+
+/**
+ * Lectura analógica (forma B): cómo se pasa de lo que entrega el conversor de la placa a la
+ * magnitud de la capacidad. Es un hecho de la pieza, nunca una implementación: sin fórmulas en C++
+ * ni nombres de funciones. Cada forma dice sobre qué ENTRADA está definida.
+ *
+ * - `proporcional`: la magnitud es lineal en la ESCALA del conversor, entre dos puntos que declara
+ *   la pieza. La escala es la fracción del tope del conversor: lectura / tope, de 0 a 1 (en una
+ *   placa con tope 4095, la lectura 4095 es la escala 1). No es una medición física: no dice volts
+ *   ni el giro de una perilla, dice qué tan arriba está la lectura en la escala de la placa
+ *   (decisión D3 del dueño, 2026-12-04: «porcentaje de la escala»). Una curva que baja se declara
+ *   con el valor más alto en la escala 0: el sentido sale del dato, no de un campo aparte.
+ *
+ * Entra al hash: lo que significa cada forma es semántica del catálogo.
+ */
+export const CURVAS_ANALOGICAS = congelarProfundo({
+  proporcional: { entrada: "escala" },
+} as const satisfies Record<string, { readonly entrada: string }>)
 
 /**
  * CK-CG1: protocolos por los que una pieza ENTREGA una capacidad. Es un hecho de la pieza (qué

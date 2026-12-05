@@ -433,7 +433,61 @@ export const BOYA: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA]
+// ── potenciometro ───────────────────────────────────────────────────────────────────
+// Tanda 3 de la meta de 30 piezas (lectura analógica, forma B del diseño del 2026-12-04; el dueño
+// decidió ese día empezar por las piezas sueltas, D2 al revés). El potenciómetro SUELTO de tres
+// patas, sin plaquita: es su propio divisor de tensión, así que no pide ninguna pieza más
+// (`requisitos: []`). Mismo cableado que el legacy (`circuito.ts`, `COMPONENTES.potenciometro`):
+// un extremo al riel de la lógica, el cursor a una entrada analógica, el otro extremo a GND.
+// - Extremo a `VLOGICA` (3,3 V en el ESP32) y el otro a GND: el cursor recorre de 0 V a la tensión
+//   de la lógica. OJO, eso NO es la referencia del conversor del ESP32: mide contra una referencia
+//   interna de unos 1,1 V («per design the ADC reference voltage is 1100 mV», entre 1000 y 1200 mV
+//   según el chip) y llega a tensiones mayores con un atenuador; con 11 dB el rango recomendado es
+//   de 150 a 2450 mV, y fuera de él (cerca de 0 V y arriba de ~74 % de la escala) la conversión no
+//   es lineal (ESP-IDF v4.4.7, «ADC Attenuation» y «ADC Calibration»; copia en
+//   catalogo-30/analogica/evidencia/fuentes/espidf-v4.4.7-esp32-adc.html, sha256 8927d461…c25e).
+//   Por eso la escala es la del conversor y no los volts ni el giro. Dar vuelta los extremos no
+//   rompe nada: sólo cambia hacia qué lado se gira.
+// - El cursor es una ENTRADA ANALÓGICA: el núcleo sólo se lo deja asignar a un pin con conversor
+//   (`asignarPin`), que en el ESP32 son los seis del ADC1 (`placas.ts`).
+// - Capacidad `posicion` en `porcentaje` (D3 del dueño: porcentaje de la escala, con un id de
+//   capacidad propio). 0 % = el cursor en el extremo de GND, 100 % = en el de la lógica. Es la
+//   escala de la placa, no el giro: en el ESP32 el conversor no es parejo cerca de los extremos.
+// - Sin datos eléctricos del modelo (valor nominal, potencia): eso es de la revisión eléctrica por
+//   par, que no existe todavía. Sin ella la pieza no es oficial y no genera programa.
+export const POTENCIOMETRO: ComponenteDatos = {
+  id: "potenciometro",
+  clase: "entrada",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "VLOGICA" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada" },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [
+    {
+      id: "posicion",
+      magnitud: "porcentaje",
+      unidad: "porcentaje",
+      rango: { min: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" }, max: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+      lectura: {
+        terminal: "senal",
+        mecanismo: "analogica",
+        curva: {
+          forma: "proporcional",
+          puntos: [
+            { escala: 0, valor: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" } },
+            { escala: 1, valor: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+          ],
+        },
+      },
+    },
+  ],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, POTENCIOMETRO]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -501,4 +555,13 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
 // se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.10.0"
+// 2.11.0 — Lectura analógica, corte 1 (tanda 3 de la meta de 30 piezas; decisiones del dueño del
+// 2026-12-04: D2 piezas sueltas primero, D3 porcentaje de la escala): `LecturaDeCapacidad` pasa a
+// tener dos formas, la de `protocolo` (igual que antes) y la `analogica` (terminal + curva), con el
+// registro `CURVAS_ANALOGICAS` en el hash (hoy sólo `proporcional`). Se agrega `potenciometro`.
+// Cambio MENOR, mismo criterio que 2.4.0 y 2.7.0: se suma un tipo sin cambiar el significado de los
+// existentes (ninguna pieza anterior declara una lectura analógica; el NTC sigue sin lectura); el
+// hash cambia para todos porque el registro entra al hash. Sin revisión eléctrica firmada el
+// potenciómetro no es oficial ni genera programa. Los proyectos 2.10.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.11.0"

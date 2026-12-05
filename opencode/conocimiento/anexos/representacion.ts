@@ -157,6 +157,9 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   "final-de-carrera": "wokwi-pushbutton",
   reed: "wokwi-pushbutton",
   boya: "wokwi-pushbutton",
+  // Lectura analógica (tanda 3): `wokwi-potentiometer`, ya definido en el mismo bundle (sin asset
+  // nuevo). Es la perilla suelta de tres patas, la misma que dibuja el legacy (`circuito.ts`).
+  potenciometro: "wokwi-potentiometer",
 }
 
 /**
@@ -211,6 +214,9 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   "final-de-carrera": { senal: "1.l", gnd: "2.l" },
   reed: { senal: "1.l", gnd: "2.l" },
   boya: { senal: "1.l", gnd: "2.l" },
+  // Lectura analógica (tanda 3): el cursor es `SIG` (la pata del medio, x = 39 entre 29 y 49); los
+  // extremos, `VCC` y `GND`, como los rotula la pieza.
+  potenciometro: { vcc: "VCC", senal: "SIG", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

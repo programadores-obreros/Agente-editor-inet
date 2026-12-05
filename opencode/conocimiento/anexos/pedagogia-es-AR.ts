@@ -30,6 +30,8 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "final-de-carrera": "Final de carrera",
   reed: "Interruptor reed",
   boya: "Flotante de nivel",
+  // Lectura analógica (tanda 3): la pieza suelta de tres patas. Texto PROPUESTO, pendiente del dueño.
+  potenciometro: "Potenciómetro",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -59,6 +61,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   "final-de-carrera": ["entrada digital", "INPUT_PULLUP", "fin de recorrido"],
   reed: ["entrada digital", "INPUT_PULLUP", "imán"],
   boya: ["entrada digital", "INPUT_PULLUP", "nivel de líquido"],
+  // Lectura analógica (tanda 3): es un divisor de tensión que se gira; la placa lo lee como un
+  // número de su escala, no en grados. PROPUESTOS, pendientes del dueño.
+  potenciometro: ["entrada analógica", "divisor de tensión", "escala del conversor"],
 }
 
 /**
@@ -76,6 +81,9 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   "final-de-carrera": { senal: "señal", gnd: "GND" },
   reed: { senal: "señal", gnd: "GND" },
   boya: { senal: "señal", gnd: "GND" },
+  // Lectura analógica (tanda 3): la pata del medio es el cursor; las otras dos, los extremos.
+  // PROPUESTOS, pendientes del dueño.
+  potenciometro: { vcc: "extremo (+)", senal: "cursor (señal)", gnd: "extremo (GND)" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
@@ -302,6 +310,9 @@ export const ETIQUETA_DE_CAPACIDAD: Readonly<Record<string, string>> = {
   temperatura: "temperatura",
   humedad: "humedad relativa",
   distancia: "distancia",
+  // Lectura analógica (tanda 3): la del potenciómetro, en porcentaje de la escala de la placa
+  // (D3 del dueño, 2026-12-04). Texto PROPUESTO, pendiente del dueño.
+  posicion: "posición",
 }
 
 export function etiquetaDeCapacidad(capacidad: string): string | undefined {

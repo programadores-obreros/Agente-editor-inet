@@ -37,6 +37,10 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // (`this.pinInfo=[{name:"GND"…},{name:"VCC"…},{name:"OUT"…}]`, justo antes de
   // `d("wokwi-tilt-switch")`). No está en docs/wokwi-pinout-dump.md.
   "wokwi-tilt-switch": ["GND", "VCC", "OUT"],
+  // Lectura analógica (tanda 3): el `pinInfo` de la clase en el bundle vendorizado (sha256
+  // 4f860e90…a06d), leído el 2026-12-04 justo antes de `d("wokwi-potentiometer")`:
+  // `[{name:"GND",x:29…},{name:"SIG",x:39…},{name:"VCC",x:49…}]`. No está en docs/wokwi-pinout-dump.md.
+  "wokwi-potentiometer": ["GND", "SIG", "VCC"],
   // CK-CG2: pieza PROPIA (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), no
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).
