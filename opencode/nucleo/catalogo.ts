@@ -17,7 +17,7 @@ import type { Placa, RegistroPin, Restriccion } from "./placas.ts"
 import type { ComportamientoRegla } from "./ir.ts"
 import type { Motivo } from "./motivos.ts"
 import { canonicalizar, clonarProfundo, congelarProfundo } from "./canonico.ts"
-import type { AVISOS_DE_COMPONENTE, CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
+import type { AVISOS_DE_COMPONENTE, CLASES, DIRECCIONES, ELECTRICAS, MAGNITUDES, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, ROLES_DE_TERMINAL, UNIDADES } from "./registros/vocabulario.ts"
 import { PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA } from "./registros/vocabulario.ts"
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -223,11 +223,40 @@ export interface PropiedadDeclarada {
  * implementa. Ausente = el actuador se escribe por el nivel de su terminal (la derivación por
  * topología de Codegen S1: un LED).
  *
+ * Dos mecanismos (`MECANISMOS_DE_ESCRITURA`), y el campo `mecanismo` dice cuál:
+ * - `protocolo` (`EscrituraPorProtocolo`): la pieza entiende una señal con forma (un servo).
+ * - `nivel` (`EscrituraPorNivel`, N1): la pieza mira el nivel del terminal y declara cuál es el
+ *   de cada acción. Es para las piezas en las que la forma no alcanza para saber la polaridad.
+ */
+export type EscrituraDeAccion = EscrituraPorProtocolo | EscrituraPorNivel
+
+/** Un nivel lógico de un terminal digital, como lo declara una pieza (`NIVELES_LOGICOS`). */
+export type NivelLogico = (typeof NIVELES_LOGICOS)[number]
+
+/**
+ * Escritura por nivel (N1): el nivel del terminal ES el estado de la pieza, y la pieza dice qué
+ * nivel corresponde a cada una de sus acciones. Una pieza «activa en bajo» declara
+ * `{ encender: "bajo", apagar: "alto" }`.
+ *
+ * La polaridad es un dato y no se deduce: hay módulos que se activan en alto y otros en bajo, y
+ * ni el nombre ni la forma de los terminales lo dicen. Por eso `nivelDe` nombra TODAS las
+ * acciones de la pieza, y una acción y su complemento llevan niveles opuestos (lo exige la
+ * admisión). El reposo de una regla es el complemento de su acción: sale solo de este dato.
+ */
+export interface EscrituraPorNivel {
+  /** Terminal asignable, digital y de SALIDA, cuyo nivel maneja la placa. */
+  readonly terminal: string
+  readonly mecanismo: "nivel"
+  /** Acción de la pieza → nivel del terminal mientras la pieza está en ese estado. */
+  readonly nivelDe: Readonly<Record<string, NivelLogico>>
+}
+
+/**
  * Con `pulso-de-posicion`: el valor de cada acción es el de la propiedad que la nombra
  * (`PropiedadDeclarada.estadoDe`). El ancho del pulso es LINEAL entre `pulsoEnMinimo` (para el
  * mínimo del rango de esa propiedad) y `pulsoEnMaximo` (para el máximo).
  */
-export interface EscrituraDeAccion {
+export interface EscrituraPorProtocolo {
   /** Terminal asignable de SALIDA por el que la placa manda la señal. */
   readonly terminal: string
   readonly mecanismo: "protocolo"
