@@ -50,6 +50,7 @@ const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
 const { proyectarVista } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
+const { hashDeLaPunta } = await import(join(REPO, "tests/fixtures/puntas-de-cadena.mjs"))
 
 const ESP32 = "esp32-devkit-v1"
 const BUZZER = "buzzer-activo-5v"
@@ -129,18 +130,20 @@ test("CAT-1 el buzzer está en el catálogo con la forma exacta: 5 V fijo, pata 
 // sumó L5 y sin él da exacto el hash de L2», mirando `sumaSobreAnterior`. Con la 2.12.0 el buzzer ya
 // es parte de `anterior` (2.11.0) y el catálogo suma además el ventilador. Lo que protege sigue
 // igual, con las identidades literales: sin el ventilador es la 2.11.0, y sin el buzzer además, L2.
+//
+// REESCRITO OTRA VEZ en la rama de integración (catálogo 2.13.0, 2026-12-05): `anterior` ya no es la
+// 2.11.0 (es la 2.5.0 de main) y el activo suma la cadena analógica. Las identidades literales no
+// cambian: se llega a ellas quitando primero lo analógico (la punta de la llave, 2.12.0).
 const HASH_2110 = "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03"
-test("CAT-2 identidad: el catálogo es el fijado, el buzzer es lo que sumó L5: sin el ventilador (L6) da la 2.11.0, y sin el buzzer además, exacto el hash de L2", () => {
+test("CAT-2 identidad: el catálogo es el fijado, el buzzer es lo que sumó L5: sin lo analógico ni el ventilador (L6) da la 2.11.0, y sin el buzzer además, exacto el hash de L2", () => {
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(BUZZER))
-  assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.11.0", hash: HASH_2110 })
   // REESCRITO (CK-FAMILIA-C): decía «no es oficial». Con la revisión firmada lo es, como resultado derivado.
   assert.ok(CATALOGO_FIJADO.oficiales.includes(BUZZER))
   const hashDe = (componentes) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
-  const sinVentilador = COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ventilador-5v")
-  assert.equal(hashDe(sinVentilador), HASH_2110)
-  assert.equal(hashDe(sinVentilador.filter((c) => c.id !== BUZZER)), HASH_L2)
+  assert.equal(hashDeLaPunta("llave", { componentes: ["ventilador-5v"] }), HASH_2110)
+  assert.equal(hashDeLaPunta("llave", { componentes: ["ventilador-5v", BUZZER] }), HASH_L2)
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════

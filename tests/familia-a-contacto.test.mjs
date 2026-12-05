@@ -6,8 +6,8 @@
 //   CAT  cada pieza tiene EXACTAMENTE la forma del interruptor (pull-up interno en la señal, GND
 //        fijo, capacidad booleana, sin requisitos): si alguien le saca el pull-up o la capacidad,
 //        el generador dejaría de leerla o la leería sin pull-up.
-//   ID   versión 2.10.0 con el hash fijado; sin la restricción de GPIO0 da EXACTO la 2.9.0, y sin
-//        eso ni las cuatro da EXACTO la 2.8.0 (prueba de que cada corte no tocó nada más).
+//   ID   el hash fijado; por cada una de las dos cadenas da EXACTO la 2.10.0, sin la restricción de GPIO0
+//        la 2.9.0, y sin eso ni las cuatro la 2.8.0 (prueba de que cada corte no tocó nada más).
 //   PIN  se arma en ESP32 con un pin con pull-up; en GPIO34-39 el motor dice PIN_SIN_PULLUP_INTERNO
 //        por esa pieza, igual que con el interruptor; en el UNO entra en D2.
 //   VIS  se dibuja, con un ancla verificada por terminal (sin ancla la admisión no la da por buena).
@@ -38,7 +38,8 @@ import { REPO } from "./phase2-helpers.mjs"
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
-const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizarCatalogo, proyeccionSemanticaCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
@@ -137,28 +138,63 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // la 2.11.0 y `sumaSobreAnterior` quedó sólo con el ventilador. Lo que sumó la 2.11.0 (la restricción
 // `altoAlArrancar` y las tres piezas de la llave) queda LITERAL acá, para seguir bajando escalón por
 // escalón: sin el ventilador da EXACTO la 2.11.0; sin lo de la 2.11.0, la 2.10.0; y así hasta la 2.8.0.
-const IDENTIDAD_2110 = Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" })
-const SUMADO_EN_2110 = Object.freeze({ restricciones: ["altoAlArrancar"], componentes: ["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"] })
+//
+// REESCRITO A PROPÓSITO otra vez en la lectura analógica, corte 1 (catálogo 2.11.0, 2026-12-04): el
+// test afirmaba que el activo era la 2.10.0 y comparaba con `anterior`. El catálogo subió a 2.11.0
+// (lectura analógica + potenciómetro) y `anterior` pasó a ser la 2.10.0, así que eso dejó de ser
+// cierto. La cadena histórica sigue probándose igual, un eslabón más atrás: sin el potenciómetro ni
+// el registro de curvas da EXACTO la 2.10.0, y desde ahí lo mismo que antes. Sin sacar el registro
+// de curvas de la proyección, ninguna de las identidades viejas se podría reproducir.
+//
+// Y otra vez en el corte 2 (LDR suelta, catálogo 2.12.0, 2026-12-05): `anterior` pasó a ser la
+// 2.11.0. Un eslabón más: sin la LDR da EXACTO la 2.11.0, y sin la LDR, el potenciómetro y el
+// registro de curvas, la 2.10.0 (la LDR también saca su lectura analógica, así que hay que sacarla
+// antes de quitar el registro).
+//
+// INTEGRACIÓN de las dos cadenas (catálogo 2.13.0, rama integracion/sesion-placa, 2026-12-05): los
+// dos párrafos de arriba son de cadenas distintas que numeraron cada una su 2.11.0 y su 2.12.0. La
+// 2.13.0 las une y `anterior` pasó a ser la 2.5.0 de main; `sumaSobreAnterior` ya no existe (ver
+// `catalogo-fijado.mjs`). El test sigue bajando escalón por escalón, ahora por las DOS escaleras:
+// quitando lo que dice `CATALOGO_FIJADO.puntasDeCadena` da EXACTO la punta de cada cadena, y desde
+// ahí cada una baja con sus propios literales hasta la MISMA 2.10.0; después, la 2.9.0 y la 2.8.0.
+const LLAVE_2110 = Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" })
+const SUMADO_EN_LLAVE_2110 = Object.freeze({ restricciones: ["altoAlArrancar"], componentes: ["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"] })
+const ANALOGICA_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
 const IDENTIDAD_2100 = Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" })
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-test("ID-1 el catálogo activo es el fijado; sin el ventilador da EXACTO la 2.11.0, sin lo que sumó la 2.11.0 la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
+test("ID-1 el catálogo activo es el fijado; quitando lo de cada cadena da EXACTO la punta de la otra; cada punta baja por sus 2.12.0 y 2.11.0 hasta la misma 2.10.0; sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
-  const { restricciones: sumadas2120, componentes: piezas2120 } = CATALOGO_FIJADO.sumaSobreAnterior
   const sinRestricciones = (quitar) => PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !quitar.includes(r)) })) }))
-  const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
-  const de2110 = COMPONENTES_CATALOGO_MINIMO.filter((c) => !piezas2120.includes(c.id))
+  const datos = (componentes, placas) => ({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
+  /** Hash de la proyección semántica sin las piezas, restricciones y registros que se le digan. */
+  const hashSin = ({ componentes = [], restricciones = [], registros = [] } = {}) => {
+    const proyeccion = proyeccionSemanticaCatalogo(datos(COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), sinRestricciones(restricciones)))
+    for (const r of registros) delete proyeccion[r]
+    return sha256Hex(canonicalizar(proyeccion))
+  }
+  const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo(datos(componentes, placas)))
+  const unir = (...quitas) => ({ componentes: quitas.flatMap((q) => q.componentes ?? []), restricciones: quitas.flatMap((q) => q.restricciones ?? []), registros: quitas.flatMap((q) => q.registros ?? []) })
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
-  assert.equal(hashDe(de2110, sinRestricciones(sumadas2120)), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó lo que declara sumaSobreAnterior")
-  const sumadas = [...sumadas2120, ...SUMADO_EN_2110.restricciones]
-  const de2100 = de2110.filter((c) => !SUMADO_EN_2110.componentes.includes(c.id))
-  assert.equal(hashDe(de2100, sinRestricciones(sumadas)), IDENTIDAD_2100.hash, "la 2.11.0 sólo sumó la restricción y las tres piezas de la llave")
-  const sinRestriccionNueva = sinRestricciones([...sumadas, "arranqueEnBajoSinPrograma"])
-  assert.equal(hashDe(de2100, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
-  assert.equal(hashDe(de2100.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
+  assert.equal(hashSin(), K.catalogo.hash, "control: la proyección sin quitar nada da el hash activo")
+  const { llave, analogica } = CATALOGO_FIJADO.puntasDeCadena
+  // Escalera de la llave: punta (2.12.0) → sin el ventilador, su 2.11.0 → sin lo de su 2.11.0, la 2.10.0.
+  assert.equal(hashSin(llave.quitar), llave.hash, "la 2.13.0 sólo le sumó a la punta de la llave lo de la cadena analógica")
+  const llave2110 = unir(llave.quitar, { componentes: ["ventilador-5v"] })
+  assert.equal(hashSin(llave2110), LLAVE_2110.hash, "la 2.12.0 de la llave sólo sumó el ventilador")
+  assert.equal(hashSin(unir(llave2110, SUMADO_EN_LLAVE_2110)), IDENTIDAD_2100.hash, "la 2.11.0 de la llave sólo sumó la restricción y las tres piezas")
+  // Escalera analógica: punta (2.12.0) → sin la LDR, su 2.11.0 → sin el potenciómetro ni el registro de curvas, la 2.10.0.
+  assert.equal(hashSin(analogica.quitar), analogica.hash, "la 2.13.0 sólo le sumó a la punta analógica lo de la cadena de la llave")
+  const analogica2110 = unir(analogica.quitar, { componentes: ["ldr"] })
+  assert.equal(hashSin(analogica2110), ANALOGICA_2110.hash, "la 2.12.0 analógica sólo sumó la LDR")
+  const comun2100 = unir(analogica2110, { componentes: ["potenciometro"], registros: ["curvasAnalogicas"] })
+  assert.equal(hashSin(comun2100), IDENTIDAD_2100.hash, "la 2.11.0 analógica sólo sumó la lectura analógica y el potenciómetro")
+  // Desde la 2.10.0, lo de siempre.
+  const sin290 = unir(comun2100, { restricciones: ["arranqueEnBajoSinPrograma"] })
+  assert.equal(hashSin(sin290), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
+  assert.equal(hashSin(unir(sin290, { componentes: FAMILIA })), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
   for (const tipo of FAMILIA) assert.notEqual(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== tipo)), K.catalogo.hash, `${tipo} es semántica`)
   assert.deepEqual(CATALOGO_FIJADO.componentesShippeados, [...K.catalogo.componentes.map((c) => c.id)].sort())
 })

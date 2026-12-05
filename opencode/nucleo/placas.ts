@@ -111,6 +111,14 @@ export interface BackendsPlaca {
      * (`codegen/programa.ts` falla cerrado). `admitirPlaca` comprueba que el dato sea coherente.
      */
     readonly salidasDeTemporizador?: Readonly<Record<string, readonly string[]>>
+    /**
+     * Lectura analógica (corte 2): conversores que el core de ESTA plataforma, en ESTA versión, le
+     * ofrece al programa para pasar una tensión a un número. Mismo criterio que `temporizadores`:
+     * es un hecho del toolchain, atado a la versión de arriba; un backend de lectura analógica
+     * (`codegen/conversores.ts`) se elige por este id, y sin el id la placa no tiene ese backend y
+     * el generador falla cerrado. El tope del conversor NO va acá: es `adcMax`, que está en el hash.
+     */
+    readonly conversores?: readonly string[]
   }
 }
 
@@ -289,7 +297,11 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
     // `ledc-arduino-2`: la API LEDC del core Arduino 2.0.x (`ledcSetup`/`ledcAttachPin`/`ledcWrite`),
     // que es el que trae esta versión de la plataforma. Comprobado compilando (2026-12-03); el
     // core 3.x cambió esos nombres, así que subir la plataforma obliga a revisar este id.
-    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino", temporizadores: ["ledc-arduino-2"] }, // ejemplos/blink-esp32/platformio.ini:4-6
+    // `adc-esp-arduino-2` (lectura analógica, corte 2): la API del conversor del core Arduino 2.0.x
+    // de Espressif (`analogReadResolution`, `analogSetPinAttenuation` con `ADC_11db`,
+    // `analogRead`), leída en `esp32-hal-adc.c` de la 2.0.17 y comprobada compilando. Igual que el
+    // temporizador: subir la plataforma obliga a revisar este id.
+    platformio: { board: "esp32dev", platform: "espressif32@6.12.0", framework: "arduino", temporizadores: ["ledc-arduino-2"], conversores: ["adc-esp-arduino-2"] }, // ejemplos/blink-esp32/platformio.ini:4-6
   },
   voltaje: "3V3",
   adcMax: 4095, // circuito.ts:648

@@ -46,6 +46,7 @@ const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operacion
 const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/nucleo/validar.ts"))
 const { explicarMotivos } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
+const { hashDeLaPunta } = await import(join(REPO, "tests/fixtures/puntas-de-cadena.mjs"))
 
 const ESP32 = "esp32-devkit-v1"
 const VEDADOS = ["GPIO0", "GPIO1", "GPIO3", "GPIO5", "GPIO14", "GPIO15"]
@@ -139,15 +140,20 @@ test("ARR-3 el guard se prueba a sí mismo: sin el dato, con «bajo», un LED re
 
 // Título REESCRITO (L6, 2.12.0): decía «la 2.11.0 sin lo que suma es exacto la 2.10.0». La cuenta es
 // genérica (`CATALOGO_FIJADO.sumaSobreAnterior` contra `anterior`): ahora es la 2.12.0 contra la 2.11.0.
-test("ARR-4 `nivelActivo` es significado: dos catálogos que sólo difieren en ese dato tienen hashes distintos; y la versión fijada sin lo que suma es exacto la anterior", () => {
+// Título REESCRITO OTRA VEZ en la rama de integración (catálogo 2.13.0, 2026-12-05): `anterior` es la
+// 2.5.0 de main y `sumaSobreAnterior` no existe (de la 2.5.0 a la 2.13.0 cambian registros del hash).
+// La cuenta sigue siendo genérica, ahora contra `CATALOGO_FIJADO.puntasDeCadena`: la versión fijada,
+// sin lo que le suma a la punta de cada cadena, es exacto esa punta. Y la restricción `altoAlArrancar`
+// (L1) es de la llave: la punta analógica sólo vuelve si se la quita.
+test("ARR-4 `nivelActivo` es significado: dos catálogos que sólo difieren en ese dato tienen hashes distintos; y la versión fijada sin lo que le suma a cada punta de cadena es exacto esa punta", () => {
   const alto = catalogoCon(cargaDePrueba("alto")).hash
   assert.notEqual(alto, catalogoCon(cargaDePrueba(undefined)).hash)
   assert.notEqual(alto, catalogoCon(cargaDePrueba("bajo")).hash)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  const { restricciones, componentes } = CATALOGO_FIJADO.sumaSobreAnterior
-  const placas = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !restricciones.includes(r)) })) }))
-  const antes = construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
-  assert.equal(antes.hash, CATALOGO_FIJADO.anterior.hash)
+  const control = construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
+  assert.equal(control.hash, CATALOGO_FIJADO.hash, "control: con todo da el hash fijado")
+  for (const [cadena, punta] of Object.entries(CATALOGO_FIJADO.puntasDeCadena)) assert.equal(hashDeLaPunta(cadena), punta.hash, cadena)
+  assert.ok(CATALOGO_FIJADO.puntasDeCadena.analogica.quitar.restricciones.includes("altoAlArrancar"), "la restricción de L1 es de la llave")
 })
 
 test("ARR-5 el alumno lee el motivo en palabras (texto PROPUESTO), con el pin y el nombre de la pieza", async () => {

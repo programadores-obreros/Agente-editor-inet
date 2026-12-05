@@ -131,12 +131,16 @@ test("G4 el pulsador en GPIO2, GPIO12 y GPIO15 conserva lo que daba antes (sólo
   }
 })
 
-// REESCRITO A PROPÓSITO en la llave con transistor (2.11.0): leía la 2.9.0 de
-// `CATALOGO_FIJADO.anterior`, que ahora es la 2.10.0. Lo que prueba es la recarga de un proyecto de
-// ANTES de que GPIO0 se bloqueara (2.9.0): esa identidad queda literal acá, no se corre con el fijado.
+// REESCRITO A PROPÓSITO en la llave con transistor (2.11.0) y, por separado, en la lectura analógica,
+// corte 1 (su propia 2.11.0, 2026-12-04): tomaba la identidad de `CATALOGO_FIJADO.anterior` y
+// afirmaba que era la 2.9.0. Con la 2.11.0 de cualquiera de las dos cadenas `anterior` pasó a ser la
+// 2.10.0, que YA trae la restricción de GPIO0: un proyecto «guardado con ella» no probaría lo que dice
+// el título. La identidad de la 2.9.0 queda literal, igual que en `familia-a-contacto` ID-1. En la
+// integración (2.13.0) las dos reescrituras eran la misma; se unieron, con los dos controles.
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 test("G5 un proyecto guardado con la 2.9.0 con el pulsador en GPIO0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y queda NO listo", () => {
   assert.notEqual(CATALOGO_FIJADO.hash, IDENTIDAD_290.hash)
+  assert.notEqual(K.catalogo.hash, IDENTIDAD_290.hash, "control: la 2.9.0 no es el catálogo activo")
   const anterior = IDENTIDAD_290
   const directorio = nuevoDir("gpio0-recarga-290")
   const idProyecto = nuevoIdProyecto("gpio0-recarga-290")

@@ -325,5 +325,39 @@
     },
     "officiallySupported": true,
     "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "potenciometro",
+    "categoria": "entrada",
+    "flags": {
+      "semantico": true,
+      "electrico": true,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": true,
+    "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "ldr",
+    "categoria": "entrada",
+    "flags": {
+      "semantico": true,
+      "electrico": true,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": true,
+    "problemas": []
   }
 ]

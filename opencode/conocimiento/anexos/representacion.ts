@@ -168,6 +168,14 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // escobillas) que la vista no carga. Pieza PROPIA mínima (`tecniabot-web/piezas-tecnia.js`, asset
   // `tecnia-piezas-propias`), con su `pinInfo` leído en Chromium real (ver `golden-wokwi.ts`).
   "ventilador-5v": "pb-ventilador",
+  // Lectura analógica (tanda 3): `wokwi-potentiometer`, ya definido en el mismo bundle (sin asset
+  // nuevo). Es la perilla suelta de tres patas, la misma que dibuja el legacy (`circuito.ts`).
+  potenciometro: "wokwi-potentiometer",
+  // LDR suelta (tanda 3, corte 2): el bundle no tiene una LDR suelta de dos patas; sólo el MÓDULO
+  // de cuatro (`wokwi-photoresistor-sensor`: VCC, GND, DO, AO). Se PRESTA, como la familia A presta
+  // el pulsador: la LDR se dibuja con ese módulo y la fija aparte, colgada de la señal. El nombre de
+  // la pieza en la vista dice que es la suelta. Dibujo propio de dos patas: pendiente.
+  ldr: "wokwi-photoresistor-sensor",
 }
 
 /**
@@ -236,6 +244,13 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // Ventilador (L6): el cable rojo («+», a 5 V) y el negro («-», a la llave), con el nombre que
   // publica el `pinInfo` de `pb-ventilador` leído en Chromium headless.
   "ventilador-5v": { positivo: "+", llave: "-" },
+  // Lectura analógica (tanda 3): el cursor es `SIG` (la pata del medio, x = 39 entre 29 y 49); los
+  // extremos, `VCC` y `GND`, como los rotula la pieza.
+  potenciometro: { vcc: "VCC", senal: "SIG", gnd: "GND" },
+  // LDR suelta: la pata de la lógica va a `VCC` del módulo prestado y la de la señal a `AO` (la
+  // salida analógica). `GND` y `DO` quedan sin conectar: en la suelta, la pata a GND es la de la
+  // fija, que se dibuja aparte (presentación, no una regla eléctrica).
+  ldr: { alimentacion: "VCC", senal: "AO" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

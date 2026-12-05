@@ -108,6 +108,46 @@ const BASE_FAMILIA_C_LLAVE =
   "onsemi BC546/547/548 (sha256 3c9cb390e5daadfaca42bf6fb73a30e2b7ee94f68ed70444f19bc029e4ce0eb7); " +
   "onsemi 1N4001–1N4007 (sha256 403a8acc154cb3da70fcfd9724e918ab99ecc6f635cdb03560391b505711d141)."
 
+// CK-FAMILIA-D: texto base que firmó Alejandro Palestrini (humano) el 2026-12-05, literal: el bloque de
+// §1 de FIRMA-FAMILIA-D-ESP32.md (catalogo-30/revisiones, sha256 77fbb59a…872e). Cada renglón del
+// bloque firmado es una oración (o un párrafo) de abajo, unidos con un espacio; ni un número ni una
+// marca cambiados. Vale SÓLO junto con la fila de cada pieza (§2), nunca solo: igual que
+// `BASE_FAMILIA_A`, es el comienzo de las dos revisiones de la familia, al final de
+// `REVISIONES_DE_COMPONENTE`. Lleva el nombre de un motivo del código (PIN_CON_SALIDA): si cambia,
+// vuelve a firma, como PIN_ARRANQUE_CON_CONTACTO en la familia A.
+const BASE_FAMILIA_D_ANALOGICA =
+  "Familia D, lectura analógica de una pieza suelta, en ESP32 DevKit V1 (texto base; vale junto con la fila de cada pieza en la tabla de diferencias, " +
+  "nunca solo). " +
+  "Modelo pedagógico aprobado en Tecnia Bot: una pieza pasiva y suelta (sin plaquita, sin LED, sin electrónica propia) que, junto con lo que pide su " +
+  "fila, forma un divisor de tensión entre 3V3 y GND cuyo punto medio va a una entrada analógica del ESP32 DevKit V1. El programa sólo lee esa entrada " +
+  "(analogRead): nunca la usa como salida. No cubre el Arduino UNO ni las versiones en módulo (con plaquita, pata de alimentación propia o comparador): " +
+  "esas son otra pieza, con otro id. " +
+  "Alimentación: el divisor se alimenta SÓLO desde 3V3 (VLOGICA de esta placa) y GND. Nunca desde VIN ni desde 5 V: el pin del ESP32 admite como máximo " +
+  "VDD + 0,3 V = 3,6 V (Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3, VIH máx.; FAQ de hardware: «la tolerancia de tensión de los GPIO es 3,6 V»), y " +
+  "con 5 V en el divisor el punto medio pasa ese límite en cuanto la pieza llega a su extremo. " +
+  "Corriente: con la pieza bien montada, la corriente del divisor es del orden de medio miliampere (el número de cada pieza está en su fila) y el pin, " +
+  "como entrada, toma como mucho 50 nA (Tabla 5-3, IIH/IIL). Con la pieza en su extremo (cursor del potenciómetro al tope o LDR con mucha luz) el pin " +
+  "queda a 3,3 V o a 0 V, dentro de lo que admite: no hay riesgo mientras el pin sea entrada. " +
+  "Pines válidos: GPIO34, GPIO35, GPIO36 (VP) y GPIO39 (VN). Son del ADC1 y son sólo entrada: no tienen salida, así que ni un programa viejo que haya " +
+  "quedado cargado en la placa puede poner el pin en alto o en bajo contra la pieza (Datasheet v5.3, Tabla 6-1, nota 2). Los pines del ADC2 no se usan: " +
+  "el Wi-Fi comparte el ADC2 y la lectura falla con el Wi-Fi encendido (ESP-IDF v4.4.7, «ADC Limitations»). GPIO32 y GPIO33 son del ADC1 pero tienen " +
+  "salida: no se usan para esta familia; Tecnia Bot no los ofrece y los bloquea para la señal de cada pieza de la familia (PIN_CON_SALIDA), lo que cierra " +
+  "la deuda FAMD-PIN-SALIDA-01. GPIO37 y GPIO38 no salen en esta placa. " +
+  "Lectura: el ESP32 lee con 12 bits (de 0 a 4095) y 11 dB de atenuación. Espressif recomienda esa atenuación entre 150 mV y 2450 mV (ESP-IDF v4.4.7, " +
+  "«ADC Attenuation»); arriba de ≈2450 mV la exactitud empeora (Datasheet v5.3, nota de la Tabla 4-3) y abajo de 150 mV no distingue. Es decir: el " +
+  "porcentaje con el que compara la regla es confiable entre ≈4,5 % y ≈74 % de 3,3 V; arriba y abajo la lectura existe pero no es pareja. La referencia " +
+  "del conversor varía de un chip a otro (1000 a 1200 mV): el porcentaje es de la escala del conversor, no del giro ni de la luz, y dos placas pueden " +
+  "marcar distinto con la misma pieza. Es un efecto de exactitud, no un riesgo eléctrico. " +
+  "Ruido: el programa promedia varias lecturas. Espressif sugiere además un capacitor de 100 nF en la entrada; esta familia no lo exige. " +
+  "No cubre: piezas alimentadas desde VIN o 5 V; usar el pin como salida; cables largos fuera de la protoboard; luz solar directa sobre la LDR (la curva " +
+  "de la hoja llega a 100 lux); la exactitud del número en volts o en lux. " +
+  "Pendiente de medir en una pieza real, para toda la familia: cuánto se corre la lectura respecto de la tensión real del pin en la placa del aula " +
+  "(FAMD-VREF-01) y la impedancia de fuente máxima que admite el ADC del ESP32, que ninguna fuente de Espressif consultada publica (FAMD-IMPEDANCIA-01). " +
+  "No se probó en una placa real. " +
+  "Fuentes de la base: Espressif, ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf); Espressif, " +
+  "ESP-IDF v4.4.7, API de ADC del ESP32 (copia local, sha256 8927d461969bbaadd8cac8555fcdbea682d1104064fde1310d587cf8e4cec25e); Espressif, FAQ de diseño " +
+  "de hardware (copia local, sha256 b7e8413767b21ffc1f4253eaf9a2663e7bf33f3249b31831afb7690bdc32465f)."
+
 export const REVISIONES_DE_PLACA: readonly RevisionDePlaca[] = Object.freeze([
   Object.freeze({
     placa: "esp32-devkit-v1",
@@ -647,5 +687,84 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "65e6f95daa4e84d1ac7a13a236983f4831800a3709e935e03f3772a6f5fdcaa5. Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el ventilador del aula " +
       "sea de 5 V, de dos cables y tome ≤ 110 mA en marcha (rótulo o medición), y que la prueba en placa mida, con el ventilador girando, VIN ≥ 4,3 " +
       "V y colector-emisor ≤ 0,8 V, y que arranque sin reiniciar la placa. Directo al pin: NO FIRMABLE.",
+  }),
+  // CK-FAMILIA-D: los dos pares de abajo los firmó Alejandro Palestrini (humano) el 2026-12-05 («sí al
+  // merge del LED con CI verde, sí al texto, y firmo la analógica y el ventilador»), sobre
+  // FIRMA-FAMILIA-D-ESP32.md (catalogo-30/revisiones, sha256
+  // 77fbb59a6f2a86715811c6a9c5a59e3c7d54a3b5192029950d5db8123038872e): el texto base de §1
+  // (`BASE_FAMILIA_D_ANALOGICA`, arriba) y la fila de cada pieza de §2, cada una tal cual su bloque
+  // firmado (ya viene en prosa y empieza con un espacio). Comparadas con un script contra el documento.
+  // Valen para ESTOS pares sobre ESP32 DevKit V1, nada más: no cubren el UNO ni las versiones en módulo.
+  // Antes de entrar se re-contrastó contra el código (catálogo 2.12.0) cada frase que afirma algo del
+  // sistema (§3 del documento y las siete de su nota, que dependían del corte de la LDR): el corte salió
+  // como lo describe el texto (fija de 4,7 kΩ `hacia: "GND"`, `requierePinSinSalida`, lectura
+  // `analogica` proporcional, sin capacitor, aviso `montaje-invertido-no-detectable`); el texto de ese
+  // aviso sigue PROPUESTO. `tests/familia-d-revision.test.mjs` ata esas frases al motor.
+  // La resistencia fija de la LDR es una `resistencia`, que ya tiene su par en ESP32 (arriba, FREEZE):
+  // esta firma no agrega otro; su disipación como fija está en la fila D2.
+  // Deudas de la familia: FAMD-VREF-01, FAMD-IMPEDANCIA-01, y las propias de cada fila (D1-MODELO-01,
+  // D1-RESIDUAL-01, D2-FUENTE-01, LDR-PULL-01, D2-MONTAJE-01). Nada se probó en una placa: la prueba es
+  // el pote en GPIO34 y la LDR en GPIO35, con el montaje al revés a propósito.
+  Object.freeze({
+    tipo: "potenciometro",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-D, Potenciómetro lineal 10 kΩ en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_D_ANALOGICA +
+      " Fila D1, Potenciómetro. Modelo exacto aprobado y qué no cubre: Potenciómetro rotativo de carbón, 3 terminales, lineal, 10 kΩ. Hoja de referencia: " +
+      "Bourns PTV09A, cono lineal «(0B): B0», código de resistencia 103 — EXTRAÍDO (bourns-ptv09.pdf, tabla de resistencias y gráfico «B Series Tapers»); que " +
+      "el número de pedido completo sea p. ej. «PTV09A-4020F-B0 103» no lo comprobé — INFERIDO. Cubre cualquier pote lineal de 10 kΩ de tres patas en el que " +
+      "el cursor sea la del medio, con la condición de que se identifique en la prueba (deuda D1-MODELO-01). No cubre potes logarítmicos («A»), " +
+      "presets/trimmers, potes dobles, ni el joystick. Alimentación: extremos a 3V3 y GND; nunca VIN. Tensión que entrega la señal: de 0 a 3,3 V según el " +
+      "giro; nunca más que el riel. Corriente y potencia del divisor (contra los máximos de la pieza): 3,3 V / 10 kΩ = 0,33 mA; con la tolerancia ±20 % (8-12 " +
+      "kΩ), 0,28-0,41 mA; 1,1 mW (0,9-1,4 mW) — CALCULADO. La hoja da 0,05 W y 20 V DC máx. — EXTRAÍDO: 45 veces de margen — CALCULADO. Fuente vista por el " +
+      "pin: máx. R/4 = 2,5 kΩ con el cursor al medio — CALCULADO. Qué pasa en los extremos: Cursor al tope: el pin queda a 3,3 V a través de la residual (≤ " +
+      "500 Ω, mínimo NO ENCONTRADO); como entrada, corriente ≤ 50 nA — CALCULADO / EXTRAÍDO: sin riesgo. El error peligroso no es el pin, es el cursor a un " +
+      "riel: si la pata del medio va a 3V3 o a GND en vez de al pin, al girar hacia el otro extremo el pote pone 3V3 contra GND a través de la residual: con " +
+      "500 Ω, 6,6 mA y 22 mW (aguanta); con 218 Ω ya son los 50 mW de toda la pista; con menos, se quema el pote o cae el 3V3 de la placa — CALCULADO (3,3² / " +
+      "0,05 W = 218 Ω); la residual mínima: NO ENCONTRADO. Para comparar, el preset Bourns 3386 da «2 ohms max» al extremo: 1,65 A y 5,4 W contra 0,5 W — " +
+      "CALCULADO (bourns-3386.pdf). Una resistencia en serie en el pin no protege de esto. Rango de giro / de luz en la zona no lineal: Con el cono B0 la " +
+      "salida es 0 % hasta ≈5 % del giro y 100 % desde ≈95 % (lectura del gráfico, a ojo) — EXTRAÍDO con reserva; giro mecánico 280° ±10° — EXTRAÍDO. Si " +
+      "fuera ideal: abajo de 150 mV ⇔ giro < 9 %; arriba de 2450 mV ⇔ giro > 72 % (5 + 0,742 × 90) — CALCULADO. O sea, el último ≈ 28 % del giro (≈ 78°) cae " +
+      "en la zona donde la lectura empeora. Valor de la resistencia fija: no aplica (el pote es su propio divisor). Pines no válidos de más: ninguno además " +
+      "de la base. Tiempos: no aplica (sigue al giro). Límite por proyecto: ninguno. Riesgo físico (no eléctrico): ninguno (eje aislado — EXTRAÍDO). Deudas " +
+      "propias: D1-MODELO-01 (qué pote hay en el aula: valor, cono, cuál es la pata del medio); D1-RESIDUAL-01 (medir la residual al extremo: la hoja sólo da " +
+      "máximo). Fuentes (archivo, sha256): bourns-ptv09.pdf 411cdb6a62e61f9c5bc2df76ed64ee21d7bcfbee035c1ba36beff08c43f28558 (REV. 01/25); para comparar, " +
+      "bourns-3386.pdf 2b4a3fb768cfe410a96275377ef45214ec33dc0873d91d44d31e6119e8ea06bb. Veredicto de la fila: FIRMABLE CON CONDICIÓN: que el pote del aula " +
+      "sea lineal, de 10 kΩ y con el cursor en la pata del medio, y que se identifique en la prueba (D1-MODELO-01); el dueño aprobó ese alcance el " +
+      "2026-12-05. La hoja es del fabricante.",
+  }),
+  Object.freeze({
+    tipo: "ldr",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (CK-FAMILIA-D, LDR suelta con fija de 4,7 kΩ en ESP32 DevKit V1, 2026-12-05)",
+    evidencia:
+      BASE_FAMILIA_D_ANALOGICA +
+      " Fila D2, Fotorresistencia (LDR) suelta. Modelo exacto aprobado y qué no cubre: Fotorresistencia de CdS GL5528, Ø5 mm, dos patas, sin plaquita — " +
+      "EXTRAÍDO (Senba, hoja «GL5 系列»). Una LDR sin marca se trata como GL5528 (decisión del dueño del 2026-12-05; deuda D2-FUENTE-01). Montaje único: una " +
+      "pata a 3V3, la otra al pin; la resistencia fija de 4,7 kΩ entre el pin y GND (decisión del dueño del 2026-12-05). No cubre la LDR en módulo (con " +
+      "plaquita y comparador), otros modelos GL55xx (otra R a 10 lux, otra fila), ni el montaje invertido (fija arriba): ese sería otra pieza con otro id. " +
+      "Alimentación: LDR a 3V3; fija a GND; nunca VIN. Tensión que entrega la señal: de ≈0 (oscuridad) a < 3,3 V (mucha luz); nunca más que el riel. " +
+      "Corriente y potencia del divisor (contra los máximos de la pieza): Máx. 3,3 V / 4,7 kΩ = 0,70 mA (LDR ≈ 0 Ω); la LDR disipa como mucho V²/(4·Rf) = " +
+      "3,3² / 18,8 kΩ = 0,58 mW contra 100 mW de la hoja; tensión ≤ 3,3 V contra 150 V — CALCULADO / EXTRAÍDO. La fija disipa ≤ 3,3² / 4,7 kΩ = 2,3 mW — " +
+      "CALCULADO (su potencia nominal: NO ENCONTRADO, ninguna hoja de resistencia en las fuentes). Fuente vista por el pin: ≤ 4,7 kΩ (tiende a Rf a oscuras) " +
+      "— CALCULADO. Qué pasa en los extremos: Mucha luz: el nodo sube hacia 3,3 V, nunca más. A oscuras: ≈0 V. Si se olvida la fija, el pin queda tirado a " +
+      "3V3 por la LDR: lee alto siempre, no rompe nada — INFERIDO. Si se pone la fija entre 3V3 y GND sin LDR: 0,70 mA, no rompe nada — CALCULADO. Si la LDR " +
+      "se conecta directo entre 3V3 y GND: con 100 lux, ≥ 1,27 kΩ → ≤ 2,6 mA y ≤ 8,6 mW — CALCULADO; con sol directo NO ENCONTRADO (la curva termina en 100 " +
+      "lux). Rango de giro / de luz en la zona no lineal: Con 4,7 kΩ abajo (fracción = Rf / (Rf + R_LDR)), la lectura entra a la zona alta (> 74,2 %) desde ≈ " +
+      "100 a ≈ 1500 lux según la unidad (típica Senba: ≈ 400 lux), y a la baja (< 4,5 %) por debajo de ≈ 0,1 a 1,4 lux — CALCULADO. En un aula iluminada la " +
+      "lectura queda típicamente entre ≈ 56 % y ≈ 86 % (300 lux, extrapolado fuera del gráfico — INFERIDO). Valor de la resistencia fija: 4,7 kΩ (cuenta en " +
+      "§3.2 de REVISION-FAMILIA-D-ESP32.md; decisión del dueño del 2026-12-05). Con 10 kΩ también es seguro: 0,33 mA, 0,27 mW — CALCULADO. Pines no válidos " +
+      "de más: ninguno además de la base. Tiempos: Subida 30 ms, bajada 30 ms — EXTRAÍDO (Senba). Rapid dice 20 / 30 ms — EXTRAÍDO; SparkFun no da tiempos. " +
+      "Más lento que la vuelta del loop, más rápido que la mano: sin efecto visible — INFERIDO. Límite por proyecto: ninguno. Riesgo físico (no eléctrico): " +
+      "cadmio: la celda es de CdS — EXTRAÍDO («CdS photoconductive cells»). Entera y encapsulada en epoxi no expone nada — INFERIDO; no se rompe ni se lija, " +
+      "y se descarta como residuo electrónico, no a la basura común — INFERIDO, sin fuente de disposición en las fuentes. Deudas propias: D2-FUENTE-01 (la " +
+      "LDR del aula no trae marca: se trata como GL5528 por decisión del dueño); LDR-PULL-01 (el motor exige la fija pero no verifica su valor ni que vaya a " +
+      "GND); D2-MONTAJE-01 (montada al revés, el programa «anda» con la lógica invertida: sólo la prueba y el autocontrol lo ven). Fuentes (archivo, sha256): " +
+      "lcsc-senba-gl55.pdf 260a5d94295119f764d8e730c849ae66351a1261e1b142f6787b167e2c09fbf4 (Senba, fabricante, alojada por LCSC; aceptada por el dueño el " +
+      "2026-12-05); para comparar, gl5528-sparkfun-sen09088.pdf 568ea23f647b2c7b14daee99984244c5134cbc0d0ed63f4f424615c96d90384d (copia de revendedor) y " +
+      "rapid-gl5528-58-0134.pdf c11b2ac83273db4657606b77ab962fe3fcadc90c0d321c7b840af1ea3f7e1ba5 (transcripción del distribuidor). Veredicto de la fila: " +
+      "FIRMABLE: el dueño aceptó el 2026-12-05 la hoja de Senba alojada por LCSC como fuente del fabricante, decidió tratar la LDR sin marca del aula como " +
+      "GL5528 (D2-FUENTE-01) y fijó la resistencia en 4,7 kΩ.",
   }),
 ])

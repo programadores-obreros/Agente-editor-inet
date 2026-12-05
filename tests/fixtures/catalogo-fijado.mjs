@@ -127,14 +127,67 @@
 //   anunciaba el renglón de arriba (que queda como historia). La revisión no es identidad semántica:
 //   versión y hash NO cambian (siguen en 2.12.0, 15967e9e…87ef).
 
+// Lo de arriba (2.11.0 y 2.12.0) es la historia de la cadena de la llave (feat/llave-ventilador),
+// con su identidad 2.12.0 = 15967e9e…87ef. La cadena analógica (feat/analogica-revision) salió del
+// mismo punto (la 2.10.0) y numeró su propia 2.11.0 y su propia 2.12.0, con otros hashes:
+
+// 2.11.0 — Lectura analógica, corte 1 (tanda 3 de la meta de 30 piezas; decisiones del dueño del
+// 2026-12-04, D2 y D3): la lectura de una capacidad puede ser `analogica` (terminal + curva), el
+// registro `CURVAS_ANALOGICAS` entra al hash y se agrega `potenciometro`. `componentesShippeados`
+// suma el potenciómetro; `oficiales` NO cambia a propósito: no tiene revisión eléctrica humana
+// firmada, y sin ella la admisión no lo da por oficial. `anterior` pasa a ser 2.10.0. El hash se
+// calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta sin el
+// potenciómetro y sin el registro de curvas dio exactamente el hash fijado de la 2.10.0; no se
+// copió de un test en rojo.
+
+// 2.12.0 — Lectura analógica, corte 2 (decisiones del dueño del 2026-12-05): se agrega `ldr` (la
+// fotorresistencia suelta), que declara el requisito `resistencia-pull` con su riel (`spec.hacia`,
+// entra al hash con la pieza). Cambio menor: un tipo más; ninguna pieza anterior declara ese
+// requisito y su evaluador no entra al hash. La LDR también declara el aviso nuevo
+// `montaje-invertido-no-detectable` (el registro de avisos no entra al hash; el aviso de la pieza,
+// sí). `componentesShippeados` suma la LDR; `oficiales` NO cambia a propósito: no tiene revisión eléctrica humana firmada. `anterior` pasa a ser 2.11.0. El
+// hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta sin la LDR
+// dio exactamente el hash fijado de la 2.11.0; no se copió de un test en rojo.
+//
+// CK-FAMILIA-D (2026-12-05): el dueño firmó las revisiones eléctricas HUMANAS de (potenciometro,
+// esp32-devkit-v1) y (ldr, esp32-devkit-v1). Las dos entran a `oficiales` como resultado DERIVADO de
+// la admisión, como anunciaban los dos párrafos de arriba (que quedan como historia de la 2.11.0 y la
+// 2.12.0). La revisión no es identidad semántica: versión y hash NO cambian (siguen en 2.12.0).
+
+// 2.13.0 — Integración de las dos cadenas para la sesión de prueba en placa (rama
+// integracion/sesion-placa, 2026-12-05; regla del dueño del 2026-12-04: nada se mergea sin probarlo
+// en placa). Todas las piezas de las dos cadenas, sin cambiar ninguna; las dos 2.12.0 no son una
+// anterior a la otra, así que la unión es una versión nueva. Las dos listas son la unión de las de
+// cada cadena (las oficiales, todas por revisión firmada en su cadena).
+// - `anterior` es la 2.5.0 (9a2746a6…41a9): la que tiene main, la última publicada (0.7.0). Las
+//   2.6.0 a 2.12.0 nunca llegaron a main; un proyecto que el docente tenga guardado es de la 2.5.0.
+// - `sumaSobreAnterior` deja de existir: de la 2.5.0 a la 2.13.0 cambian registros que entran al
+//   hash (protocolos de escritura, curvas analógicas), así que no hay «quitar piezas y
+//   restricciones» que vuelva a la 2.5.0. En su lugar, `puntasDeCadena` dice qué quitarle a la
+//   2.13.0 para volver EXACTO a la punta de cada cadena; los tests de cada cadena que reconstruían su
+//   `anterior` ahora reconstruyen su punta, y desde ahí sus 2.11.0 con los literales de siempre.
+// El hash se calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta
+// con lo que dice `puntasDeCadena` quitado dio exactamente 15967e9e…87ef (llave) y 2bf7d17a…e39f
+// (analógica); no se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.12.0",
-  hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
-  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
-  anterior: Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" }),
-  // Lo que la versión fijada le SUMA a `anterior`, para los tests que reconstruyen la identidad de
-  // antes (quitando esto de los datos tiene que dar exacto el hash de `anterior`). Se completa en
-  // cada corte de la rama que cambia el hash, nunca se borra un renglón sin cambiar `anterior`.
-  sumaSobreAnterior: Object.freeze({ restricciones: Object.freeze([]), componentes: Object.freeze(["ventilador-5v"]) }),
+  version: "2.13.0",
+  hash: "cf45eee9e54f092d74b466c0cf8438b02c50b0fa67702f0bdec05832ffa28d54",
+  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
+  anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
+  // Qué quitarle a los datos de la 2.13.0 para volver exacto a la punta de cada cadena: componentes,
+  // restricciones de pin y claves de la proyección semántica (registros que entran al hash).
+  puntasDeCadena: Object.freeze({
+    llave: Object.freeze({
+      version: "2.12.0",
+      hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
+      quitar: Object.freeze({ componentes: Object.freeze(["potenciometro", "ldr"]), restricciones: Object.freeze([]), registros: Object.freeze(["curvasAnalogicas"]) }),
+    }),
+    analogica: Object.freeze({
+      version: "2.12.0",
+      hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f",
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]) }),
+    }),
+  }),
 })

@@ -55,7 +55,7 @@ export type CodigoRechazoDeEmision =
   /** Un dato no entra en la clase léxica en la que habría que escribirlo. */
   | "CODEGEN_DATO_NO_EMITIBLE"
 
-export type ClaseLexica = "identificador" | "comentario" | "entero" | "flotante" | "palabra" | "codigo-backend" | "ini" | "linea"
+export type ClaseLexica = "identificador" | "comentario" | "entero" | "flotante" | "palabra" | "codigo-backend" | "ini" | "linea" | "cadena"
 
 export class RechazoDeEmision extends Error {
   readonly codigo: CodigoRechazoDeEmision
@@ -194,6 +194,24 @@ export function comentario(partes: TemplateStringsArray, ...datos: readonly Dato
   // salto de línea ahí es un error de quien edita el generador, no un dato.
   if (!esAsciiVisible(cuerpo) || cuerpo.includes(BARRA_INVERTIDA)) return noEmitible("comentario", "plantilla-no-ascii-visible", "comentario", cuerpo)
   return marcar<Comentario>(COMENTARIOS, cuerpo.length === 0 ? "//" : `// ${cuerpo}`)
+}
+
+/**
+ * Lectura analógica, corte 2: literal de cadena C++ (`"…"`) para lo que el programa imprime por el
+ * puerto serie. Mismo contrato que `comentario`: el texto fijo es del generador y los valores sólo
+ * pueden ser `DatoDeComentario` (ASCII visible, sin barra invertida ni trígrafos). Además, ni el
+ * texto fijo ni un dato pueden traer comillas dobles: una comilla cerraría la cadena y lo que sigue
+ * sería código. No hay escapes: lo que no entra tal cual, no se emite.
+ */
+export function cadena(partes: TemplateStringsArray, ...datos: readonly DatoDeComentario[]): Codigo {
+  let cuerpo = partes[0] ?? ""
+  datos.forEach((dato, i) => {
+    if (!esDe(DATOS, dato)) return noEmitible("cadena", "dato-sin-codificar", `cadena[${i}]`, dato)
+    cuerpo += dato.texto + (partes[i + 1] ?? "")
+  })
+  if (cuerpo.includes('"')) return noEmitible("cadena", "comilla-en-cadena", "cadena", cuerpo)
+  if (!esAsciiVisible(cuerpo) || cuerpo.includes(BARRA_INVERTIDA) || cuerpo.includes("??")) return noEmitible("cadena", "plantilla-no-ascii-visible", "cadena", cuerpo)
+  return marcar<Codigo>(CODIGOS, `"${cuerpo}"`)
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════

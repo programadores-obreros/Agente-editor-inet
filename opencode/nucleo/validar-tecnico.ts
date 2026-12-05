@@ -37,7 +37,7 @@
 
 import type { Proyecto, Componente } from "./ir.ts"
 import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, Unidad, PataVecina, PiezaDeLlave, VecindarioDeLlave } from "./catalogo.ts"
-import { asignarPin, evaluarPropiedades, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
+import { asignarPin, evaluarPropiedades, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, pideUnaPiezaPropia, tipoDePiezaEnSerie } from "./catalogo.ts"
 import type { Motivo } from "./motivos.ts"
 import { MAGNITUD_BOOLEANA, desenlaceDeCondicionBooleana } from "./estado-booleano.ts"
 
@@ -307,11 +307,16 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
  * para eso: `propiedades` es una bolsa libre), ni adónde va su otro extremo si alguien lo
  * conectó a una pieza que no pide resistencia (eso es `validarConexion`, deuda declarada
  * en COMPONENT-CATALOG.md).
+ *
+ * LDR suelta (tanda 3): la fija de un `resistencia-pull` pasa por acá también, con su propia
+ * regla, más estricta (`defectoDeLaFija`). Y la «compartida» del LED ahora también cuenta a una
+ * pieza que la pide como fija de un divisor: una resistencia entre el ánodo de un LED y la señal
+ * de una LDR no es de ninguno de los dos.
  */
 function requisitosSinPiezaPropia(proyecto: Proyecto, componente: Componente, compCatalogo: ComponenteCatalogo, catalogo: Catalogo): readonly Motivo[] {
   const motivos: Motivo[] = []
   for (const req of compCatalogo.requisitos) {
-    if (req.tipo !== "resistencia-serie" || req.enTerminal === undefined) continue
+    if (!pideUnaPiezaPropia(req) || req.enTerminal === undefined) continue
     const terminal = req.enTerminal
     const tipoEsperado = tipoDePiezaEnSerie(req)
 
@@ -328,11 +333,27 @@ function requisitosSinPiezaPropia(proyecto: Proyecto, componente: Componente, co
     }
     if (patasPorPieza.size === 0) continue
 
+    if (req.tipo === "resistencia-pull") {
+      const defecto = defectoDeLaFija(proyecto, catalogo, componente.id, terminal, tipoEsperado, patasPorPieza)
+      if (defecto !== null) {
+        motivos.push({
+          codigo: "REQUISITO_INSATISFECHO",
+          categoria: "componente",
+          severidad: "blocking",
+          clasificacion: "representable",
+          entidad: { tipo: "componente", id: componente.id },
+          // Los mismos campos que emite `evaluarRequisito` para esta falta, más por qué no alcanza.
+          datos: { componente: compCatalogo.id, requisito: req.tipo, terminal, esperado: tipoEsperado, valor: req.spec.valor, hacia: req.spec.hacia, ...defecto },
+        })
+      }
+      continue
+    }
+
     // Una pieza puenteada o compartida en el nodo ya bloquea, aunque haya otra sana al lado: la
     // otra no saca del nodo a la que lo une con otro pin (fix del 2026-12-05, ver abajo).
     let primerDefecto: { causa: "compartida" | "puenteada" | "con-otra-conexion"; pieza?: string; compartidaCon?: string } | null = null
     for (const [pieza, patas] of patasPorPieza) {
-      const puenteada = patas.size > 1 || proyecto.conexiones.some((cx) => cx.desde.componente === pieza && cx.hasta.componente === pieza && cx.desde.terminal !== cx.hasta.terminal)
+      const puenteada = esPuenteada(proyecto, pieza, patas)
       const compartidaCon = puenteada ? undefined : otroQueLaPideEnSerie(proyecto, catalogo, pieza, tipoEsperado, componente.id)
       if (!puenteada && compartidaCon === undefined) continue
       primerDefecto ??= puenteada ? { causa: "puenteada", pieza } : { causa: "compartida", pieza, compartidaCon }
@@ -398,14 +419,64 @@ function topologiaConOtraConexion(
   return null
 }
 
+/** «Puenteada»: la pieza tiene dos patas distintas en el mismo terminal, o sus patas unidas entre
+ * sí. La corriente no pasa por ella. */
+function esPuenteada(proyecto: Proyecto, pieza: string, patasEnElTerminal: ReadonlySet<string>): boolean {
+  return patasEnElTerminal.size > 1 || proyecto.conexiones.some((cx) => cx.desde.componente === pieza && cx.hasta.componente === pieza && cx.desde.terminal !== cx.hasta.terminal)
+}
+
+/** Por qué la resistencia fija de un `resistencia-pull` no sirve (los campos que se suman al motivo). */
+type DefectoDeLaFija =
+  | { readonly causa: "varias"; readonly cantidad: number }
+  | { readonly causa: "puenteada"; readonly pieza: string }
+  | { readonly causa: "compartida"; readonly pieza: string; readonly compartidaCon: string }
+  | { readonly causa: "otra-pata-conectada"; readonly pieza: string; readonly conectadaA: string; readonly conectadaEn: string; readonly enLaMismaPieza: boolean }
+
+/**
+ * LDR suelta (tanda 3): la resistencia fija de un divisor `resistencia-pull` tiene que ser UNA sola,
+ * con una pata en el terminal y la otra LIBRE en la IR, porque esa otra pata es la que va al riel
+ * `hacia` (la IR no tiene nodos de riel: un cable al riel no es una `Conexion`). Más estricto que
+ * la del LED a propósito: en serie con un LED, una resistencia de más no cambia hacia dónde va la
+ * corriente; colgada de la señal de un divisor, cualquier otra cosa en el nodo cambia lo que lee el
+ * pin, y la regla podría cumplirse en otro punto o al revés sin que nadie lo vea.
+ *
+ * En orden, el primer defecto:
+ * - «varias»: hay más de una pieza del tipo pedido en el terminal.
+ * - «puenteada»: como la del LED (dos patas en el terminal, o las patas unidas entre sí).
+ * - «compartida»: la pieza también está conectada a OTRO terminal que pide una pieza propia de ese
+ *   tipo (el ánodo de un LED, la señal de otra LDR): es de las dos y de ninguna.
+ * - «otra-pata-conectada»: la pieza toca cualquier otra cosa (otra pieza que no la pide, otra pata
+ *   de la misma LDR). Puede ser un cable a un terminal que también va a GND y estar bien: el motor
+ *   no lo distingue y bloquea igual (falla cerrado; se corrige sacando esa conexión).
+ * `null` = la fija sirve. Por DATO (`Requisito.tipo`/`spec.tipoComponente`), nunca por id de pieza.
+ */
+function defectoDeLaFija(proyecto: Proyecto, catalogo: Catalogo, componenteId: string, terminal: string, tipoPieza: string, patasPorPieza: ReadonlyMap<string, ReadonlySet<string>>): DefectoDeLaFija | null {
+  if (patasPorPieza.size > 1) return { causa: "varias", cantidad: patasPorPieza.size }
+  const [entrada] = patasPorPieza
+  if (!entrada) return null
+  const [pieza, patas] = entrada
+  if (esPuenteada(proyecto, pieza, patas)) return { causa: "puenteada", pieza }
+  const compartidaCon = otroQueLaPideEnSerie(proyecto, catalogo, pieza, tipoPieza, componenteId)
+  if (compartidaCon !== undefined) return { causa: "compartida", pieza, compartidaCon }
+  for (const cx of proyecto.conexiones) {
+    for (const [aca, alla] of [[cx.desde, cx.hasta], [cx.hasta, cx.desde]] as const) {
+      if (aca.componente !== pieza || alla.componente === pieza) continue
+      if (alla.componente === componenteId && alla.terminal === terminal) continue // la que la cuelga del terminal
+      return { causa: "otra-pata-conectada", pieza, conectadaA: alla.componente, conectadaEn: alla.terminal, enLaMismaPieza: alla.componente === componenteId }
+    }
+  }
+  return null
+}
+
 /** El id de OTRO componente (distinto de `salvo`) que tiene a `pieza` conectada en un
- * terminal donde pide una pieza de `tipoPieza` en serie. `undefined` si no hay ninguno. */
+ * terminal donde pide una pieza PROPIA de `tipoPieza` (en serie, o la fija de un divisor
+ * `resistencia-pull`). `undefined` si no hay ninguno. */
 function otroQueLaPideEnSerie(proyecto: Proyecto, catalogo: Catalogo, pieza: string, tipoPieza: string, salvo: string): string | undefined {
   for (const cx of proyecto.conexiones) {
     for (const [aca, alla] of [[cx.desde, cx.hasta], [cx.hasta, cx.desde]] as const) {
       if (aca.componente !== pieza || alla.componente === pieza || alla.componente === salvo) continue
       const otro = proyecto.componentes.find((c) => c.id === alla.componente)
-      const pide = otro && catalogo.obtenerComponente(otro.tipo)?.requisitos.some((r) => r.tipo === "resistencia-serie" && r.enTerminal === alla.terminal && tipoDePiezaEnSerie(r) === tipoPieza)
+      const pide = otro && catalogo.obtenerComponente(otro.tipo)?.requisitos.some((r) => pideUnaPiezaPropia(r) && r.enTerminal === alla.terminal && tipoDePiezaEnSerie(r) === tipoPieza)
       if (pide) return alla.componente
     }
   }

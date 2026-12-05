@@ -37,6 +37,11 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "buzzer-activo-5v": "Buzzer activo",
   // Ventilador (L6): PROPUESTO. Masculino, por la frase de la regla («Mientras el …»).
   "ventilador-5v": "Ventilador de 5 V",
+  // Lectura analógica (tanda 3): la pieza suelta de tres patas. Texto PROPUESTO, pendiente del dueño.
+  potenciometro: "Potenciómetro",
+  // LDR suelta (tanda 3, corte 2): como la dice el brief del dueño y la serigrafía de los kits
+  // («LDR: luz 37,5 %» en el monitor). Masculino, como la familia A. Texto PROPUESTO.
+  ldr: "LDR",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -74,6 +79,12 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   "buzzer-activo-5v": ["salida digital", "llave con transistor", "sonido"],
   // Ventilador (L6): PROPUESTOS. Gira mientras tiene tensión; la placa lo prende con una llave.
   "ventilador-5v": ["salida digital", "llave con transistor", "motor"],
+  // Lectura analógica (tanda 3): es un divisor de tensión que se gira; la placa lo lee como un
+  // número de su escala, no en grados. PROPUESTOS, pendientes del dueño.
+  potenciometro: ["entrada analógica", "divisor de tensión", "escala del conversor"],
+  // LDR suelta: una resistencia que baja con la luz, puesta como mitad de un divisor; la otra mitad
+  // es la fija. PROPUESTOS, pendientes del dueño.
+  ldr: ["entrada analógica", "fotorresistencia", "divisor de tensión", "resistencia fija", "escala del conversor"],
 }
 
 /**
@@ -91,6 +102,11 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   "final-de-carrera": { senal: "señal", gnd: "GND" },
   reed: { senal: "señal", gnd: "GND" },
   boya: { senal: "señal", gnd: "GND" },
+  // Lectura analógica (tanda 3): la pata del medio es el cursor; las otras dos, los extremos.
+  // PROPUESTOS, pendientes del dueño.
+  potenciometro: { vcc: "extremo (+)", senal: "cursor (señal)", gnd: "extremo (GND)" },
+  // LDR suelta: dos patas sin polaridad; lo que las distingue es adónde van. PROPUESTOS.
+  ldr: { alimentacion: "pata a (+)", senal: "pata a la señal" },
   dht22: { vcc: "VCC (+)", senal: "señal (DATA)", gnd: "GND" },
   // CK-CG2: en la serigrafía del módulo Gravity la señal es «D»; el nombre completo es DATA.
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
@@ -250,6 +266,8 @@ export const EXPLICACION_DE_REQUISITO: Readonly<Record<string, string>> = {
   // para su resistencia de base; la segunda, para el diodo.
   "llave-transistor": "Es la llave del {componente}: el pin maneja el transistor a través de la resistencia, y el transistor deja pasar la corriente de la carga.",
   "diodo-de-rueda-libre": "Protege al transistor del golpe de tensión que devuelve el {componente} cada vez que se apaga.",
+  // LDR suelta: la fija, que va de la señal a GND. PROPUESTO, pendiente del dueño.
+  "resistencia-pull": "Es la otra mitad del divisor del {componente}: va entre la señal y GND. Sin ella la lectura queda siempre arriba.",
 }
 
 export function explicacionDeRequisito(tipoRequisito: string, nombreComponente: string): string | undefined {
@@ -317,6 +335,11 @@ export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // Lo que afirma sale de las hojas de onsemi (PN2222A «TO-92 EBC»; BC547 «1. COLLECTOR 2. BASE 3. EMITTER»).
   "patas-segun-modelo":
     "El {pieza} tiene tres patas y el orden cambia según el modelo. El PN2222A, mirando la cara plana, es emisor, base y colector. Antes de pincharlo, leé lo que dice impreso.",
+  // LDR suelta (2026-12-05): el texto de autocontrol del addendum «sueltas primero» §3.5 (i), con el
+  // número del monitor. Habla de luz y lleva artículo femenino (la fotorresistencia): hoy lo declara sólo la LDR; otra pieza que lo necesite lleva
+  // su propio texto. PROPUESTO, pendiente del dueño.
+  "montaje-invertido-no-detectable":
+    "Tapá la {pieza} con la mano: el número de luz del monitor tiene que bajar. Si sube, la {pieza} y su resistencia están cambiadas de lugar.",
 }
 
 export function textoDeAvisoDeComponente(aviso: string): string | undefined {
@@ -333,6 +356,11 @@ export const ETIQUETA_DE_CAPACIDAD: Readonly<Record<string, string>> = {
   temperatura: "temperatura",
   humedad: "humedad relativa",
   distancia: "distancia",
+  // Lectura analógica (tanda 3): la del potenciómetro, en porcentaje de la escala de la placa
+  // (D3 del dueño, 2026-12-04). Texto PROPUESTO, pendiente del dueño.
+  posicion: "posición",
+  // LDR suelta: en porcentaje de la escala de la placa, no en lux (D3). PROPUESTO.
+  luz: "luz",
 }
 
 export function etiquetaDeCapacidad(capacidad: string): string | undefined {
@@ -392,6 +420,11 @@ export const TEXTOS_DE_AL_INICIAR = {
    * Va entre comillas, como palabra de la lista de la regla: así no hay que concordarla con el
    * género de la pieza («Bomba …: salida, arranca apagado» quedaría mal). */
   salida: "{pieza} en {pin}: salida, arranca en «{reposo}»",
+  /** Lectura analógica (corte 2): un pin por el que el programa mide la tensión que entrega la
+   * pieza (el cursor de un potenciómetro). Respeta la forma «papel, detalle» de los otros (el papel
+   * es «entrada»; «para medir» dice que no es un estado sí o no). Texto PROPUESTO, pendiente de
+   * aprobación del dueño. */
+  medicion: "{pieza} en {pin}: entrada, para medir su tensión",
 } as const
 
 /**

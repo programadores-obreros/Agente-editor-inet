@@ -44,6 +44,42 @@ function numeroEsAR(valor: number): string {
   return String(valor).replace(".", ",")
 }
 
+/** Ohmios como se leen en una resistencia: 220 Ω, 4,7 kΩ. `null` si no es una cantidad en ohm. */
+function ohmiosEsAR(cantidad: unknown): string | null {
+  const c = cantidad as { valor?: unknown; unidad?: unknown } | null | undefined
+  if (c?.unidad !== "ohm" || typeof c.valor !== "number" || !Number.isFinite(c.valor) || c.valor <= 0) return null
+  return c.valor >= 1000 ? `${numeroEsAR(c.valor / 1000)} kΩ` : `${numeroEsAR(c.valor)} Ω`
+}
+
+/**
+ * LDR suelta (tanda 3): los textos de la fija de un divisor (`resistencia-pull`). PROPUESTOS,
+ * pendientes del dueño; el código estructurado es la verdad. Arrancan por el nombre de la pieza
+ * (sin artículo: «Fotorresistencia (LDR) suelta» no es «el»). El riel sale de `hacia` y el valor
+ * de `valor`, tal cual los declara el requisito; sin ellos, la frase no los nombra.
+ */
+function textoDeLaFija(datos: Datos, nombres: ResolverNombreDeComponente): string {
+  const pieza = nombreDe(datos, "componente", nombres)
+  const riel = datos.hacia === "GND" ? "GND" : datos.hacia === "VLOGICA" ? "la alimentación (+)" : "su riel"
+  const valor = ohmiosEsAR(datos.valor)
+  const deValor = valor === null ? "" : ` de ${valor}`
+  switch (datos.causa) {
+    case "varias":
+      return `En la señal de ${pieza} hay ${campo(datos, "cantidad")} resistencias. Lleva una sola${deValor}, entre la señal y ${riel}.`
+    case "puenteada":
+      return `La resistencia de ${pieza} tiene las dos patas en el mismo lugar: así no arma el divisor. Una pata va a la señal y la otra a ${riel}.`
+    case "compartida":
+      return `La resistencia conectada a la señal de ${pieza} también está conectada a ${nombreDe(datos, "compartidaCon", nombres)}, que necesita la suya. Cada pieza lleva su propia resistencia: la de ${pieza} va sólo entre su señal y ${riel}.`
+    case "otra-pata-conectada": {
+      const donde = datos.enLaMismaPieza === true ? `a otra pata de ${pieza}` : `a ${nombreDe(datos, "conectadaA", nombres)}`
+      return `La otra pata de la resistencia de ${pieza} está conectada ${donde}. Esa pata va a ${riel} y a nada más: si no, el divisor no se arma y la lectura no sirve.`
+    }
+    default: {
+      const sinElla = datos.hacia === "GND" ? " Sin ella la lectura queda siempre arriba." : datos.hacia === "VLOGICA" ? " Sin ella la lectura queda siempre abajo." : ""
+      return `${pieza} necesita una resistencia${deValor} entre su señal y ${riel}.${sinElla} Agregala y conectá una de sus patas a la señal.`
+    }
+  }
+}
+
 /** Como `campo`, pero además resuelve el nombre visible vía `nombres` — para
  * `{componente}`/`{ocupadoPor}`, que siempre refieren a UN componente (de instancia
  * o de tipo de catálogo, según el código — ver el comentario de cabecera). */
@@ -171,6 +207,8 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
     // aprobación del dueño; el código estructurado es la verdad. Van ANTES que las ramas de NUC-03
     // porque comparten la causa «compartida» y no dicen lo mismo.
     if (datos.requisito === "llave-transistor" || datos.requisito === "diodo-de-rueda-libre") return textoDeLlave(datos, nombres)
+    // LDR suelta (tanda 3): la fija de un divisor tiene sus propios textos (PROPUESTOS).
+    if (datos.requisito === "resistencia-pull") return textoDeLaFija(datos, nombres)
     // NUC-03 (2026-11-23): hay una resistencia conectada pero no sirve para ESTA pieza.
     // Los dos textos de `causa` son NUEVOS y quedan pendientes de aprobación del owner;
     // el de abajo es el aprobado y no cambia.
@@ -207,7 +245,8 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   },
   AVISO_DE_COMPONENTE: (datos, nombres) => {
     const texto = typeof datos.aviso === "string" ? textoDeAvisoDeComponente(datos.aviso) : undefined
-    return texto === undefined ? null : texto.replace("{pieza}", nombreDe(datos, "componente", nombres))
+    // LDR suelta: el texto de autocontrol nombra la pieza dos veces; `replaceAll`, no `replace`.
+    return texto === undefined ? null : texto.replaceAll("{pieza}", nombreDe(datos, "componente", nombres))
   },
   PIN_STRAPPING: (datos) => `${campo(datos, "pin")} participa del arranque de la placa: puede molestar al encenderla.`,
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.
@@ -219,6 +258,10 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // Llave con transistor (L1): texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
   PIN_ACTIVA_CARGA_AL_ARRANCAR: (datos, nombres) =>
     `${campo(datos, "pin")} queda en alto mientras la placa arranca, antes de que corra el programa: el ${nombreDe(datos, "componente", nombres)} se prendería solo cada vez que la enchufás o la reseteás. Elegí otro pin.`,
+  // Lectura analógica (decisión del dueño, 2026-12-05): texto PROPUESTO, pendiente de aprobación del
+  // dueño; el código estructurado es la verdad.
+  PIN_CON_SALIDA: (datos, nombres) =>
+    `El ${nombreDe(datos, "componente", nombres)} va en un pin que sólo puede leer, y ${campo(datos, "pin")} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

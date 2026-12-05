@@ -540,7 +540,127 @@ export const VENTILADOR_5V: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V]
+// ── potenciometro ───────────────────────────────────────────────────────────────────
+// Tanda 3 de la meta de 30 piezas (lectura analógica, forma B del diseño del 2026-12-04; el dueño
+// decidió ese día empezar por las piezas sueltas, D2 al revés). El potenciómetro SUELTO de tres
+// patas, sin plaquita: es su propio divisor de tensión, así que no pide ninguna pieza más
+// (`requisitos: []`). Mismo cableado que el legacy (`circuito.ts`, `COMPONENTES.potenciometro`):
+// un extremo al riel de la lógica, el cursor a una entrada analógica, el otro extremo a GND.
+// - Extremo a `VLOGICA` (3,3 V en el ESP32) y el otro a GND: el cursor recorre de 0 V a la tensión
+//   de la lógica. OJO, eso NO es la referencia del conversor del ESP32: mide contra una referencia
+//   interna de unos 1,1 V («per design the ADC reference voltage is 1100 mV», entre 1000 y 1200 mV
+//   según el chip) y llega a tensiones mayores con un atenuador; con 11 dB el rango recomendado es
+//   de 150 a 2450 mV, y fuera de él (cerca de 0 V y arriba de ~74 % de la escala) la conversión no
+//   es lineal (ESP-IDF v4.4.7, «ADC Attenuation» y «ADC Calibration»; copia en
+//   catalogo-30/analogica/evidencia/fuentes/espidf-v4.4.7-esp32-adc.html, sha256 8927d461…c25e).
+//   Por eso la escala es la del conversor y no los volts ni el giro. Dar vuelta los extremos no
+//   rompe nada: sólo cambia hacia qué lado se gira.
+// - El cursor es una ENTRADA ANALÓGICA: el núcleo sólo se lo deja asignar a un pin con conversor
+//   (`asignarPin`), que en el ESP32 son los seis del ADC1 (`placas.ts`).
+// - Y además pide un pin SIN SALIDA (`requierePinSinSalida`; decisión del dueño del 2026-12-05,
+//   «sí a las cuatro del potenciómetro y la LDR», recomendada por la revisión eléctrica de la
+//   familia D, firmada el mismo día): si el pin quedara como salida por error con el cursor en un
+//   extremo, el pin y el riel se pelearían sin resistencia en el medio. En el ESP32 eso deja
+//   GPIO34, 35, 36 y 39 (los del ADC1 que no pueden ser salida); GPIO32 y 33 dan `PIN_CON_SALIDA`,
+//   que bloquea. Sale de la capacidad `salidaDigital` del pin, no de una lista. En el UNO el
+//   núcleo modela A0-A5 como pines sólo analógicos (`salidaDigital: false`), así que siguen
+//   sirviendo; que en el chip también puedan ser salida queda para la revisión del par en el UNO.
+// - Capacidad `posicion` en `porcentaje` (D3 del dueño: porcentaje de la escala, con un id de
+//   capacidad propio). 0 % = el cursor en el extremo de GND, 100 % = en el de la lógica. Es la
+//   escala de la placa, no el giro: en el ESP32 el conversor no es parejo cerca de los extremos.
+// - Sin datos eléctricos del modelo (valor nominal, potencia): eso es de la revisión eléctrica por
+//   par. La de (potenciometro, esp32-devkit-v1) la firmó el dueño el 2026-12-05 (CK-FAMILIA-D,
+//   `conocimiento/anexos/revision-electrica.ts`): pote lineal de 10 kΩ. En el UNO no hay.
+export const POTENCIOMETRO: ComponenteDatos = {
+  id: "potenciometro",
+  clase: "entrada",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "VLOGICA" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada", requierePinSinSalida: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [
+    {
+      id: "posicion",
+      magnitud: "porcentaje",
+      unidad: "porcentaje",
+      rango: { min: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" }, max: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+      lectura: {
+        terminal: "senal",
+        mecanismo: "analogica",
+        curva: {
+          forma: "proporcional",
+          puntos: [
+            { escala: 0, valor: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" } },
+            { escala: 1, valor: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+          ],
+        },
+      },
+    },
+  ],
+  requisitos: [],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Fotorresistencia (LDR) SUELTA, tanda 3, corte 2 (decisiones del dueño del 2026-12-04 y del
+// 2026-12-05; addendum «sueltas primero», opción (b)). Es la mitad de un divisor de tensión: la LDR
+// va entre la lógica y la señal, y una resistencia FIJA entre la señal y GND. Sin la fija, el pin
+// queda tirado a la lógica y lee siempre arriba.
+// - Una pata a `VLOGICA` (3,3 V en el ESP32) y la otra a una ENTRADA ANALÓGICA sin salida
+//   (`requierePinSinSalida`, la misma razón que el cursor del potenciómetro; en el ESP32 deja GPIO34,
+//   35, 36 y 39, decisión del dueño del 2026-12-05).
+// - La fija es el requisito `resistencia-pull`: 4,7 kΩ (decisión del dueño del 2026-12-05, no
+//   10 kΩ) `hacia: "GND"`. El núcleo verifica que esté y sea de ESTA LDR, no su valor ni que su
+//   otra pata llegue a GND (la IR no tiene nodos de riel: deuda LDR-PULL-01). El dibujo de esa pata
+//   sale del mismo `hacia`.
+// - Capacidad `luz` en `porcentaje` de la escala (D3). Con la LDR arriba y la fija abajo, más luz =
+//   menos resistencia de la LDR = más tensión en el punto medio = más cuentas: la curva SUBE, y la
+//   admisión rechaza una curva que contradiga `hacia` (addendum §3). 0 % = el pin en GND (oscuridad
+//   total), 100 % = el pin en la lógica. Es la escala del conversor, no lux: la LDR no es lineal y
+//   cada modelo es distinto.
+// - Montada al revés (la fija arriba, la LDR abajo) la lectura anda pero al revés, y eso no se ve
+//   desde el software: la pieza lo AVISA (`montaje-invertido-no-detectable`, texto de autocontrol).
+// - Una LDR sin marca se trata como una GL5528 (decisión del dueño del 2026-12-05). Ese dato es de la
+//   revisión eléctrica por par: la de (ldr, esp32-devkit-v1) la firmó el dueño el 2026-12-05
+//   (CK-FAMILIA-D, `conocimiento/anexos/revision-electrica.ts`). En el UNO no hay.
+export const LDR: ComponenteDatos = {
+  id: "ldr",
+  clase: "entrada",
+  terminales: [
+    { id: "alimentacion", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "VLOGICA" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada", requierePinSinSalida: true },
+  ],
+  capacidades: [
+    {
+      id: "luz",
+      magnitud: "porcentaje",
+      unidad: "porcentaje",
+      rango: { min: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" }, max: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+      lectura: {
+        terminal: "senal",
+        mecanismo: "analogica",
+        curva: {
+          forma: "proporcional",
+          puntos: [
+            { escala: 0, valor: { valor: 0, unidad: "porcentaje", magnitud: "porcentaje" } },
+            { escala: 1, valor: { valor: 100, unidad: "porcentaje", magnitud: "porcentaje" } },
+          ],
+        },
+      },
+    },
+  ],
+  requisitos: [{ tipo: "resistencia-pull", enTerminal: "senal", spec: { tipoComponente: "resistencia", valor: { valor: 4700, unidad: "ohm", magnitud: "resistencia" }, hacia: "GND" } }],
+  // Lo que el motor no puede ver: la LDR y la fija cambiadas de lugar dan una lectura al revés
+  // (deuda D2-MONTAJE-01). Avisa con el texto de autocontrol; no bloquea.
+  avisos: ["montaje-invertido-no-detectable"],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// Rama de integración para la prueba en placa (2026-12-05): primero las piezas de la cadena de la
+// llave, después las de la cadena analógica, cada grupo en el orden que tenía en su rama.
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V, POTENCIOMETRO, LDR]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -608,6 +728,11 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
 // se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// De acá en adelante hubo DOS historias en paralelo, que salieron del mismo punto (la 2.10.0, en la
+// escritura por nivel, 159c06a) y numeraron 2.11.0 y 2.12.0 cada una por su lado, con hashes
+// distintos. Se dejan las dos tal cual, primero la de la llave y después la analógica; la 2.13.0, al
+// final, las une.
+// Cadena de la llave (feat/llave-ventilador):
 // 2.11.0 — Llave con transistor (rama del buzzer, decisiones del dueño del 2026-12-05). Una sola
 // versión para toda la rama; se fue armando por cortes:
 // - L1: los pines del ESP32 que quedan en alto entre el reset y el programa (GPIO0, 1, 3, 5, 14 y 15)
@@ -628,4 +753,32 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // registro ni ninguna placa. Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0: se suma un tipo sin
 // cambiar el significado de los existentes. Sin revisión eléctrica firmada no es oficial. Los
 // proyectos 2.11.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.12.0"
+// Cadena analógica (feat/analogica-revision), con su propia 2.11.0 y su propia 2.12.0:
+// 2.11.0 — Lectura analógica, corte 1 (tanda 3 de la meta de 30 piezas; decisiones del dueño del
+// 2026-12-04: D2 piezas sueltas primero, D3 porcentaje de la escala): `LecturaDeCapacidad` pasa a
+// tener dos formas, la de `protocolo` (igual que antes) y la `analogica` (terminal + curva), con el
+// registro `CURVAS_ANALOGICAS` en el hash (hoy sólo `proporcional`). Se agrega `potenciometro`.
+// Cambio MENOR, mismo criterio que 2.4.0 y 2.7.0: se suma un tipo sin cambiar el significado de los
+// existentes (ninguna pieza anterior declara una lectura analógica; el NTC sigue sin lectura); el
+// hash cambia para todos porque el registro entra al hash. Sin revisión eléctrica firmada el
+// potenciómetro no es oficial ni genera programa. Los proyectos 2.10.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// Dentro de la misma 2.11.0 (una sola versión para toda la rama de la lectura analógica, pedido
+// del 2026-12-05): el cursor suma `requierePinSinSalida`, que entra al hash con la pieza. Ninguna
+// pieza anterior lo declara, así que sin el potenciómetro el hash sigue dando la 2.10.0.
+// 2.12.0 — Lectura analógica, corte 2 (LDR suelta; decisiones del dueño del 2026-12-05: fija de
+// 4,7 kΩ, sólo GPIO34/35/36/39, una LDR sin marca es una GL5528, capacidad `luz` en porcentaje): se
+// agrega `ldr`, que declara el requisito `resistencia-pull` con su riel (`spec.hacia`, entra al hash
+// con la pieza). Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0: se suma un tipo sin cambiar el
+// significado de los existentes (ninguna pieza anterior declara `resistencia-pull`; su evaluador no
+// entra al hash), así que sin la LDR el hash sigue dando la 2.11.0. Sin revisión eléctrica firmada
+// la LDR no es oficial ni genera programa. Los proyectos 2.11.0 lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.13.0 — Integración de las dos cadenas para la sesión de prueba en placa (rama
+// integracion/sesion-placa, 2026-12-05): todas las piezas de las dos, sin cambiar ninguna. Ninguna
+// de las dos 2.12.0 es anterior a la otra, así que la unión no puede llevar ninguno de esos dos
+// números: es una versión nueva, con su propio hash. Cambio MENOR, mismo criterio que 2.2.0 y 2.9.0:
+// se suman tipos sin cambiar el significado de los existentes. Los proyectos de cualquier versión
+// anterior (la 2.5.0 publicada en main, o las 2.11.0/2.12.0 de cada cadena) lo ven con
+// `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.13.0"

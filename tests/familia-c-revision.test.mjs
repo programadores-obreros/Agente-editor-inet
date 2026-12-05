@@ -64,6 +64,7 @@ const { validarProyecto, derivarReadiness } = await import(join(REPO, "opencode/
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
 const { generabilidad } = await import(join(REPO, "opencode/codegen/generabilidad.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
+const { hashDeLaPunta } = await import(join(REPO, "tests/fixtures/puntas-de-cadena.mjs"))
 
 const ESP32 = "esp32-devkit-v1"
 const UNO = "arduino-uno"
@@ -465,12 +466,16 @@ test("6. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
 // L5 (2.11.0). El catálogo subió a 2.12.0 porque se sumó una PIEZA (el ventilador), no por las firmas.
 // Lo que protege sigue igual: las revisiones no son identidad. El catálogo activo es el fijado, y sin
 // el ventilador da exacto el hash de L5, el mismo con el que se firmaron estos tres pares.
-test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, y sin el ventilador (L6) es exacto el hash de L5 (2.11.0)", async () => {
+// REESCRITO OTRA VEZ en la rama de integración (catálogo 2.13.0, 2026-12-05): el activo suma también
+// la cadena analógica, así que «sin el ventilador» ya no da la 2.11.0 de L5. Se baja en dos pasos:
+// sin lo analógico es la punta de la llave (2.12.0), y desde ahí, sin el ventilador, el hash de L5.
+test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, y sin lo analógico ni el ventilador (L6) es exacto el hash de L5 (2.11.0)", async () => {
   const { canonicalizarCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
   const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   const hashDe = (componentes) => createHash("sha256").update(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }), "utf8").digest("hex")
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
-  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "ventilador-5v")), "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
+  assert.equal(hashDeLaPunta("llave"), "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef")
+  assert.equal(hashDeLaPunta("llave", { componentes: ["ventilador-5v"] }), "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03")
 })

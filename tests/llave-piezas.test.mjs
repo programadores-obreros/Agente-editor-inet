@@ -50,6 +50,7 @@ const { validarProyecto } = await import(join(REPO, "opencode/nucleo/validar.ts"
 const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.ts"))
 const { proyectarVista } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
+const { hashDeLaPunta } = await import(join(REPO, "tests/fixtures/puntas-de-cadena.mjs"))
 
 const ESP32 = "esp32-devkit-v1"
 const TRANSISTOR = "transistor-pn2222a"
@@ -132,21 +133,25 @@ test("CAT-1 las dos piezas están con la forma exacta: pasivas, sólo ESP32, nin
 // REESCRITO OTRA VEZ (ventilador, L6, catálogo 2.12.0, 2026-12-05): decía que las dos piezas estaban
 // en `sumaSobreAnterior`. Con la 2.12.0 `anterior` es la 2.11.0, que ya las trae; y el catálogo suma
 // el ventilador, que también las pide. La identidad de L1 sale quitando las cuatro.
-test("CAT-2 identidad: el catálogo es el fijado, y sin las dos piezas (y las cargas que las piden: el buzzer de L5 y el ventilador de L6) da exacto el hash de L1", () => {
+//
+// REESCRITO OTRA VEZ en la rama de integración (catálogo 2.13.0, 2026-12-05): `sumaSobreAnterior` ya
+// no existe y el activo suma la cadena analógica. Las dos piezas son de la punta de esta cadena (no
+// están en lo que la 2.13.0 le suma a esa punta), y la identidad de L1 sale quitando primero lo
+// analógico y después las cuatro.
+test("CAT-2 identidad: el catálogo es el fijado, y sin lo analógico ni las dos piezas (y las cargas que las piden: el buzzer de L5 y el ventilador de L6) da exacto el hash de L1", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   for (const id of PIEZAS) {
     assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(id), id)
-    assert.ok(!CATALOGO_FIJADO.sumaSobreAnterior.componentes.includes(id), `${id} ya está en la anterior (2.11.0)`)
+    assert.ok(!CATALOGO_FIJADO.puntasDeCadena.llave.quitar.componentes.includes(id), `${id} ya está en la punta de la llave (2.12.0)`)
     // REESCRITO a propósito (CK-FAMILIA-C, 2026-12-05): decía «no puede ser oficial sin revisión
     // eléctrica». El dueño firmó la de las dos en ESP32 y entraron a `oficiales` como resultado
     // derivado; que lo sean SÓLO por esa firma lo prueba ADM-1 (sin el par, se caen).
     assert.ok(CATALOGO_FIJADO.oficiales.includes(id), `${id}: con la revisión firmada es oficial`)
   }
-  const sinLasDos = COMPONENTES_CATALOGO_MINIMO.filter((c) => !PIEZAS.includes(c.id) && c.id !== "buzzer-activo-5v" && c.id !== "ventilador-5v")
-  assert.equal(sinLasDos.length, COMPONENTES_CATALOGO_MINIMO.length - 4)
-  const hash = sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: sinLasDos, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
-  assert.equal(hash, HASH_L1)
+  const lasCuatro = [...PIEZAS, "buzzer-activo-5v", "ventilador-5v"]
+  assert.equal(COMPONENTES_CATALOGO_MINIMO.filter((c) => lasCuatro.includes(c.id)).length, 4)
+  assert.equal(hashDeLaPunta("llave", { componentes: lasCuatro }), HASH_L1)
   // Control: el mismo cálculo con todo da el hash fijado (si no, la igualdad de arriba no diría nada).
   assert.equal(sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })), CATALOGO_FIJADO.hash)
 })

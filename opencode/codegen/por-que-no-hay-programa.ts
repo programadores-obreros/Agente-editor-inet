@@ -126,6 +126,27 @@ function explicarPinSinTemporizador(datos: Readonly<Record<string, unknown>>, co
   return `${INICIO} en esta placa el ${pieza} sólo se puede manejar desde ${enumerarConO(pinesValidos)}, y está conectado a ${pin}. ${aDonde} Las demás piezas y las reglas no cambian.`
 }
 
+/** Un número como lo lee el alumno: coma decimal, sin ceros de más. */
+const enCastellano = (x: number): string => String(x).replace(".", ",")
+
+/**
+ * Lectura analógica (corte 2): con lo que el conversor de la placa puede leer, la regla no se
+ * cumpliría nunca o se cumpliría siempre. Texto PROPUESTO (diseño de la lectura analógica, §7),
+ * pendiente de aprobación del dueño. Dice entre qué valores puede medir la pieza en esa placa, con
+ * los números que trae el error y el símbolo de la unidad de Component Knowledge; si falta alguno,
+ * no se inventa: se dice lo mismo que cuando no se sabe comparar.
+ */
+function explicarUmbralInalcanzable(datos: Readonly<Record<string, unknown>>, contexto: ContextoDeLaExplicacion): string {
+  const pieza = piezaSenalada(datos, contexto)
+  const { cumplen, valorEnCero, valorEnTope, unidad } = datos
+  const simbolo = typeof unidad === "string" ? contexto.conocimiento.unidad(unidad) : undefined
+  if (pieza === undefined || (cumplen !== "ninguna" && cumplen !== "todas") || typeof valorEnCero !== "number" || typeof valorEnTope !== "number" || !simbolo?.ok) return TODAVIA_NO_SE_SABE_PROGRAMAR
+  const conUnidad = (x: number) => (simbolo.valor.simbolo === "" ? enCastellano(x) : `${enCastellano(x)} ${simbolo.valor.simbolo}`)
+  const [desde, hasta] = valorEnCero <= valorEnTope ? [valorEnCero, valorEnTope] : [valorEnTope, valorEnCero]
+  const quepasa = cumplen === "ninguna" ? "la regla no se cumpliría nunca" : "la regla se cumpliría siempre, sin importar lo que mida"
+  return `${INICIO} con esta placa, «${pieza}» mide entre ${conUnidad(desde)} y ${conUnidad(hasta)}, y con ese número ${quepasa}. Elegí un umbral entre esos dos valores. ${SIGUE_VALIENDO}`
+}
+
 /**
  * La explicación, en palabras, de por qué `generarPrograma` no devolvió un programa.
  * Sin `contexto` (no se sabe qué proyecto es) sólo distingue «no está listo» de «no se sabe
@@ -142,6 +163,7 @@ export function porQueNoHayPrograma(error: ErrorCodegen, contexto?: ContextoDeLa
       return explicarNoAdmitido(datos, contexto)
     case "CODEGEN_SIN_LECTURA":
     case "CODEGEN_PROTOCOLO_SIN_BACKEND":
+    case "CODEGEN_LECTURA_SIN_BACKEND":
     case "CODEGEN_LECTURA_INCOHERENTE": {
       const pieza = piezaSenalada(datos, contexto)
       return pieza === undefined ? TODAVIA_NO_SE_SABE_PROGRAMAR : `${INICIO} esta versión de Tecnia Bot todavía no sabe leer «${pieza}» para la regla que la usa. ${SIGUE_VALIENDO}`
@@ -152,6 +174,8 @@ export function porQueNoHayPrograma(error: ErrorCodegen, contexto?: ContextoDeLa
       const pieza = piezaSenalada(datos, contexto)
       return pieza === undefined ? TODAVIA_NO_SE_SABE_PROGRAMAR : `${INICIO} esta versión de Tecnia Bot no sabe comparar el número de la regla con lo que mide «${pieza}». Probá escribir la regla con otra unidad. ${SIGUE_VALIENDO}`
     }
+    case "CODEGEN_UMBRAL_INALCANZABLE":
+      return explicarUmbralInalcanzable(datos, contexto)
     case "CODEGEN_SIN_ESCRITURA":
     case "CODEGEN_ESCRITURA_SIN_BACKEND":
     case "CODEGEN_ESCRITURA_INCOHERENTE":
