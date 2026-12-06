@@ -44,6 +44,9 @@ type ModuloConocimientoActivo = typeof import("../conocimiento/conocimiento-acti
 // rótulos de los comparadores son los de S1 (`vista-fisica/condicion-numerica.ts`), nunca
 // una copia. Importa el núcleo como valor (`COMPARADORES`): perezoso, mismo criterio D13.
 type ModuloCondicionNumerica = typeof import("../vista-fisica/condicion-numerica.ts")
+// `vaciar` arma un proyecto NUEVO con la misma fábrica que la raíz de composición usa la primera
+// vez (`crearProyecto`). Es un import de VALOR del núcleo: perezoso, mismo criterio D13.
+type ModuloCargador = typeof import("../nucleo/cargador.ts")
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // R-6 (reabierto, Phase 3 — DECISIONS 2531e09, contrato B7): whitelist CERRADA de
@@ -91,6 +94,7 @@ interface DependenciasProyectoFisico {
   readonly descripcionPinesDeComponente: ModuloVocabulario["descripcionPinesDeComponente"]
   readonly disponibleParaCrear: ModuloCondicionNumerica["disponibleParaCrear"]
   readonly rotuloComparador: ModuloCondicionNumerica["ROTULO_COMPARADOR"]
+  readonly crearProyecto: ModuloCargador["crearProyecto"]
 }
 
 async function cargarDependencias(): Promise<DependenciasProyectoFisico> {
@@ -99,13 +103,15 @@ async function cargarDependencias(): Promise<DependenciasProyectoFisico> {
   let modVocabulario: ModuloVocabulario
   let modConocimiento: ModuloConocimientoActivo
   let modCondicionNumerica: ModuloCondicionNumerica
+  let modCargador: ModuloCargador
   try {
-    ;[modServicio, modVistaReal, modVocabulario, modConocimiento, modCondicionNumerica] = await Promise.all([
+    ;[modServicio, modVistaReal, modVocabulario, modConocimiento, modCondicionNumerica, modCargador] = await Promise.all([
       import("../servidor/servicio-con-vista.ts"),
       import("../vista-fisica/vista-real.ts"),
       import("../conocimiento/vocabulario.ts"),
       import("../conocimiento/conocimiento-activo.ts"),
       import("../vista-fisica/condicion-numerica.ts"),
+      import("../nucleo/cargador.ts"),
     ])
   } catch (error) {
     const detalle = error instanceof Error ? error.message : String(error)
@@ -124,6 +130,7 @@ async function cargarDependencias(): Promise<DependenciasProyectoFisico> {
     descripcionPinesDeComponente: modVocabulario.descripcionPinesDeComponente,
     disponibleParaCrear: modCondicionNumerica.disponibleParaCrear,
     rotuloComparador: modCondicionNumerica.ROTULO_COMPARADOR,
+    crearProyecto: modCargador.crearProyecto,
   }
 }
 
@@ -371,22 +378,20 @@ function avisoDeProyectoArmado(componentes: readonly { readonly nombre: string }
 
 /** Por qué el Engine rechazó el vaciado, en palabras si las hay y si no con su código: nunca un
  * "rechazado" mudo (el prompt le pide al agente que cuente el motivo). Se mira primero lo que
- * bloquea: un lote de vaciado siempre trae avisos informativos de cada regla quitada. */
-function motivoDelRechazo(motivos: readonly { readonly severidad?: string; readonly explicacion?: string | null; readonly codigo: string }[]): string {
+ * bloquea: junto al rechazo pueden venir avisos informativos de la validación.
+ *
+ * Se exporta sólo para probarla directo (`tests/proyecto-fisico-vaciar.test.mjs`): desde que
+ * `vaciar` va por `reemplazar`, la tool ya no puede armar un rechazo con un aviso ANTES del que
+ * bloquea, y sin esto la elección quedaba sin test. Mismo criterio que las funciones exportadas
+ * de `tool/programa.ts`. */
+export function motivoDelRechazo(motivos: readonly { readonly severidad?: string; readonly explicacion?: string | null; readonly codigo: string }[]): string {
   const principal = motivos.find((m) => m.severidad === "blocking") ?? motivos[0]
   return principal?.explicacion ?? principal?.codigo ?? "rechazado por el Project Engine"
 }
 
-/** Las operaciones que dejan el proyecto sin reglas, sin cables y sin piezas, en UNA transacción.
- * Lo único que el Project Engine exige es que las piezas vayan AL FINAL: una pieza con una regla o
- * con un cable no se puede quitar (REMOCION_CON_DEPENDIENTES). Entre reglas y cables el orden da
- * igual (medido las dos veces). La placa no se toca. */
-function operacionesParaVaciar(proyecto: Proyecto): readonly OperacionCruda[] {
-  return [
-    ...proyecto.comportamientos.map((c) => ({ tipo: "QuitarComportamiento", payload: { comportamiento: c.id } })),
-    ...proyecto.conexiones.map((c) => ({ tipo: "Desconectar", payload: { conexion: c.id } })),
-    ...proyecto.componentes.map((c) => ({ tipo: "QuitarComponente", payload: { componente: c.id } })),
-  ]
+/** "Vacío" para `vaciar`: sin piezas, sin cables y sin reglas. La placa no cuenta. */
+function estaVacio(proyecto: Proyecto): boolean {
+  return proyecto.componentes.length === 0 && proyecto.conexiones.length === 0 && proyecto.comportamientos.length === 0
 }
 
 /**
@@ -426,7 +431,7 @@ Cuatro \`accion\`:
 - \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
 - \`simular\`: dry-run — nunca persiste, nunca sube la revisión, sólo anticipa qué pasaría.
 - \`aplicar\`: commitea de verdad, todo o nada (una transacción atómica: o entran TODAS las operaciones del lote, o ninguna).
-- \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
+- \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en un solo paso (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; no mandes operaciones: la tool no las usa. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
 
 Toda salida empieza con un campo \`resultado\` (texto llano inequívoco): "SÓLO LECTURA" para \`leer\`, "VACIADO — revisión X→Y" para un \`vaciar\` que entró, "SIMULACIÓN" para un \`simular\` resuelto, "APLICADO — revisión X→Y" para un \`aplicar\` que entró, o "NO SE APLICÓ NADA — <motivo>" para cualquier rechazo (de transporte, del Engine, o stale). Nunca afirmes una acción que no veas confirmada en esa línea.
 
@@ -557,28 +562,43 @@ Si otra sesión ya tiene este proyecto abierto, la tool te lo va a decir en vez 
       }
       const baseRevision = args.baseRevision
 
-      // ── 'vaciar': empezar de nuevo. Las operaciones NO vienen del agente: salen del proyecto
-      // vigente. Sigue siendo transporte: son operaciones existentes, por el mismo Engine, en UNA
-      // transacción; si `baseRevision` quedó vieja, el Engine la rechaza como a cualquier otra.
-      // No pasa por el tope de MAXIMO_OPERACIONES: ese tope es para lo que escribe el agente. ──
+      // ── 'vaciar': empezar de nuevo. Lo que queda es un proyecto NUEVO, hecho con la misma
+      // fábrica que la raíz de composición usa la primera vez (`crearProyecto`), con la placa que
+      // tenía el anterior, y entra por `reemplazar` del mismo Engine: valida, exige `baseRevision`
+      // vigente, persiste primero y sube la revisión en 1. Lo que el agente mande en `operaciones`
+      // se ignora.
+      //
+      // POR QUÉ NO SE QUITA PIEZA POR PIEZA (así era hasta la 0.7.1). Hallazgo H2 de la sesión de
+      // placa del 2026-12-06: quitar todo con operaciones deja el MISMO proyecto, y el catálogo con
+      // el que se creó (`catalogoVersion`/`catalogoHash`, createdWith) es inmutable por D-03. En la
+      // notebook, un proyecto «nuevo» de revisión 51 decía catálogo 2.4.0 con el 2.13.0 cargado, y
+      // el aviso CATALOGO_CAMBIO_DETECTADO quedaba para siempre, viajando a la cuenta. D-03 protege
+      // que un proyecto que EXISTE no cambie de identidad en silencio; acá el docente pidió, con
+      // aviso de que se pierde, uno nuevo: el nuevo se crea con el catálogo cargado, como cualquier
+      // proyecto nuevo. El sello sale del snapshot (`catalogoActivo`): es el mismo catálogo contra
+      // el que la raíz de composición calcula el aviso. Pendiente de la decisión del dueño.
+      //
+      // Lo que NO se conserva, a propósito: el contador de ids (`cmp-N` vuelve a empezar, como en
+      // un proyecto traído de la cuenta con `reemplazar`) y `metadata.creadoEn` (es otro proyecto).
+      // `id` y `revision` los pone `reemplazar`: el id de esta carpeta y la revisión local + 1. ──
       if (args.accion === "vaciar") {
         const antes = servicio.snapshot() as SnapshotConVista
-        const paraVaciar = operacionesParaVaciar(antes.proyecto)
-        if (paraVaciar.length === 0) {
+        if (estaVacio(antes.proyecto)) {
           return JSON.stringify(
             { resultado: "NO SE APLICÓ NADA — el proyecto ya está vacío, no hay nada que quitar (podés armar el proyecto nuevo sobre él)", accion: args.accion, idProyecto, ok: false, rechazadoPor: "tool", codigo: "PROYECTO_YA_VACIO", baseRevision, revisionActual: antes.revision },
             null,
             2,
           )
         }
-        const vaciado = servicio.aplicarTransaccion(construirSobres(paraVaciar, baseRevision))
+        const nuevo = { ...deps.crearProyecto({ catalogoVersion: antes.catalogoActivo.version, catalogoHash: antes.catalogoActivo.hash }), placa: antes.proyecto.placa }
+        const vaciado = servicio.reemplazar(nuevo, baseRevision)
         const despues = servicio.snapshot() as SnapshotConVista
         const motivosDelVaciado = deps.explicarMotivosConCatalogoReal(vaciado.motivos, proyectoParaExplicar(vaciado, despues)).map(proyectarMotivoParaAgente)
         // Se afirma lo que se VE después, no lo que se pidió: el proyecto releído tiene que estar vacío.
         // Este chequeo NO tiene test: el Engine es todo o nada y no encontré forma de que acepte el
-        // lote y deje algo (una revisión independiente tampoco). Queda como cinturón: si un día el
-        // Engine cambia, acá no se dice VACIADO de más.
-        const quedoVacio = despues.proyecto.componentes.length === 0 && despues.proyecto.conexiones.length === 0 && despues.proyecto.comportamientos.length === 0
+        // reemplazo y deje algo (una revisión independiente tampoco, cuando era un lote). Queda como
+        // cinturón: si un día el Engine cambia, acá no se dice VACIADO de más.
+        const quedoVacio = estaVacio(despues.proyecto)
         const stale = vaciado.motivos.some((m) => m.codigo === "BASE_REVISION_DESACTUALIZADA")
         const resultadoDelVaciado =
           vaciado.ok && quedoVacio
