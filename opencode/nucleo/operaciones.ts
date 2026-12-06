@@ -45,7 +45,7 @@ import { materializarDatosPlanos, motivoEntradaNoPlano } from "./datos-planos.ts
 // (OPERATIONS.md §3): la crea directo `cargador.ts`, invocada por el motor (Gate 6).
 // ════════════════════════════════════════════════════════════════════════════════════
 
-export type TipoOperacion = "SetPlaca" | "AgregarComponente" | "QuitarComponente" | "AsignarPin" | "Conectar" | "Desconectar" | "SetComportamiento" | "QuitarComportamiento" | "CambiarComponente"
+export type TipoOperacion = "SetPlaca" | "AgregarComponente" | "QuitarComponente" | "AsignarPin" | "Conectar" | "Desconectar" | "SetComportamiento" | "QuitarComportamiento" | "CambiarComponente" | "SetPropiedades"
 
 export type SobreOperacion<P = unknown> = {
   readonly idOperacion: string
@@ -131,7 +131,7 @@ function tieneTerminalDeclarado(catalogo: Catalogo, tipoComponente: string, term
 // `docs/programacion-intencion/IR-SPEC.md` §6.11 y `OPERATIONS.md` §11.
 // ════════════════════════════════════════════════════════════════════════════════════
 
-const TIPOS_OPERACION_VALIDOS: readonly TipoOperacion[] = ["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento", "CambiarComponente"]
+const TIPOS_OPERACION_VALIDOS: readonly TipoOperacion[] = ["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento", "CambiarComponente", "SetPropiedades"]
 const ACTORES_VALIDOS: readonly string[] = ["agente", "navegador"]
 /** Claves conocidas del sobre (`SobreOperacion`, §2 de OPERATIONS.md) — mismo criterio
  * fail-closed que `CLAVES_PROYECTO` en `cargador.ts` (Gate 2, hallazgo E2-03). */
@@ -244,6 +244,13 @@ function validarFormaPayload(tipo: TipoOperacion, payload: unknown): string | nu
     }
     case "CambiarComponente":
       return esObjetoPlano(payload) && esString(payload.componente) && esString(payload.tipoNuevo) ? null : "se espera {componente, tipoNuevo: string}"
+    case "SetPropiedades": {
+      // Claves exactas, como `QuitarComportamiento`: una clave de más (`tipo`, `propiedad`) es
+      // casi siempre un payload de otra operación mandado acá por error, y no se ignora callado.
+      if (!esObjetoPlano(payload) || !esString(payload.componente) || !esObjetoPlano(payload.propiedades)) return "se espera {componente: string, propiedades: {...}}"
+      const claves = Object.keys(payload).filter((k) => k !== "componente" && k !== "propiedades")
+      return claves.length > 0 ? `claves desconocidas en el payload: ${claves.join(", ")}` : null
+    }
   }
 }
 
@@ -325,6 +332,8 @@ function aplicarOperacionMaterializada(proyecto: Proyecto, operacion: SobreOpera
       return aplicarQuitarComportamiento(proyecto, operacion.payload as { comportamiento: string })
     case "CambiarComponente":
       return aplicarCambiarComponente(proyecto, operacion.payload as { componente: string; tipoNuevo: string }, catalogo)
+    case "SetPropiedades":
+      return aplicarSetPropiedades(proyecto, operacion.payload as { componente: string; propiedades: Record<string, unknown> })
     default:
       // Defensa en profundidad (nunca alcanzable hoy: `analizarSobreOperacion` ya
       // rechazó cualquier `tipo` fuera de `TIPOS_OPERACION_VALIDOS` más arriba) —
@@ -591,6 +600,34 @@ function aplicarCambiarComponente(proyecto: Proyecto, payload: { componente: str
 
   const componentes = proyecto.componentes.map((c) => (c.id === payload.componente ? componenteCambiado : c))
   return { proyecto: { ...proyecto, componentes, comportamientos }, motivos }
+}
+
+// ── SetPropiedades ───────────────────────────────────────────────────────────────────
+//
+// Por qué existe (sesión de placa del 2026-12-06, hallazgo H4): el agente agregó un servo con
+// `AgregarComponente` sin `propiedades`. Quedaron dos `PROPIEDAD_INVALIDA` bloqueantes y no había
+// ninguna operación para corregirlas: la bolsa sólo se escribía al agregar. El modelo dio vueltas
+// y el alumno quedó trabado; la única salida era quitar la pieza (y antes sus cables y su regla)
+// y volver a agregarla.
+//
+// Semántica: REEMPLAZA la bolsa entera, no hace merge. Es la misma forma que ya tiene la bolsa al
+// nacer (`AgregarComponente.propiedades`) y el mismo criterio que `SetComportamiento` sobre un id
+// existente (la regla nueva pisa a la anterior completa). El estado que queda es exactamente el
+// que se mandó: no hace falta conocer el anterior para saber cuál es, y se puede sacar una clave.
+// Si alguien manda sólo una de las dos posiciones, la otra se pierde, pero no en silencio: la
+// validación la marca `faltante` y el proyecto no queda listo. El valor anterior viaja en
+// `PROPIEDADES_REEMPLAZADAS` (info, como `COMPORTAMIENTO_REEMPLAZADO`) para un undo futuro.
+//
+// La operación NO mira el catálogo ni el valor: falta, tipo y rango los decide
+// `validar-tecnico.ts` (`PROPIEDAD_INVALIDA`, representable), igual que después de
+// `AgregarComponente`. Rechaza sólo lo que no puede representar: una pieza que no existe.
+
+function aplicarSetPropiedades(proyecto: Proyecto, payload: { componente: string; propiedades: Record<string, unknown> }): ResultadoAplicacion {
+  const componente = proyecto.componentes.find((c) => c.id === payload.componente)
+  if (!componente) return { proyecto, motivos: [rechazo("REFERENCIA_INEXISTENTE", { componente: payload.componente })] }
+  const cambiado: Componente = { ...componente, propiedades: payload.propiedades }
+  const motivo: Motivo = { codigo: "PROPIEDADES_REEMPLAZADAS", categoria: "operacion", severidad: "info", datos: { componente: componente.id, anteriores: componente.propiedades } }
+  return { proyecto: { ...proyecto, componentes: proyecto.componentes.map((c) => (c.id === componente.id ? cambiado : c)) }, motivos: [motivo] }
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════

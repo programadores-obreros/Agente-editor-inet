@@ -55,7 +55,7 @@ cero — no hay un `Proyecto` previo sobre el cual "aplicar" la operación. El m
 archivo (`TipoOperacion`) tiene 8 miembros, no 9: se excluye `CrearProyecto` del
 dispatch (queda documentado acá para que no se lea como un olvido).
 
-## 4. Conjunto de operaciones de Fase 1 (8, no 10) — Phase 3 suma `QuitarComportamiento` (9 en total)
+## 4. Conjunto de operaciones de Fase 1 (8, no 10) — Phase 3 suma `QuitarComportamiento` (9) y H4 suma `SetPropiedades` (10)
 
 Del conjunto de C+R1 del diseño consolidado (§6.1), Fase 1 implementa 8 operaciones de
 mutación real sobre un proyecto existente. **`FijarPropiedad` (SetProperty) queda
@@ -63,6 +63,18 @@ FUERA de Fase 1** — decisión del orquestador: el punto abierto #1 del diseño
 consolidado (§11, "`SetProperty` con valor de tipo correcto pero fuera de rango
 declarado") no está clasificado A/B por nadie todavía, y escribir el validador de
 rango sin esa clasificación sería improvisar sobre un contrato sin cerrar.
+
+**`SetPropiedades` (H4, sesión de placa del 2026-12-06 — PROPUESTA, decide el dueño).**
+La condición que dejaba afuera a `FijarPropiedad` ya se cumplió por otro lado: CK-SERVO
+(2026-12-03) escribió el validador de propiedades y lo clasificó en **Camino A**
+(`PROPIEDAD_INVALIDA`, `validar-tecnico.ts`: representable, blocking, derivado del
+ESTADO y no del camino, mismo criterio que REA-02 para el umbral fuera de rango). Lo
+que faltaba era la operación: en la sesión de placa el agente agregó un servo sin
+`propiedades`, quedaron dos `PROPIEDAD_INVALIDA` y no había cómo corregirlas sin quitar
+la pieza. `SetPropiedades` reemplaza la bolsa ENTERA (no hace merge: mismo criterio que
+`SetComportamiento` sobre un id existente, y la misma forma con la que la bolsa nace en
+`AgregarComponente`); no mira el catálogo ni el valor — falta, tipo y rango los decide
+`PROPIEDAD_INVALIDA` después, igual que tras `AgregarComponente`. Sin `if` por tipo.
 
 | Operación | Payload | Rechazo (Camino B) | Representable (Camino A, vía `validarProyecto` posterior) |
 |---|---|---|---|
@@ -75,6 +87,7 @@ rango sin esa clasificación sería improvisar sobre un contrato sin cerrar.
 | `SetComportamiento` | `{comportamiento: {id?; cuando?; entonces?}}` — Phase 3: acepta la regla PARCIAL (`IR-SPEC.md` §10); campos presentes se validan igual | `REFERENCIA_INEXISTENTE` (sensor/actuador no existen) · `CAPACIDAD_NO_DECLARADA` (la `capacidad` no está en el catálogo del sensor) · `UMBRAL_NO_FINITO` (Phase 1.1, hallazgo E1-03: `umbral.valor` no es `Number.isFinite` — NaN/±Infinity no son representables en el documento JSON persistido) | `CAPACIDAD_INEXISTENTE_EN_CATALOGO`, `MAGNITUD_INCOMPATIBLE` (Phase 1.1, hallazgo E1-03: los detecta `validarProyecto`/`validar-tecnico.ts`, Gate 4 — la operación en sí NO los chequea, así que un comportamiento con capacidad/magnitud/unidad ya incompatibles con el catálogo vigente SE ACEPTA igual, mismo criterio que `PIN_OCUPADO` de `AsignarPin`) |
 | `QuitarComportamiento` | `{comportamiento: string}` (claves exactas; otra forma → `PAYLOAD_OPERACION_INVALIDO`) — Phase 3 | `REFERENCIA_INEXISTENTE` `{comportamiento}` si no existe | — (emite el info `COMPORTAMIENTO_QUITADO` `{comportamiento, reglaQuitada}`, sin `clasificacion`, ver §13) |
 | `CambiarComponente` | `{componente: string; tipoNuevo: string}` | `REFERENCIA_INEXISTENTE` (componente) · `TIPO_CATALOGO_DESCONOCIDO` (tipoNuevo no existe) | `RANGO_INCOMPATIBLE_AL_REEMPLAZAR`, `CAPACIDAD_INCOMPATIBLE_AL_REEMPLAZAR`, `UNIDAD_CONVERTIDA` (vía `reemplazarSensor`, Gate 3 — la operación SIEMPRE commitea si `tipoNuevo` existe; lo que cambia por rama es qué motivo deja) |
+| `SetPropiedades` | `{componente: string; propiedades: object}` (claves exactas; otra forma → `PAYLOAD_OPERACION_INVALIDO`) — H4 | `REFERENCIA_INEXISTENTE` `{componente}` si no existe | `PROPIEDAD_INVALIDA` (faltante / no numérica / fuera de rango, `validar-tecnico.ts` — la operación NO lo chequea: una bolsa mala SE GUARDA igual). Emite el info `PROPIEDADES_REEMPLAZADAS` `{componente, anteriores}`, sin `clasificacion` |
 
 Dos códigos son NUEVOS en este documento (no estaban en la tabla de Gate 3/`COMPONENT-CATALOG.md`,
 porque resuelven los dos puntos que el diseño consolidado dejaba explícitamente

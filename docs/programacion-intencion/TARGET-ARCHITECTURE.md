@@ -98,7 +98,9 @@ real (evidencia: gate y archivo):
   (§25 nota de orden) que la clasificación A/B de cada regla vive en `OPERATIONS.md`/
   `IR-SPEC.md`/`COMPONENT-CATALOG.md`, no en el brief. Como esa clasificación nunca se
   hizo para este caso puntual, la operación completa queda fuera de Fase 1 (decisión
-  del orquestador, `OPERATIONS.md` §4).
+  del orquestador, `OPERATIONS.md` §4). **Actualización H4 (2026-12-06, propuesta):**
+  CK-SERVO ya clasificó el caso en Camino A (`PROPIEDAD_INVALIDA`, representable,
+  blocking); `SetPropiedades` lo expone como operación, ver `OPERATIONS.md` §4.
 - **`Almacen.list()` y detección de modificación externa** — marcados "incluido por
   utilidad"/"hardening opcional" en versiones previas del diseño, sin decisión de
   alcance; el orquestador los dejó fuera de Fase 1 explícitamente (`DECISIONS.md`).

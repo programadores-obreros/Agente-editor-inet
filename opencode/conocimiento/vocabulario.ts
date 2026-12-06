@@ -84,8 +84,9 @@ export interface ComponenteVocabulario {
    * CK-SERVO: las propiedades que este tipo EXIGE en `AgregarComponente.propiedades`, cada una
    * como un NÚMERO en la `unidad` que se indica, entre `minimo` y `maximo`. `estadoDe` dice de qué
    * `accion` es el valor (la posición de trabajo de un servo es la de `mover`). Sin ellas la pieza
-   * entra igual y el Engine la diagnostica (`PROPIEDAD_INVALIDA`). No hay una operación para
-   * cambiarlas después: se quita la pieza y se la vuelve a agregar.
+   * entra igual y el Engine la diagnostica (`PROPIEDAD_INVALIDA`). Para corregirlas después,
+   * `SetPropiedades {componente, propiedades}`: reemplaza la bolsa entera (H4, sesión de placa
+   * del 2026-12-06; antes había que quitar la pieza y volver a agregarla).
    */
   readonly propiedadesRequeridas?: readonly { readonly id: string; readonly nombre: string; readonly unidad: string; readonly minimo: number; readonly maximo: number; readonly estadoDe?: string }[]
   /** CK-SERVO: cuántas piezas de este tipo admite un proyecto (`ComponenteDatos.maximoPorProyecto`). */
@@ -149,6 +150,19 @@ const PLACEHOLDER_LED = "<id del LED>"
 const PLACEHOLDER_REGLA = "<id de la regla>"
 
 /**
+ * Una bolsa de ejemplo VÁLIDA, derivada del rango declarado (nunca un número escrito acá): la
+ * primera propiedad a mitad de su rango y las demás en su mínimo, para que no coincidan (dos
+ * posiciones iguales no mueven nada). Para el servo da trabajo 90 y reposo 0.
+ */
+function bolsaDeEjemploPara(propiedades: NonNullable<ComponenteVocabulario["propiedadesRequeridas"]>): Readonly<Record<string, number>> {
+  const bolsa: Record<string, number> = {}
+  propiedades.forEach((p, i) => {
+    bolsa[p.id] = i === 0 ? p.minimo + (p.maximo - p.minimo) / 2 : p.minimo
+  })
+  return bolsa
+}
+
+/**
  * Deriva el vocabulario completo del catálogo REAL. `tiposPermitidos` es la whitelist
  * de R-6 — pasada por el llamador (nunca reconstruida acá) para que la tool siga
  * siendo la única fuente de verdad de "qué tipos acepta".
@@ -191,6 +205,13 @@ export function vocabularioDesdeCatalogo(catalogo: Catalogo, tiposPermitidos: re
       ? (conocimiento.pinesPermitidos(primeraPlaca.id, primerComponente.id, terminalDeEjemplo)[0]?.id ?? PLACEHOLDER_PIN)
       : PLACEHOLDER_PIN
 
+  // H4 (sesión de placa, 2026-12-06): el ejemplo de `AgregarComponente` era `{tipo}` del primer
+  // componente del catálogo, sin `propiedades`. Un agente que copiaba el ejemplo agregaba una
+  // pieza con propiedades requeridas sin ellas y quedaba trabado. Si alguna pieza del catálogo
+  // declara propiedades, el ejemplo es ESA pieza con su bolsa completa; si ninguna, sigue igual.
+  const conPropiedades = componentes.find((c) => c.propiedadesRequeridas !== undefined)
+  const bolsaDeEjemplo = conPropiedades?.propiedadesRequeridas ? bolsaDeEjemploPara(conPropiedades.propiedadesRequeridas) : undefined
+
   const ejemplos: Partial<Record<TipoOperacion, unknown>> = {}
   for (const tipo of tiposPermitidos) {
     switch (tipo) {
@@ -198,7 +219,12 @@ export function vocabularioDesdeCatalogo(catalogo: Catalogo, tiposPermitidos: re
         if (primeraPlaca) ejemplos.SetPlaca = { placa: primeraPlaca.id }
         break
       case "AgregarComponente":
-        if (primerComponente) ejemplos.AgregarComponente = { tipo: primerComponente.id }
+        if (conPropiedades && bolsaDeEjemplo) ejemplos.AgregarComponente = { tipo: conPropiedades.tipo, propiedades: bolsaDeEjemplo }
+        else if (primerComponente) ejemplos.AgregarComponente = { tipo: primerComponente.id }
+        break
+      case "SetPropiedades":
+        // La bolsa COMPLETA, no sólo la que cambia: la operación reemplaza, no mezcla.
+        if (bolsaDeEjemplo) ejemplos.SetPropiedades = { componente: PLACEHOLDER_COMPONENTE, propiedades: bolsaDeEjemplo }
         break
       case "QuitarComponente":
         ejemplos.QuitarComponente = { componente: PLACEHOLDER_COMPONENTE }
@@ -233,9 +259,9 @@ export function vocabularioDesdeCatalogo(catalogo: Catalogo, tiposPermitidos: re
         ejemplos.QuitarComportamiento = { comportamiento: PLACEHOLDER_REGLA }
         break
       default:
-        // CambiarComponente nunca está en la whitelist de la tool (los 8 tipos son
+        // CambiarComponente nunca está en la whitelist de la tool (los 9 tipos son
         // SetPlaca, AgregarComponente, QuitarComponente, AsignarPin, Conectar,
-        // Desconectar, SetComportamiento, QuitarComportamiento) — si algún día entrara,
+        // Desconectar, SetComportamiento, QuitarComportamiento, SetPropiedades) — si algún día entrara,
         // queda sin ejemplo acá hasta que se declare uno a propósito (nunca se inventa
         // un payload para un tipo que la tool todavía no soporta).
         break

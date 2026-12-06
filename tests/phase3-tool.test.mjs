@@ -33,10 +33,10 @@ const leerDisco = (c) => {
   return existsSync(ruta) ? readFileSync(ruta, "utf8") : null
 }
 
-test("T4b la whitelist de la tool son EXACTAMENTE 8 tipos (CambiarComponente sigue afuera)", async () => {
+test("T4b la whitelist de la tool son EXACTAMENTE 9 tipos (CambiarComponente sigue afuera)", async () => {
   const c = await armar()
   const lectura = await llamar({ accion: "leer", idProyecto: c.idProyecto }, c.dir)
-  assert.deepEqual(Object.keys(lectura.vocabulario.operaciones).sort(), ["AgregarComponente", "AsignarPin", "Conectar", "Desconectar", "QuitarComponente", "QuitarComportamiento", "SetComportamiento", "SetPlaca"])
+  assert.deepEqual(Object.keys(lectura.vocabulario.operaciones).sort(), ["AgregarComponente", "AsignarPin", "Conectar", "Desconectar", "QuitarComponente", "QuitarComportamiento", "SetComportamiento", "SetPlaca", "SetPropiedades"])
   const r = await llamar({ accion: "aplicar", idProyecto: c.idProyecto, baseRevision: c.revision, operaciones: [{ tipo: "CambiarComponente", payload: { componente: c.led, tipoNuevo: "led" } }] }, c.dir)
   assert.equal(r.codigo, "OPERACION_FUERA_DE_WHITELIST")
 })
@@ -128,11 +128,11 @@ test("T4b regla parcial por la tool: commitea y los motivos traen COMPORTAMIENTO
   assert.deepEqual(lectura.reglas[0].faltan, ["estado", "actuador", "salida"])
 })
 
-test("T4b las descripciones de la tool ya no dicen que el slice no modela reglas y nombran la whitelist cerrada de 8", () => {
+test("T4b las descripciones de la tool ya no dicen que el slice no modela reglas y nombran la whitelist cerrada de 9", () => {
   const src = readFileSync(join(REPO, "opencode/tool/proyecto-fisico.ts"), "utf8")
   assert.equal(/no modela pulsador/.test(src), false)
   assert.equal(/Sólo se aceptan estos 6 tipos/.test(src), false)
-  assert.match(proyectoFisico.description, /8 tipos/)
+  assert.match(proyectoFisico.description, /9 tipos/)
   assert.match(proyectoFisico.description, /SetComportamiento/)
   assert.match(proyectoFisico.description, /QuitarComportamiento/)
 })

@@ -66,7 +66,7 @@
 //   `idOperacion`/`idTransaccion`/`actor` no tienen la forma exigida por el contrato
 //   (`idOperacion`: string no vacío; `idTransaccion`, si está presente: string no
 //   vacío; `actor`: "agente"|"navegador").
-// - `TIPO_OPERACION_DESCONOCIDO` — `operacion.tipo` no es uno de los 8 tipos válidos
+// - `TIPO_OPERACION_DESCONOCIDO` — `operacion.tipo` no es uno de los tipos válidos (`TIPOS_OPERACION_VALIDOS`)
 //   (`OPERATIONS.md` §4) — también lo emite el `default` del switch de
 //   `aplicarOperacion`, como defensa en profundidad (nunca alcanzable hoy).
 // - `PAYLOAD_OPERACION_INVALIDO` — el payload no tiene la forma mínima que el
@@ -420,6 +420,16 @@
 //   falta nada: sobra algo) y no bloquea. Por dato, nunca por id.
 //   `datos: { componente, requisito, terminal, esperado, cantidad, placa, tensionEntregada,
 //   tensionLogica, tensionConDivisor, umbralAlto }` (volts, con tres decimales).
+//
+// H4 de la sesión de placa (2026-12-06) agrega la operación `SetPropiedades` (payload
+// `{ componente, propiedades }`, claves exactas), emitida por `operaciones.ts`
+// (`aplicarSetPropiedades`):
+// - `REFERENCIA_INEXISTENTE` — código YA existente: la pieza no existe; `datos { componente }`,
+//   rechazo, sin mutar.
+// - `PROPIEDADES_REEMPLAZADAS` — categoria "operacion", severidad "info" (nunca `clasificacion`,
+//   mismo patrón que `COMPORTAMIENTO_REEMPLAZADO`): la bolsa de la pieza se reemplazó entera;
+//   `datos { componente, anteriores }` lleva la bolsa anterior (para un undo futuro). Si la
+//   bolsa nueva está mal, lo dice `PROPIEDAD_INVALIDA` (arriba), no esta operación.
 
 /**
  * Categorías de motivo del núcleo completo (§5.1). Gate 1 sólo emite "operacion".

@@ -96,7 +96,7 @@ function proyectoListo(tipoSensor, placa) {
 
 test("1 el vocabulario y `disponible` siguen iguales: el sensor sin mecanismo de lectura sigue ofrecido como disponible", async () => {
   const lectura = await leerVacio()
-  assert.deepEqual(lectura.vocabulario, JSON.parse(JSON.stringify(vocabularioDesdeCatalogo(K.catalogo, ["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento"], K))))
+  assert.deepEqual(lectura.vocabulario, JSON.parse(JSON.stringify(vocabularioDesdeCatalogo(K.catalogo, ["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento", "SetPropiedades"], K))))
   for (const t of lectura.condicionesNumericas.catalogo)
     for (const c of t.capacidades) assert.equal(c.disponible, disponibleParaCrear(K.capacidadCuantitativa(t.tipo, c.capacidad).valor), `${t.tipo}.${c.capacidad}`)
   assert.ok(lectura.condicionesNumericas.catalogo.find((t) => t.tipo === SIN_MECANISMO).capacidades.every((c) => c.disponible === true), "se puede armar la regla")
