@@ -23,8 +23,25 @@
 // compilación de `both`), y que el banco quede idéntico byte a byte. El texto del rechazo se
 // mira aparte.
 //
-// Mutaciones verificadas (todas rojas): sacar la guarda; mirar otra ruta (otro nombre de
-// archivo, o sólo `cwd` sin la carpeta de la sesión); aplicar la guarda sólo a `flash`.
+// Mutaciones verificadas en la primera versión (todas rojas): sacar la guarda; mirar otra ruta
+// (otro nombre de archivo); aplicar la guarda sólo a `flash`.
+//
+// LA PRIMERA VERSIÓN DE LA GUARDA ERA UNA REGRESIÓN (auditoría de la sesión par, 2026-12-06).
+// Miraba también la carpeta de la SESIÓN, que en el Tecnia Bot instalado es siempre
+// `Documents\Tecnia Bot`. El prompt sigue mandando los proyectos INET, las láminas y los
+// sketches a `platformio` `flash` con `project_path` a su subcarpeta: con usar `proyecto-fisico`
+// una vez (aunque después se vaciara), el docente no podía cargar NUNCA MÁS un proyecto INET, y
+// el texto le decía «abrí Tecnia Bot en otra carpeta», cosa que el acceso directo no permite. Y
+// un test de esa versión («subcarpeta con project_path y proyecto en la sesión: se niega») fijaba
+// justo esa regresión como si fuera lo correcto. Ahora:
+//   - frena sólo si la carpeta que se CARGA tiene un `activo.json` con piezas (o ilegible);
+//   - vacío o sin piezas no frena;
+//   - si se carga de verdad y hay un `.banco.json` con `ultimaCarga` en la carpeta de la sesión
+//     o en la que se carga, esa anotación se borra: la placa ya tiene otra cosa. También si la
+//     carga falló, porque pudo dejar la placa a medio grabar. Y lo que dice la carga no cambia.
+//
+// Mutaciones de esta versión (todas tienen que dar rojo): volver a mirar `ctx.directory` en la
+// guarda; frenar con `activo.json` vacío o sin piezas; no invalidar el banco.
 
 import { test, before, after, beforeEach } from "node:test"
 import assert from "node:assert/strict"
@@ -40,12 +57,15 @@ const HOME_ORIGINAL = { HOME: process.env.HOME, USERPROFILE: process.env.USERPRO
 
 // ── Bun falso: cada argv lanzado queda en `spawns` ───────────────────────────
 let spawns = []
+// Si es `true`, la carga (`upload`) termina con error, como un esptool que se corta a mitad.
+let cargaFalla = false
 const CH340 = { port: "/dev/ttyUSB0", hwid: "USB VID:PID=1A86:7523 LOCATION=1-1", description: "USB2.0-Serial" }
 
 function guion(cmd) {
   const s = cmd.join(" ")
   if (s.includes("--version")) return { stdout: "PlatformIO Core, version 6.1.15\n" }
   if (s.includes("device list")) return { stdout: JSON.stringify([CH340]) }
+  if (cargaFalla && s.includes("upload")) return { code: 1, stderr: "A fatal error occurred: Failed to write to target RAM\n" }
   return { code: 0 }
 }
 
@@ -54,7 +74,7 @@ globalThis.Bun = {
   spawn(cmd) {
     spawns.push(cmd.join(" "))
     const r = guion(cmd)
-    return { stdout: r.stdout ?? "", stderr: "", exited: Promise.resolve(r.code ?? 0), unref() {}, kill() {} }
+    return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", exited: Promise.resolve(r.code ?? 0), unref() {}, kill() {} }
   },
 }
 
@@ -125,7 +145,19 @@ before(async () => {
 
 beforeEach(() => {
   spawns = []
+  cargaFalla = false
 })
+
+/** Una subcarpeta con un proyecto INET (su platformio.ini y su main.cpp), como la arma el prompt. */
+function subcarpetaInet(dir) {
+  const sub = join(dir, "inet-semaforo")
+  mkdirSync(join(sub, "src"), { recursive: true })
+  writeFileSync(join(sub, "platformio.ini"), INI)
+  writeFileSync(join(sub, "src", "main.cpp"), "void setup(){}\nvoid loop(){}\n")
+  return sub
+}
+const bancoLeido = (dir) => JSON.parse(bancoDe(dir).toString("utf8"))
+const lanzoLaCarga = () => spawns.some((s) => s.includes("upload"))
 
 after(() => {
   process.env.HOME = HOME_ORIGINAL.HOME
@@ -138,8 +170,11 @@ test("flash con proyecto físico (rev 57) y banco en 51: se niega, NO lanza nada
   const dir = espacio({ activo: ACTIVO_57 })
   const antes = bancoDe(dir)
   const r = await mod.default.execute({ action: "flash" }, ctxEn(dir))
-  assert.match(r, /^NO SE CARGÓ — este espacio tiene un proyecto físico/)
+  assert.match(r, /^NO SE CARGÓ — esta carpeta tiene un proyecto físico con piezas/)
   assert.match(r, /tool `programa` \(`accion: "cargar"`\)/)
+  assert.match(r, /proyecto INET o un sketch suelto se carga desde su subcarpeta/)
+  assert.match(r, /`project_path`/)
+  assert.doesNotMatch(r, /otra carpeta/, "vuelve a mandar a abrir Tecnia Bot en otra carpeta: el acceso directo no lo permite")
   assert.deepEqual(spawns, [], `se lanzó algo: ${spawns.join(" | ")}`)
   assert.ok(bancoDe(dir).equals(antes), "el banco cambió")
   assert.equal(existsSync(join(dir, ".pio", "tecnia", "ultima-carga.json")), false, "quedó anotada una carga")
@@ -149,20 +184,81 @@ test("both con proyecto físico: lo mismo — ni compila ni carga, y el banco qu
   const dir = espacio({ activo: ACTIVO_57 })
   const antes = bancoDe(dir)
   const r = await mod.default.execute({ action: "both" }, ctxEn(dir))
-  assert.match(r, /^NO SE CARGÓ — este espacio tiene un proyecto físico/)
+  assert.match(r, /^NO SE CARGÓ — esta carpeta tiene un proyecto físico con piezas/)
   assert.deepEqual(spawns, [], `se lanzó algo: ${spawns.join(" | ")}`)
   assert.ok(bancoDe(dir).equals(antes), "el banco cambió")
   assert.equal(existsSync(join(dir, ".pio", "tecnia", "ultima-carga.json")), false, "quedó anotada una carga")
 })
 
-test("con el platformio.ini en una subcarpeta (project_path) y el proyecto físico en la sesión: también se niega", async () => {
+// La regresión de la auditoría: la raíz de la sesión tiene un proyecto físico con piezas y el
+// docente carga un proyecto INET desde su subcarpeta. Tiene que cargar.
+test("proyecto INET en una subcarpeta (project_path) con el proyecto físico con piezas en la raíz: CARGA", async () => {
   const dir = espacio({ activo: ACTIVO_57 })
-  const sub = join(dir, "otro")
-  mkdirSync(sub)
-  writeFileSync(join(sub, "platformio.ini"), INI)
-  const r = await mod.default.execute({ action: "flash", project_path: "otro" }, ctxEn(dir))
-  assert.match(r, /^NO SE CARGÓ/)
-  assert.equal(spawns.some((s) => s.includes("--target upload")), false)
+  subcarpetaInet(dir)
+  const r = await mod.default.execute({ action: "flash", project_path: "inet-semaforo" }, ctxEn(dir))
+  assert.match(r, /^Codigo cargado exitosamente en \/dev\/ttyUSB0/)
+  assert.ok(lanzoLaCarga(), "no lanzó la carga")
+})
+
+test("lo mismo con both: compila y carga la subcarpeta", async () => {
+  const dir = espacio({ activo: ACTIVO_57 })
+  subcarpetaInet(dir)
+  const r = await mod.default.execute({ action: "both", project_path: "inet-semaforo" }, ctxEn(dir))
+  assert.match(r, /^Compilacion y carga exitosa en \/dev\/ttyUSB0/)
+  assert.ok(lanzoLaCarga(), "no lanzó la carga")
+})
+
+test("carga por platformio con el banco de la raíz en revisión 51: el banco deja de decir qué hay en la placa", async () => {
+  const dir = espacio({
+    activo: ACTIVO_57,
+    banco: JSON.stringify({
+      placaFisica: "b".repeat(16),
+      ultimaCompilacion: { revision: 51, catalogoHash: "c".repeat(16), fuentesSha256: "d".repeat(64), sha256Conjunto: "a".repeat(64), fechaUtc: "2026-12-05T21:09:00.000Z" },
+      ultimaCarga: { revision: 51, sha256Conjunto: "a".repeat(64), fechaUtc: "2026-12-05T21:10:00.000Z", origen: "programa" },
+    }),
+  })
+  subcarpetaInet(dir)
+  const r = await mod.default.execute({ action: "flash", project_path: "inet-semaforo" }, ctxEn(dir))
+  // Lo que dice la carga no cambia: el aviso del banco va aparte, al final.
+  assert.match(r, /^Codigo cargado exitosamente en \/dev\/ttyUSB0/)
+  assert.match(r, /\n\nAparte: el proyecto físico de .* esa anotación se borró/s)
+  const b = bancoLeido(dir)
+  assert.equal(b.ultimaCarga, undefined, "el banco sigue diciendo una revisión que ya no está en la placa")
+  assert.equal(b.placaFisica, undefined)
+  assert.equal(b.ultimoIntento?.codigo, "CARGA_POR_PLATFORMIO")
+  assert.equal(b.ultimaCompilacion?.revision, 51, "se borró de más: lo compilado sigue siendo cierto")
+})
+
+test("carga por platformio que FALLA a mitad: el banco también se invalida, y el resultado sigue siendo de falla", async () => {
+  for (const action of ["flash", "both"]) {
+    spawns = []
+    cargaFalla = true
+    const dir = espacio({ activo: ACTIVO_57 })
+    subcarpetaInet(dir)
+    const r = await mod.default.execute({ action, project_path: "inet-semaforo" }, ctxEn(dir))
+    assert.ok(lanzoLaCarga(), `${action}: no lanzó la carga`)
+    assert.match(r, action === "flash" ? /^Error al cargar el codigo/ : /^La compilacion fue bien pero hubo un error al cargar/)
+    assert.doesNotMatch(r, /exitos/, `${action}: una carga fallida no puede sonar a éxito`)
+    assert.match(r, /\n\nAparte: el proyecto físico de .* esa anotación se borró/s)
+    assert.equal(bancoLeido(dir).ultimaCarga, undefined, `${action}: el banco sigue diciendo la revisión 51`)
+  }
+})
+
+test("carga desde la raíz vacía, con banco: carga, y el banco de la raíz también se invalida", async () => {
+  const dir = espacio({ activo: "" })
+  const r = await mod.default.execute({ action: "flash" }, ctxEn(dir))
+  assert.match(r, /^Codigo cargado exitosamente/)
+  assert.equal(bancoLeido(dir).ultimaCarga, undefined)
+})
+
+test("banco sin carga anotada: no se toca (byte a byte) y no se avisa nada", async () => {
+  const sinCarga = JSON.stringify({ ultimoIntento: { fechaUtc: "2026-12-05T21:10:00.000Z", codigo: "CARGA_FALLIDA" } })
+  const dir = espacio({ activo: ACTIVO_57, banco: sinCarga })
+  subcarpetaInet(dir)
+  const r = await mod.default.execute({ action: "flash", project_path: "inet-semaforo" }, ctxEn(dir))
+  assert.match(r, /^Codigo cargado exitosamente/)
+  assert.doesNotMatch(r, /Aparte:/)
+  assert.equal(bancoDe(dir).toString("utf8"), sinCarga)
 })
 
 test("proyecto físico en la carpeta pedida (project_path) aunque la sesión esté limpia: también se niega", async () => {
@@ -173,18 +269,33 @@ test("proyecto físico en la carpeta pedida (project_path) aunque la sesión est
   assert.deepEqual(spawns, [])
 })
 
-test("activo.json vacío (proyecto recién empezado, o archivo de 0 bytes): se niega igual y lo dice", async () => {
-  for (const activo of ["", JSON.stringify({ id: "activo", revision: 1, componentes: [] })]) {
+// Antes esto frenaba (y era parte de la regresión: un proyecto vaciado bloqueaba la raíz para
+// siempre). Sin piezas no hay nada que `programa` pueda cargar.
+test("activo.json vacío (0 bytes) o sin piezas en la raíz: carga", async () => {
+  for (const activo of ["", JSON.stringify({ id: "activo", revision: 1, componentes: [] }), JSON.stringify({ id: "activo", revision: 1 })]) {
     spawns = []
     const dir = espacio({ activo })
     const r = await mod.default.execute({ action: "flash" }, ctxEn(dir))
-    assert.match(r, /^NO SE CARGÓ/, `con ${JSON.stringify(activo)}`)
-    assert.match(r, /todavía no tiene piezas/)
-    assert.deepEqual(spawns, [])
+    assert.match(r, /^Codigo cargado exitosamente/, `con ${JSON.stringify(activo)}: ${r.slice(0, 120)}`)
+    assert.ok(lanzoLaCarga(), `con ${JSON.stringify(activo)}: no lanzó la carga`)
   }
-  // Contrapeso: con piezas no dice que está vacío.
+})
+
+// Ilegible: no se puede saber si tiene piezas, así que se falla cerrado. El camino legítimo (una
+// subcarpeta con project_path) sigue abierto, así que no le cierra ninguna puerta al docente.
+test("activo.json ilegible en la carpeta que se carga: se niega y dice que no se pudo leer", async () => {
+  for (const activo of ["{ esto no es json", "[]", "42"]) {
+    spawns = []
+    const dir = espacio({ activo })
+    const antes = bancoDe(dir)
+    const r = await mod.default.execute({ action: "flash" }, ctxEn(dir))
+    assert.match(r, /^NO SE CARGÓ — esta carpeta tiene un proyecto físico cuyo archivo no se pudo leer/, `con ${JSON.stringify(activo)}`)
+    assert.deepEqual(spawns, [])
+    assert.ok(bancoDe(dir).equals(antes))
+  }
+  // Contrapeso: con piezas no dice que no se pudo leer.
   const lleno = await mod.default.execute({ action: "flash" }, ctxEn(espacio({ activo: ACTIVO_57 })))
-  assert.doesNotMatch(lleno, /todavía no tiene piezas/)
+  assert.doesNotMatch(lleno, /no se pudo leer/)
 })
 
 test("compile con proyecto físico: sigue compilando (no toca la placa)", async () => {
