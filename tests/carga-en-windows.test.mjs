@@ -246,6 +246,19 @@ test("la línea medida desde el ícono (H8): es el lanzador, y el gate deja segu
   assert.equal(porQueNoSePuedeCargar(ctx, herramientas({ procesos: foto({ cmd: { linea: LINEA_DEL_ICONO } }) })), null)
 })
 
+// El MISMO ícono, medido otra vez el 2026-12-06 con la 0.7.0.2 recién instalada (fila 5 de la
+// medición), dejó otra línea en el cmd padre: el cmd entre comillas, `/C` en mayúscula y la
+// forma `""ruta""`. Es la línea literal, con el usuario reemplazado por «docente»: con ese
+// usuario coincide carácter por carácter con la ruta de LANZADOR, así que no hubo que adaptarla.
+// Coincide también con LINEA_CMD, pero va escrita aparte a propósito: si alguien cambia
+// LINEA_CMD, la línea medida tiene que seguir probada.
+const LINEA_DEL_ICONO_070 = String.raw`"C:\Windows\system32\cmd.exe" /C ""C:\Users\docente\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd""`
+
+test("la otra línea medida desde el mismo ícono (fila 5, 0.7.0.2): es el lanzador, y el gate deja seguir", () => {
+  assert.equal(esLanzador(LINEA_DEL_ICONO_070), true)
+  assert.equal(porQueNoSePuedeCargar(ctx, herramientas({ procesos: foto({ cmd: { linea: LINEA_DEL_ICONO_070 } }) })), null)
+})
+
 test("la cola del ícono con tab o con varios blancos entre las comillas: también es el lanzador", () => {
   const L = LANZADOR
   for (const linea of [

@@ -222,6 +222,15 @@ const ESPECIAL_PARA_CMD = /[\s&()^%!,;=|<>"]/
  * y la última no puede haber nada que no sea un blanco (`""ruta" x"`, `""ruta" /k"`, `""ruta" ""`
  * llevarían un argumento), ni nada después de la última comilla.
  *
+ * DOS LÍNEAS DEL MISMO ÍCONO (medido el 2026-12-06, misma notebook, mismo acceso directo):
+ *   - `C:\Windows\system32\cmd.exe /c ""C:\Users\<usuario>\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd" "`
+ *     (la de H8, de arriba);
+ *   - `"C:\Windows\system32\cmd.exe" /C ""C:\Users\<usuario>\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd""`
+ *     con la 0.7.0.2 recién instalada: el cmd entre comillas, `/C` en mayúscula y `""ruta""`.
+ * Windows no arma siempre la misma línea para el mismo ícono, así que hay que aceptar las DOS; no
+ * alcanza con la última que se haya visto. Que la diferencia venga de que el instalador recreó el
+ * `.lnk` es INFERIDO, no medido.
+ *
  * La primera versión de esta función le sacaba TODAS las comillas a la línea y miraba el final.
  * La revisión independiente mostró que así pasaban `C:\Temp\cmd.exe /c …`, `cmd.exe -x \cmd /c …`
  * y las formas sin comillas con espacios. Ninguna es un accidente, pero la función decía
