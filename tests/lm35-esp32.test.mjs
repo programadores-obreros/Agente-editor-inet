@@ -24,8 +24,10 @@
 //   ADM  la admisión acepta la curva real y rechaza una curva en tensión rota, de a una cosa
 //   VIS  el dibujo propio TO-92 (`pb-lm35`): patas +VS, VOUT, GND de izquierda a derecha, con su
 //        nombre debajo, nunca el módulo NTC prestado; la resistencia en el medio del cable al pin
-//   GEN  con el anexo REAL no hay programa (no hay revisión firmada); con una revisión INYECTADA,
-//        «> 28 °C» es «suma >= 17921», 2,5 dB en el pin y el monitor en «C»; °F da el mismo límite
+//   SIG  la firma del dueño (2026-12-06, corte L4): un par, humano, y el texto por sha256 (base y D4)
+//   GEN  con el anexo REAL hay programa en el ESP32 (desde L4; antes, GEN-1 fijaba lo contrario),
+//        sin el par no, en el UNO no; «> 28 °C» es «suma >= 17921», 2,5 dB en el pin y el monitor
+//        en «C»; °F da el mismo límite
 //   COH  para CADA milivoltio posible, el número del monitor y el LED dicen lo mismo
 //   INV  la regla nunca se da vuelta
 //   FC   falla cerrada: un rango fuera de la zona de la atenuación, una placa sin el conversor
@@ -34,13 +36,18 @@
 //
 // LO QUE NO PRUEBA: nada en una placa. Ni el error real del conversor (±30 mV es lo que dice la hoja
 // de datos), ni el ruido, ni lo más alto que devuelve con 2,5 dB, ni un LM35 real. La revisión
-// eléctrica del par (lm35, ESP32) NO está firmada: todo programa de acá usa una revisión inyectada.
-// Los textos son PROPUESTOS; no se vieron en el navegador ni con el agente en conversación.
+// eléctrica del par (lm35, ESP32) está firmada desde el 2026-12-06 (FIRMA-LM35-ESP32.md); los tests
+// GEN-2 en adelante siguen usando una revisión inyectada para no depender del anexo, y GEN-1 prueba
+// que el anexo real da el mismo programa. Las condiciones de la firma (VIN ≥ 4,0 V, VOUT entre 50 y
+// 600 mV antes de conectar, orden de patas con la pieza en la mano, LM35 con logo de TI) son de la
+// mesa: ningún test las ve. Salvo el aviso de exactitud (aprobado), los textos del alumno son
+// PROPUESTOS; no se vieron en el navegador ni con el agente en conversación.
 
 import test from "node:test"
 import assert from "node:assert/strict"
 import { join } from "node:path"
 import vm from "node:vm"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { REPO } from "./phase2-helpers.mjs"
 import { ejecutar } from "./fixtures/placa-analogica.mjs"
@@ -48,7 +55,7 @@ import { huellasDeLaLdr } from "./fixtures/programas-de-regresion.mjs"
 
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
 const { crearConocimiento } = await import(join(REPO, "opencode/conocimiento/conocimiento.ts"))
-const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
+const { admitirComponente, compatibilidadRevisada, esRevisorHumano, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
 const { procedenciaDe } = await import(join(REPO, "opencode/conocimiento/anexos/procedencia.ts"))
@@ -82,6 +89,21 @@ const conRevisionDePrueba = (placa = ESP32) => ({
   componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: LM35, placa, revisadoPor: "revisión de prueba del test lm35-esp32", evidencia: "inyectada en el test, no firmada" }],
 })
 const INYECTADA = conRevisionDePrueba()
+/** El anexo real sin el par (lm35, `placa`). */
+const sinElPar = (placa = ESP32) => ({ placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === LM35 && r.placa === placa)) })
+
+// La firma (corte L4). El dueño escribió «firmo el LM35» el 2026-12-06 sobre FIRMA-LM35-ESP32.md
+// (~/tecnia-bot-docs/catalogo-30/revisiones, sha256
+// c55078156dfe034d903cc6358d71b184aeb6da01a7c9ae6b13d318d40fc1e7f1). Los sha256 de abajo están calculados
+// sobre el texto del anexo, que se comparó con un script contra los dos bloques del documento (el
+// documento vive fuera del repo; este test no lo lee): los renglones del bloque base unidos por un
+// espacio, y el bloque de la fila D4 tal cual (empieza con un espacio). Un texto firmado no se mejora:
+// si cambia una letra, se pone rojo, y se vuelve a firmar.
+const FIRMA_LM35 = "revisión humana de Alejandro Palestrini (FIRMA-LM35-ESP32, Sensor de temperatura LM35 de TI con 2 kΩ en serie en ESP32 DevKit V1, 2026-12-06)"
+const SHA256_DEL_TEXTO = "98005d9209d1f8ccb2947d00827161ad3f2ac26a13096555b506eea9662c5451"
+const SHA256_DE_LA_BASE = "c4532b8230b971a73a99c06ee87caadbf9b0078dc8256d41c53cf1b8d2623d5a"
+const SHA256_DE_LA_FILA = "d649589f69396838b9998fda9707f1c1f55e7868a62d4ba7d56f6b366ee74dc9"
+const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("hex")
 
 /** Un catálogo con el LM35 cambiado por `transformar` (misma versión: sólo cambia el hash). */
 const conocimientoCon = (transformar) =>
@@ -181,7 +203,7 @@ test("DAT-2 pide 2 kΩ EN SERIE en la salida (decisión del dueño), avisa la ex
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2120)
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(LM35))
-  assert.equal(CATALOGO_FIJADO.oficiales.includes(LM35), false, "sin revisión eléctrica firmada no es oficial")
+  assert.equal(CATALOGO_FIJADO.oficiales.includes(LM35), true, "con la revisión firmada (L4) es oficial")
   const datos = (componentes) => ({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
   const proyeccion = proyeccionSemanticaCatalogo(datos(COMPONENTES_CATALOGO_MINIMO.filter((x) => x.id !== LM35)))
   const { "lineal-en-tension": _forma, ...curvas } = proyeccion.curvasAnalogicas
@@ -271,14 +293,53 @@ test("AVI-1 el aviso (no bloquea) dice, con el texto aprobado, el margen de unos
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
+// La firma
+// ════════════════════════════════════════════════════════════════════════════════════
+
+test("SIG-1 (lm35, ESP32) tiene UNA revisión, firmada por una persona, y es ESE par el que lo hace oficial; en el UNO no hay ninguna", () => {
+  const revisiones = REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === LM35 && r.placa === ESP32)
+  assert.equal(revisiones.length, 1)
+  assert.equal(revisiones[0].revisadoPor, FIRMA_LM35)
+  assert.equal(esRevisorHumano(revisiones[0].revisadoPor), true)
+  assert.equal(compatibilidadRevisada(LM35, ESP32), true)
+  assert.equal(compatibilidadRevisada(LM35, ESP32, sinElPar()), false)
+  for (const malo of ["", "auto"]) {
+    const conRevisor = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.map((r) => (r.tipo === LM35 ? { ...r, revisadoPor: malo } : r)) }
+    assert.equal(compatibilidadRevisada(LM35, ESP32, conRevisor), false, `revisadoPor = "${malo}"`)
+  }
+  assert.deepEqual(REVISIONES_DE_COMPONENTE.filter((r) => r.tipo === LM35 && r.placa !== ESP32), [])
+  assert.equal(compatibilidadRevisada(LM35, UNO), false)
+  // La resistencia de 2 kΩ es una `resistencia`: su par en el ESP32 ya estaba (FREEZE). Generar pide
+  // TODAS las piezas admitidas; sin él, el ejemplo no genera aunque el LM35 esté firmado.
+  assert.equal(compatibilidadRevisada("resistencia", ESP32), true)
+  const sinResistencia = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((r) => !(r.tipo === "resistencia" && r.placa === ESP32)) }
+  assert.equal(generarPrograma(proyecto(ejemplo()), K, { revisiones: sinResistencia }).ok, false)
+})
+
+test("SIG-2 el texto es EXACTAMENTE el firmado (sha256 del texto, de la base y de la fila D4)", () => {
+  const { evidencia } = REVISIONES_DE_COMPONENTE.find((r) => r.tipo === LM35 && r.placa === ESP32)
+  const corte = evidencia.indexOf(" Fila D4, ")
+  assert.ok(corte > 0, "no está la fila D4")
+  assert.equal(sha256(evidencia), SHA256_DEL_TEXTO, "el texto firmado cambió")
+  assert.equal(sha256(evidencia.slice(0, corte)), SHA256_DE_LA_BASE, "la base cambió")
+  assert.equal(sha256(evidencia.slice(corte)), SHA256_DE_LA_FILA, "la fila D4 cambió")
+  // Es una base PROPIA: no es la de la familia D del divisor (que va a 3V3).
+  const pote = REVISIONES_DE_COMPONENTE.find((r) => r.tipo === "potenciometro" && r.placa === ESP32).evidencia
+  assert.equal(evidencia.startsWith(pote.slice(0, pote.indexOf(" Fila D1, "))), false)
+  // Control del instrumento: una letra de más cambia el sha256.
+  assert.notEqual(sha256(evidencia + " "), SHA256_DEL_TEXTO)
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════
 // Admisión
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("ADM-1 la admisión acepta la curva real y rechaza una curva en tensión rota, de a una cosa por caso; sin revisión firmada el LM35 no es oficial", () => {
+test("ADM-1 la admisión acepta la curva real y rechaza una curva en tensión rota, de a una cosa por caso; con la revisión firmada el LM35 es oficial, sin ella no", () => {
   const real = admitirComponente(K, LM35)
   assert.equal(real.flags.semantico, true, `control: ${real.problemas}`)
-  assert.deepEqual(real.problemas, ["electrico: sin revisión eléctrica humana"])
-  assert.equal(REVISIONES_DE_COMPONENTE.some((r) => r.tipo === LM35), false, "la revisión del LM35 no está firmada")
+  assert.deepEqual(real.problemas, [])
+  assert.equal(real.officiallySupported, true)
+  assert.deepEqual(admitirComponente(K, LM35, sinElPar()).problemas, ["electrico: sin revisión eléctrica humana"])
   const rota = (nombre, puntos) => {
     const informe = admitirComponente(conocimientoCon(conCurva(puntos)), LM35)
     assert.equal(informe.flags.semantico, false, `${nombre}: tenía que rechazarse`)
@@ -404,12 +465,30 @@ test("VIS-2 la resistencia de 2 kΩ queda EN EL MEDIO: el cable del pin llega a 
 // El programa
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("GEN-1 con el anexo REAL no hay programa: el par (lm35, ESP32) no está firmado y el motivo nombra al LM35 solo", () => {
+// INVERTIDO A PROPÓSITO el 2026-12-06 (corte L4). Hasta 9f7a1a8 este test fijaba lo contrario: con
+// el anexo real el ejemplo daba CODEGEN_NO_ADMITIDO, porque el par (lm35, ESP32) no tenía revisión
+// eléctrica humana. El dueño firmó FIRMA-LM35-ESP32.md («firmo el LM35») y el texto entró al anexo
+// (SIG-1/SIG-2, abajo). El texto firmado dice «Tecnia Bot genera el programa» (base y fila D4): este
+// test es lo que ata esa frase al generador. Sin el par en el anexo vuelve el CODEGEN_NO_ADMITIDO de
+// antes, y en el UNO no hay programa aunque se firme (no hay conversor en milivoltios ni par).
+test("GEN-1 con el anexo REAL, «LM35 en GPIO36 con 2 kΩ + LED en GPIO4, > 28 °C» genera programa en el ESP32 (el mismo que con la revisión inyectada); sin el par, no; en el UNO, no", () => {
   const r = generarPrograma(proyecto(ejemplo()), K)
-  assert.equal(r.ok, false)
-  assert.equal("archivos" in r, false)
-  assert.equal(r.error.codigo, "CODEGEN_NO_ADMITIDO")
-  assert.deepEqual(r.error.datos.noAdmitidos, [{ kind: "componente", id: LM35, problemas: ["electrico: sin revisión eléctrica humana", `electrico: sin revisión eléctrica humana para la placa "${ESP32}"`] }])
+  assert.equal(r.ok, true, JSON.stringify(r.error ?? null))
+  assert.equal(r.archivos["src/main.cpp"], mainDe(), "el anexo real y la revisión inyectada dan el mismo programa")
+  assert.match(r.archivos["src/main.cpp"], /^  conversor_mv_preparar\(PIN_CMP_0_SENAL, ADC_2_5db\);  \/\/ 2,5 dB: se recomienda de 100 a 1250 mV$/m)
+  assert.match(r.archivos["src/main.cpp"], /^  const bool beh_6 = cmp_0_temperatura >= 17921;$/m)
+  // La única advertencia es el aviso de exactitud: el límite de 2-10 °C no avisa (decisión del 2026-12-06).
+  assert.deepEqual(r.advertencias.map((m) => [m.codigo, m.datos?.aviso]), [["AVISO_DE_COMPONENTE", "exactitud-limitada"]])
+  // Control: es ESE par el que lo habilita. Sin él, el motivo de antes.
+  const sinPar = { placas: REVISIONES_DEL_ANEXO.placas, componentes: REVISIONES_DEL_ANEXO.componentes.filter((x) => !(x.tipo === LM35 && x.placa === ESP32)) }
+  const sin = generarPrograma(proyecto(ejemplo()), K, { revisiones: sinPar })
+  assert.equal(sin.ok, false)
+  assert.equal(sin.error.codigo, "CODEGEN_NO_ADMITIDO")
+  assert.deepEqual(sin.error.datos.noAdmitidos, [{ kind: "componente", id: LM35, problemas: ["electrico: sin revisión eléctrica humana", `electrico: sin revisión eléctrica humana para la placa "${ESP32}"`] }])
+  // En el UNO, con el anexo real, no hay programa.
+  const enUno = generarPrograma(proyecto(ejemplo({ placa: UNO, pinLm35: "A0", pinLed: "D7" })), K)
+  assert.equal(enUno.ok, false)
+  assert.equal("archivos" in enUno, false)
 })
 
 test("GEN-2 con una revisión INYECTADA: «> 28 °C» es «suma >= 17921» (64 × 280 mV + 1), el pin con 2,5 dB y sin pinMode, y el monitor en «C»", () => {

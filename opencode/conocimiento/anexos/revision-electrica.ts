@@ -104,6 +104,40 @@ const BASE_FAMILIA_D_ANALOGICA =
   "ESP-IDF v4.4.7, API de ADC del ESP32 (copia local, sha256 8927d461969bbaadd8cac8555fcdbea682d1104064fde1310d587cf8e4cec25e); Espressif, FAQ de diseño " +
   "de hardware (copia local, sha256 b7e8413767b21ffc1f4253eaf9a2663e7bf33f3249b31831afb7690bdc32465f)."
 
+// CK-LM35 (corte L4): texto base que firmó Alejandro Palestrini (humano) el 2026-12-06, literal: el bloque
+// de §1 de FIRMA-LM35-ESP32.md (catalogo-30/revisiones, sha256 c5507815…e7f1). Es una base PROPIA, no la
+// de la familia D: el LM35 no es un divisor ni va a 3V3, va a VIN y entrega una tensión absoluta. Mismo
+// formato de unión que `BASE_FAMILIA_D_ANALOGICA`: cada renglón del bloque firmado, unido con un espacio;
+// ni un número ni una marca cambiados. Vale SÓLO junto con la fila D4, nunca sola. Nombra un motivo del
+// código (PIN_CON_SALIDA) y una función del core (analogReadMilliVolts): si cambian, vuelve a firma.
+const BASE_FAMILIA_D_TENSION_ABSOLUTA =
+  "Familia D, lectura analógica de una pieza activa suelta con salida en tensión absoluta, en ESP32 DevKit V1 (texto base; vale junto con la fila de cada " +
+  "pieza, nunca solo). Modelo pedagógico aprobado en Tecnia Bot: un circuito integrado suelto, de tres patas y sin plaquita, que se alimenta de VIN (5 V) " +
+  "y GND y entrega en su salida una tensión que es la medida, independiente de la tensión con que se lo alimenta. Esa salida va a una entrada analógica " +
+  "del ESP32 DevKit V1 a través de una resistencia de 2 kΩ en serie. El programa sólo lee esa entrada: nunca la usa como salida. No cubre el Arduino UNO, " +
+  "las versiones en módulo, ni la pieza alimentada desde 3V3. Alimentación: desde VIN y GND, porque la pieza pide más de lo que da 3V3 (el número de cada " +
+  "pieza está en su fila); VIN tiene que medir al menos lo que la fila pide (deuda FAMC-VIN-01). La salida de la pieza, bien montada y dentro de su " +
+  "rango, no pasa de la tensión que dice su fila, siempre menor que los 3,6 V que admite el pin (Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3; FAQ " +
+  "de hardware). Nunca se conecta VIN ni 5 V a la fila del pin. Montaje: la pieza al revés (alimentación invertida) queda fuera de sus máximos absolutos " +
+  "y no se sabe qué tensión pone en la salida. Por eso el orden de las patas se confirma con la pieza en la mano, mirando su hoja, antes de armar; y " +
+  "antes de conectar la salida al pin, se mide con el multímetro con la placa alimentada, y sólo se conecta si da lo que dice la fila. La resistencia en " +
+  "serie limita la corriente hacia el pin si algo quedó mal; no hace segura una tensión mayor a 3,6 V. Tecnia Bot exige que la salida de la pieza tenga " +
+  "su propia resistencia y no comprueba su valor: que sea la de la fila y que vaya entre la salida y el pin se confirma en la mesa. Pines válidos: " +
+  "GPIO34, GPIO35, GPIO36 (VP) y GPIO39 (VN), del ADC1 y sólo entrada, igual que en la base de la familia D firmada el 2026-12-05; GPIO32 y GPIO33 no se " +
+  "usan y Tecnia Bot los bloquea (PIN_CON_SALIDA). Lectura: el programa lee la tensión en milivoltios calibrados con la calibración de fábrica del chip " +
+  "(analogReadMilliVolts), con 2,5 dB de atenuación en el pin de esta pieza, y promedia varias lecturas. Espressif recomienda esa atenuación entre 100 mV " +
+  "y 1250 mV (ESP-IDF v4.4.7, «ADC Attenuation») y da, tras calibrar, un error total de hasta ±30 mV (Datasheet v5.3, Tabla 4-4). Si el umbral de una " +
+  "regla cae debajo de esa zona, dentro del rango de la pieza, Tecnia Bot genera el programa igual y no avisa que cae fuera de la zona: es un límite " +
+  "conocido, aceptado por el dueño el 2026-12-06 por ahora. El número de la regla es exacto respecto de los milivoltios que mide la placa, no respecto de " +
+  "la magnitud real: el error de la placa se suma al de la pieza. Es un efecto de exactitud, no un riesgo eléctrico. No cubre: la pieza alimentada desde " +
+  "3V3; la pieza al revés; usar el pin como salida; cables largos fuera de la protoboard; la exactitud del número contra un instrumento patrón. Pendiente " +
+  "de medir en una pieza real: la tensión de VIN de la placa del aula (FAMC-VIN-01), cuánto se corre la lectura respecto de la tensión real de la salida " +
+  "(deuda de la fila) y la impedancia de fuente máxima que admite el ADC (FAMD-IMPEDANCIA-01). No se probó en una placa real. Fuentes de la base: " +
+  "Espressif, ESP32 Series Datasheet v5.3 (sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf); Espressif, ESP-IDF v4.4.7, API de " +
+  "ADC del ESP32 (copia local, sha256 8927d461969bbaadd8cac8555fcdbea682d1104064fde1310d587cf8e4cec25e); Espressif, FAQ de diseño de hardware (copia " +
+  "local, sha256 b7e8413767b21ffc1f4253eaf9a2663e7bf33f3249b31831afb7690bdc32465f); arduino-esp32 2.0.17, esp32-hal-adc.c (copia local, sha256 " +
+  "e88b8b365635d7b42407f161b4ceb0e8baa517b06c7cc02ea8cb5826a99be41b)."
+
 export const REVISIONES_DE_PLACA: readonly RevisionDePlaca[] = Object.freeze([
   Object.freeze({
     placa: "esp32-devkit-v1",
@@ -560,5 +594,66 @@ export const REVISIONES_DE_COMPONENTE: readonly RevisionDeComponente[] = Object.
       "rapid-gl5528-58-0134.pdf c11b2ac83273db4657606b77ab962fe3fcadc90c0d321c7b840af1ea3f7e1ba5 (transcripción del distribuidor). Veredicto de la fila: " +
       "FIRMABLE: el dueño aceptó el 2026-12-05 la hoja de Senba alojada por LCSC como fuente del fabricante, decidió tratar la LDR sin marca del aula como " +
       "GL5528 (D2-FUENTE-01) y fijó la resistencia en 4,7 kΩ.",
+  }),
+  // CK-LM35 (corte L4): el par de abajo lo firmó Alejandro Palestrini (humano) el 2026-12-06 («firmo el
+  // LM35»), sobre FIRMA-LM35-ESP32.md (catalogo-30/revisiones, sha256
+  // c55078156dfe034d903cc6358d71b184aeb6da01a7c9ae6b13d318d40fc1e7f1): el texto base de §1
+  // (`BASE_FAMILIA_D_TENSION_ABSOLUTA`, arriba) y la fila D4 de §2, tal cual su bloque firmado (ya viene
+  // en prosa y empieza con un espacio). Comparados con un script contra el documento.
+  // Vale para ESTE par sobre ESP32 DevKit V1, nada más: no cubre el UNO, el LM35 en módulo ni otro
+  // encapsulado. Antes de entrar se re-contrastó contra el código de este commit cada frase que afirma
+  // algo del sistema (§3 del documento); la que dependía de este corte («Tecnia Bot genera el programa»)
+  // la ata `tests/lm35-esp32.test.mjs` (GEN-1). Lo que el código NO distingue, porque no ve la pieza: el
+  // logo de TI y el sufijo (deuda LM35-MODELO-01). El requisito de la resistencia es por adyacencia en
+  // esta rama; al juntarse con el evaluador de topología exacta (#129) hay que volver a contrastar.
+  // La resistencia de 2 kΩ es una `resistencia`, que ya tiene su par en ESP32 (arriba, FREEZE): esta
+  // firma no agrega otro. Condiciones de la firma, que se cumplen en la mesa y no en el código: VIN ≥
+  // 4,0 V y VOUT entre 50 y 600 mV medidos antes de conectar el pin, el orden de las patas con la pieza
+  // en la mano y el LM35 DZ, CZ o CAZ con logo de TI. Nada se probó en una placa.
+  Object.freeze({
+    tipo: "lm35",
+    placa: "esp32-devkit-v1",
+    revisadoPor: "revisión humana de Alejandro Palestrini (FIRMA-LM35-ESP32, Sensor de temperatura LM35 de TI con 2 kΩ en serie en ESP32 DevKit V1, 2026-12-06)",
+    evidencia:
+      BASE_FAMILIA_D_TENSION_ABSOLUTA +
+      " Fila D4, Sensor de temperatura LM35. Modelo exacto aprobado y qué no cubre: Texas Instruments LM35 en encapsulado TO-92 (LP), tres patas, sin " +
+      "plaquita: LM35DZ (0 a 100 °C), LM35CZ o LM35CAZ (−40 a 110 °C) — EXTRAÍDO (TI SNIS159H, §6.3 y anexo de pedidos); son los tres que aprobó el dueño el " +
+      "2026-12-05, sólo con logo de TI. Patas, con la cara plana hacia uno y las patas abajo: +VS, VOUT, GND — EXTRAÍDO de la vista inferior (§5), pasado a " +
+      "vista frontal — INFERIDO; se confirma en la prueba. El dibujo de Tecnia Bot (pieza propia pb-lm35, aprobada por el dueño el 2026-12-06) muestra las " +
+      "patas en el orden de la hoja de TI, con el nombre de cada una; igual, el orden se confirma con la pieza en la mano, mirando la hoja, antes de armar. " +
+      "Un LM35 sin logo de TI no está aprobado (decisión del dueño del 2026-12-06) y esta fila no lo cubre: el del aula se identifica en la prueba (deuda " +
+      "LM35-MODELO-01). No cubre el LM35 en TO-CAN, SOIC o TO-220, el LM35 en módulo, ni otros sensores (LM34, LM335, TMP36). Alimentación: +VS a VIN, GND a " +
+      "GND; nunca 3V3. La hoja pide de 4 a 30 V (máx. absoluto 35 V) — EXTRAÍDO; a 3,3 V no garantiza nada (curva típica de ≈ 3,1 V a 25 °C, Fig. 5, a ojo) — " +
+      "EXTRAÍDO con reserva. VIN por USB de 4,40 a 5,50 V según el puerto, menos hasta 0,25 V de cable — EXTRAÍDO (USB-IF); lo que cae en la placa: NO " +
+      "ENCONTRADO: VIN ≥ 4,0 V medido (FAMC-VIN-01). Tensión que entrega la señal: 10 mV/°C × T — EXTRAÍDO; de ≈ 20 mV (2 °C, piso del circuito básico) a 1,0 " +
+      "V (100 °C, fin del rango del LM35DZ); 1,5 V a 150 °C, máximo de la juntura — EXTRAÍDO / CALCULADO; siempre menor que 3,6 V. Corriente y potencia " +
+      "(contra los máximos de la pieza): corriente de reposo 56 µA típ., 80 µA máx. a 5 V y 25 °C, 138 µA máx. de −40 a 125 °C — EXTRAÍDO; potencia ≤ 5,5 V × " +
+      "138 µA = 0,76 mW — CALCULADO; autocalentamiento ≤ 0,76 mW × 180 °C/W = 0,14 °C (típ. 0,28 mW → 0,05 °C; la hoja dice 0,08 °C en aire quieto) — " +
+      "CALCULADO / EXTRAÍDO. Hacia el pin: ≤ 50 nA (Espressif, Tabla 5-3) contra 10 mA máx. de la salida; la salida absorbe como mucho 1 µA — EXTRAÍDO. Con 2 " +
+      "kΩ en serie: 50 nA × 2 kΩ = 0,1 mV = 0,01 °C de error — CALCULADO. Carga: la salida maneja 50 pF sin nada; con más, una resistencia de aislamiento (2 " +
+      "kΩ, Fig. 12) — EXTRAÍDO. Qué pasa en los extremos: dado vuelta (cara plana hacia atrás), la alimentación queda en −5 V contra −0,2 V de máximo " +
+      "absoluto — EXTRAÍDO; qué tensión pone en la salida y cuánto se calienta: NO ENCONTRADO (lo razonable es cerca de VIN menos un diodo, arriba de 3,6 V — " +
+      "INFERIDO): por eso la salida se mide antes de conectarla al pin, y no se toca la pieza hasta medir. El cable de VIN en la fila del pin pone 5 V en el " +
+      "pin: prohibido por la base. A 3V3 por error: sin riesgo, lectura sin respaldo. Salida a GND: corriente de cortocircuito NO ENCONTRADO (máx. absoluto " +
+      "10 mA). Salida suelta: lectura al azar — EXTRAÍDO (ESP-IDF). Rango en la zona no lineal: con 2,5 dB la zona es 100-1250 mV = 10 a 125 °C — CALCULADO; " +
+      "con un umbral entre 2 y 10 °C Tecnia Bot genera el programa igual y no avisa que cae debajo de la zona: es un límite conocido, aceptado por el dueño " +
+      "el 2026-12-06 por ahora. Con 11 dB sería 15 a 245 °C y ±60 mV = ±6 °C — CALCULADO. Error total de punta a punta en el aula: LM35DZ ±1,5 °C a 25 °C más " +
+      "la placa ±3 °C = ±4,5 °C — CALCULADO. Tecnia Bot muestra un aviso que no bloquea, uno por cada LM35 del proyecto, con el texto que aprobó el dueño el " +
+      "2026-12-06: «El LM35 mide con un margen de unos 4 °C: una regla de 28 °C puede activarse entre 24 y 32 °C. Si la regla tiene que ser precisa, usá el " +
+      "DHT22.» Los unos 4 °C del aviso son una cifra redonda para el alumno; el peor caso que calcula esta fila es el de la oración anterior. Valor de la " +
+      "resistencia fija: no hay divisor; resistencia en serie de 2 kΩ entre VOUT y el pin (decisión del dueño del 2026-12-05). Pines no válidos de más: " +
+      "ninguno además de la base. Tiempos: la salida se asienta en decenas de µs al encender (Fig. 11); la pieza tarda de decenas de segundos a minutos en " +
+      "seguir un cambio de temperatura (Figs. 2 y 3, que no coinciden entre sí) — EXTRAÍDO con reserva. Más lento que la vuelta del loop: sin efecto en el " +
+      "programa; para el alumno, «esperá un minuto» — INFERIDO. Límite por proyecto: ninguno eléctrico (0,08 mA por pieza); los cuatro pines analógicos se " +
+      "comparten con el resto de la familia. Riesgo físico (no eléctrico): calentarlo sólo con los dedos; nunca llama, soldador ni pistola de calor. Si se " +
+      "montó al revés puede calentarse (INFERIDO, la hoja no lo dice): no se toca hasta medir la salida. Deudas propias: LM35-MODELO-01 (sufijo y fabricante " +
+      "del LM35 del aula); LM35-ERROR-ADC-01 (lo que muestra el monitor contra VOUT × 100); LM35-RUIDO-01 (cuánto se mueve la lectura promediada, quieta); " +
+      "LM35-ARRASTRE-01 (si otra lectura analógica corre la del LM35); LM35-INVERTIDO-01 (qué hace dado vuelta: NO ENCONTRADO, no se prueba). Fuentes " +
+      "(archivo, sha256): ti-lm35-snis159h.pdf 889c0c94b03d4fb31ea9c6a0a9656594568d472c3f6898c31ae552118d23cbf1 (Texas Instruments, SNIS159H, revisada en " +
+      "diciembre de 2017); usbif-usb_20.pdf d39698a33486c399124af92bd02e4f978fd9a836b5cf4e52e6e4633eb1d89f61 y usbif-ecn-vbus-max-limit.pdf " +
+      "9ea1f49b46f295e71e175d950ffaebd9edfd82f831787c40e74c2486d7773767 (USB-IF). Veredicto de la fila: FIRMABLE CON CONDICIÓN: que la prueba mida VIN ≥ 4,0 " +
+      "V y VOUT entre 50 y 600 mV antes de conectar el pin, que el orden de las patas se confirme con la pieza en la mano contra la hoja, y que el LM35 del " +
+      "aula se identifique como LM35DZ, CZ o CAZ de Texas Instruments en TO-92, con logo de TI (LM35-MODELO-01); el dueño aprobó esos tres modelos el " +
+      "2026-12-05, y sólo con logo de TI el 2026-12-06. La hoja es del fabricante.",
   }),
 ])

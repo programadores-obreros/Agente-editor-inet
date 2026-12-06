@@ -67,6 +67,8 @@ const SIN_REVISAR_EN_UNO = ["dht22", "dht11", "hcsr04"]
 const FAMILIA_A_SOLO_ESP32 = ["sensor-inclinacion", "final-de-carrera", "reed", "boya"]
 /** CK-FAMILIA-D: el potenciómetro y la LDR sueltos, revisados en ESP32 DevKit V1 y en ninguna otra placa. */
 const FAMILIA_D_SOLO_ESP32 = ["potenciometro", "ldr"]
+/** CK-LM35 (corte L4, 2026-12-06): el LM35 suelto, revisado en ESP32 DevKit V1 y en ninguna otra placa. */
+const LM35_SOLO_ESP32 = ["lm35"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
@@ -362,9 +364,11 @@ test("6. `generabilidad` lista al UNO para LED, resistencia, pulsador e interrup
   // las que no tienen revisión en el UNO (lo prueba `familia-a-contacto.test.mjs`, GEN-1).
   // CK-FAMILIA-D (2026-12-05): entraron el potenciómetro y la LDR sueltos, revisados SÓLO en ESP32;
   // caen del mismo lado (en el UNO, además, no hay conversor: `familia-d-revision.test.mjs`, 5).
+  // CK-LM35 (corte L4, 2026-12-06): entró el LM35, revisado SÓLO en ESP32; cae del mismo lado (en el
+  // UNO no hay conversor en milivoltios: `lm35-esp32.test.mjs`, GEN-1).
   const conRevision = [...new Set(REVISIONES_DE_COMPONENTE.map((r) => r.tipo))].sort()
-  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO, ...FAMILIA_A_SOLO_ESP32, ...FAMILIA_D_SOLO_ESP32].sort())
-  for (const tipo of [...FAMILIA_A_SOLO_ESP32, ...FAMILIA_D_SOLO_ESP32]) {
+  assert.deepEqual(conRevision, [...REVISADAS, ...REVISADA_EN_U5, ...SIN_REVISAR_EN_UNO, ...FAMILIA_A_SOLO_ESP32, ...FAMILIA_D_SOLO_ESP32, ...LM35_SOLO_ESP32].sort())
+  for (const tipo of [...FAMILIA_A_SOLO_ESP32, ...FAMILIA_D_SOLO_ESP32, ...LM35_SOLO_ESP32]) {
     assert.deepEqual(de(tipo).generableEn, [ESP32], tipo)
     assert.equal(de(tipo).porPlaca.find((a) => a.placa === UNO).admitido, false, tipo)
   }

@@ -127,11 +127,16 @@
 // `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta sin el LM35 y sin la
 // forma nueva del registro dio exactamente el hash fijado de la 2.12.0; no se copió de un test en
 // rojo (`tests/lm35-esp32.test.mjs`, DAT-2).
+//
+// CK-LM35, corte L4 (2026-12-06): el dueño firmó la revisión eléctrica HUMANA de (lm35,
+// esp32-devkit-v1) («firmo el LM35», FIRMA-LM35-ESP32.md). `lm35` entra a `oficiales` como resultado
+// DERIVADO de la admisión, como anunciaba el párrafo de arriba (que queda como historia de la 2.13.0).
+// La revisión no es identidad semántica: versión y hash NO cambian (siguen en 2.13.0).
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.13.0",
   hash: "c6cc38dfeecf8cd6a1e95782c715e90b5d561fd624fb2abc32d218c933aeb493",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   anterior: Object.freeze({ version: "2.12.0", hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f" }),
 })

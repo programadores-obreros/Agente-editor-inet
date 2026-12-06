@@ -359,6 +359,11 @@ test("F2a/CK-04: la revisión eléctrica es por par (componente, placa)", () => 
 // `true` (su curva en tensión es una recta con dos puntos en volts), `electrico` y
 // `officiallySupported` en `false` y un solo problema: «sin revisión eléctrica humana». El script
 // sólo escribía si las entradas anteriores salían idénticas; así fue.
+//
+// CK-LM35, corte L4 (2026-12-06): la entrada del `lm35` se cambió a propósito (`electrico` y
+// `officiallySupported` pasan a `true`, `problemas` queda vacío) al entrar su revisión eléctrica
+// humana en ESP32 (FIRMA-LM35-ESP32.md). Se editaron a mano esos tres campos; el diff del test en
+// rojo mostraba exactamente esos tres y ninguna otra entrada distinta.
 test("F2a/S9: admitirCatalogo es IDÉNTICO al snapshot fijado antes de F2a", () => {
   const snapshot = JSON.parse(readFileSync(join(REPO, "tests/fixtures/admision-snapshot.json"), "utf8"))
   assert.deepEqual(JSON.parse(JSON.stringify(admitirCatalogo(conocimiento))), snapshot)
