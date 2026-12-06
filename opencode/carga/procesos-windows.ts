@@ -202,10 +202,34 @@ const ESPECIAL_PARA_CMD = /[\s&()^%!,;=|<>"]/
  *      programa de 32 bits). Un `cmd.exe` de otra carpeta no cuenta;
  *   2. después del programa viene `/c` y nada antes (ni `/k`, ni `/v:on`, ni `/d`);
  *   3. lo que sigue a `/c` es la ruta del lanzador y NADA más, en una de las formas en que `cmd`
- *      corre una sola ruta: `""ruta""` (la medida: acceso directo del escritorio y del menú
- *      inicio), `"ruta"`, o `ruta` sin comillas SÓLO si no tiene espacios ni caracteres que
- *      `cmd` interprete. Con un usuario «Juan Perez» o «Tom&Jerry», la forma sin comillas no
- *      corre el lanzador (cmd correría `C:\Users\Juan` o `C:\Users\Tom`), y por eso no se acepta.
+ *      corre una sola ruta: `""ruta"` + blancos (espacios o tabs, cero o más) + `"` (el acceso
+ *      directo, ver abajo; con cero blancos es `""ruta""`), `"ruta"`, o `ruta` sin comillas SÓLO
+ *      si no tiene espacios ni caracteres que `cmd` interprete. Con un usuario «Juan Perez» o
+ *      «Tom&Jerry», la forma sin comillas no corre el lanzador (cmd correría `C:\Users\Juan` o
+ *      `C:\Users\Tom`), y por eso no se acepta. Los blancos al final de la línea no cuentan.
+ *
+ * LA FORMA DEL ACCESO DIRECTO (hallazgo H8, medido el 2026-12-06 en la notebook del owner, Windows
+ * 10 19045). Abierto desde el ícono del escritorio, el padre de `opencode.exe` era un `cmd.exe`
+ * con la línea `C:\Windows\system32\cmd.exe /c ""C:\Users\<usuario>\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd" "`
+ * (y el abuelo, `explorer.exe`); el acceso directo apunta al `.cmd` con argumentos vacíos. Es el
+ * verbo con que Windows abre un `.cmd`: `"%1" %*`. Con `%*` vacío, el espacio que los separa queda
+ * adentro de las comillas de afuera: `""ruta" "`. La versión anterior decía que `""ruta""` era «la
+ * medida» del acceso directo, y en esta Windows no lo es: la medición previa estaba incompleta,
+ * porque `""ruta""` es lo que queda cuando el `.cmd` se abre sin el `%*` del verbo (por ejemplo,
+ * desde PowerShell con `& "…\abrir-tecnia-bot.cmd"`), no lo que deja el ícono. Con `""ruta" "` la
+ * ruta quedaba `"ruta" ` y NINGÚN docente que abría desde el ícono podía cargar. `""ruta""` se sigue
+ * aceptando. Se acepta sólo esa forma exacta: entre la comilla que cierra la ruta
+ * y la última no puede haber nada que no sea un blanco (`""ruta" x"`, `""ruta" /k"`, `""ruta" ""`
+ * llevarían un argumento), ni nada después de la última comilla.
+ *
+ * DOS LÍNEAS DEL MISMO ÍCONO (medido el 2026-12-06, misma notebook, mismo acceso directo):
+ *   - `C:\Windows\system32\cmd.exe /c ""C:\Users\<usuario>\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd" "`
+ *     (la de H8, de arriba);
+ *   - `"C:\Windows\system32\cmd.exe" /C ""C:\Users\<usuario>\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd""`
+ *     con la 0.7.0.2 recién instalada: el cmd entre comillas, `/C` en mayúscula y `""ruta""`.
+ * Windows no arma siempre la misma línea para el mismo ícono, así que hay que aceptar las DOS; no
+ * alcanza con la última que se haya visto. Que la diferencia venga de que el instalador recreó el
+ * `.lnk` es INFERIDO, no medido.
  *
  * La primera versión de esta función le sacaba TODAS las comillas a la línea y miraba el final.
  * La revisión independiente mostró que así pasaban `C:\Temp\cmd.exe /c …`, `cmd.exe -x \cmd /c …`
@@ -221,7 +245,8 @@ export function esElLanzadorInstalado(p: Pick<ProcesoWindows, "nombre" | "ruta" 
   if (!m) return false
   const cola = m[1]!.replace(/[ \t]+$/, "")
   let ruta: string
-  if (cola.length >= 4 && cola.startsWith('""') && cola.endsWith('""')) ruta = cola.slice(2, -2)
+  const delAccesoDirecto = cola.match(/^""([^"]*)"[ \t]*"$/)
+  if (delAccesoDirecto) ruta = delAccesoDirecto[1]!
   else if (cola.length >= 2 && cola.startsWith('"') && cola.endsWith('"')) ruta = cola.slice(1, -1)
   else if (!ESPECIAL_PARA_CMD.test(cola)) ruta = cola
   else return false

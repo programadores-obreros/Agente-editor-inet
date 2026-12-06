@@ -53,6 +53,19 @@
 // OJO: «no exigir la marca» NO pone rojo «abierto a mano, sin la marca», porque sin marca
 // tampoco se saca la foto y el rechazo llega igual. La atrapa «la marca de Linux».
 //
+// HALLAZGO H8 (2026-12-06, 0.7.1, Windows 10 19045): ABIERTO DESDE EL ÍCONO, NO CARGABA. La foto
+// de arriba (`""ruta""`) se tomó como «la medida» del acceso directo, y en esa Windows no lo es. En
+// la sesión de placa se midió el padre de `opencode.exe` abierto desde el ícono del escritorio:
+// `C:\Windows\system32\cmd.exe /c ""…\abrir-tecnia-bot.cmd" "`, con una comilla y un espacio de
+// cola. Es el verbo de Windows para un `.cmd`, `"%1" %*`, con `%*` vacío. La función veía la ruta
+// como `"…cmd" ` y decía «OpenCode no se abrió con el acceso directo»: fallaba cerrado (no había un
+// OK falso), pero ningún docente podía cargar. Ningún test tenía esa línea porque nadie la había
+// medido. Ahora está literal (con el usuario cambiado), junto con los rechazos de todo lo que
+// podría colar un argumento entre la ruta y la última comilla.
+// MUTACIONES de este tramo, corridas sobre el repo antes del commit: volver a la función vieja
+// pone rojo «la línea medida desde el ícono»; aceptar cualquier cosa entre la ruta y la última
+// comilla (`"[^]*"$` en vez de `"[ \t]*"$`) pone rojo «la cola del ícono con algo más».
+//
 // Corre con: node --test tests/carga-en-windows.test.mjs
 
 import { test } from "node:test"
@@ -222,6 +235,72 @@ test("las formas reales del lanzador sí se reconocen: la medida, la de PowerShe
   // Así lo lanza PowerShell (`& "…\abrir-tecnia-bot.cmd"`), y Windows no distingue mayúsculas.
   assert.equal(esLanzador(String.raw`C:\WINDOWS\system32\cmd.exe /c ""C:\USERS\DOCENTE\appdata\local\tecniabot\ABRIR-TECNIA-BOT.CMD""`, { ruta: String.raw`C:\WINDOWS\system32\cmd.exe` }), true)
   assert.equal(esLanzador(String.raw`cmd /c ${LANZADOR}`), true, "sin comillas y sin nada raro en la ruta")
+})
+
+// ── H8: la línea que deja el ícono del escritorio (`"%1" %*` con `%*` vacío) ──────────────
+
+const LINEA_DEL_ICONO = String.raw`C:\Windows\system32\cmd.exe /c ""C:\Users\docente\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd" "`
+
+test("la línea medida desde el ícono (H8): es el lanzador, y el gate deja seguir", () => {
+  assert.equal(esLanzador(LINEA_DEL_ICONO), true)
+  assert.equal(porQueNoSePuedeCargar(ctx, herramientas({ procesos: foto({ cmd: { linea: LINEA_DEL_ICONO } }) })), null)
+})
+
+// El MISMO ícono, medido otra vez el 2026-12-06 con la 0.7.0.2 recién instalada (fila 5 de la
+// medición), dejó otra línea en el cmd padre: el cmd entre comillas, `/C` en mayúscula y la
+// forma `""ruta""`. Es la línea literal, con el usuario reemplazado por «docente»: con ese
+// usuario coincide carácter por carácter con la ruta de LANZADOR, así que no hubo que adaptarla.
+// Coincide también con LINEA_CMD, pero va escrita aparte a propósito: si alguien cambia
+// LINEA_CMD, la línea medida tiene que seguir probada.
+const LINEA_DEL_ICONO_070 = String.raw`"C:\Windows\system32\cmd.exe" /C ""C:\Users\docente\AppData\Local\TecniaBot\abrir-tecnia-bot.cmd""`
+
+test("la otra línea medida desde el mismo ícono (fila 5, 0.7.0.2): es el lanzador, y el gate deja seguir", () => {
+  assert.equal(esLanzador(LINEA_DEL_ICONO_070), true)
+  assert.equal(porQueNoSePuedeCargar(ctx, herramientas({ procesos: foto({ cmd: { linea: LINEA_DEL_ICONO_070 } }) })), null)
+})
+
+test("la cola del ícono con tab o con varios blancos entre las comillas: también es el lanzador", () => {
+  const L = LANZADOR
+  for (const linea of [
+    String.raw`C:\Windows\system32\cmd.exe /c ""${L}"` + "\t" + `"`,
+    String.raw`C:\Windows\system32\cmd.exe /c ""${L}"   "`,
+    String.raw`C:\Windows\system32\cmd.exe /c ""${L}" ` + "\t " + `"`,
+    String.raw`"C:\Windows\system32\cmd.exe" /C ""${L}" "`,
+    // Blancos al final de la línea no son un argumento, como en las otras formas.
+    String.raw`C:\Windows\system32\cmd.exe /c ""${L}" "  `,
+  ]) {
+    assert.equal(esLanzador(linea), true, linea)
+  }
+})
+
+test("la cola del ícono con algo más: cualquier cosa que no sea un blanco entre la ruta y la última comilla, o después, no pasa", () => {
+  const L = LANZADOR
+  const P = String.raw`C:\Windows\system32\cmd.exe /c `
+  for (const cola of [
+    // Un argumento adentro de las comillas de afuera.
+    String.raw`""${L}" x"`,
+    String.raw`""${L}" /k"`,
+    String.raw`""${L}"x"`,
+    String.raw`""${L}" & calc"`,
+    String.raw`""${L}" ^& calc"`,
+    String.raw`""${L}" ""`,
+    String.raw`""${L}" "" "`,
+    String.raw`""${L}"""`,
+    String.raw`""${L}" " "`,
+    // Algo después de la última comilla.
+    String.raw`""${L}" "x`,
+    String.raw`""${L}" " x`,
+    String.raw`""${L}" "& calc`,
+    // Otras formas con comillas sueltas.
+    String.raw`""${L}" `,
+    String.raw`""${L} "`,
+    String.raw`"${L}" "`,
+    String.raw`"""${L}" "`,
+    String.raw`""${L}"` + "\n" + `"`,
+    String.raw`""${L}"` + "\r" + `"`,
+  ]) {
+    assert.equal(esLanzador(P + cola), false, cola)
+  }
 })
 
 test("pid reusado: un 'padre' que arrancó después que su hijo no es su padre", () => {
