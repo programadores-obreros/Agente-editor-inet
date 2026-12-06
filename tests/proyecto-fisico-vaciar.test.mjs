@@ -250,9 +250,15 @@ test("si el Engine rechaza el vaciado por algo que no es la revisión, no se dic
   assert.equal(readFileSync(ruta, "utf8"), tocado, "el disco quedó como estaba")
 })
 
-test("si no se puede guardar (carpeta de sólo lectura), el motivo que se cuenta es ÉSE y no el aviso de una regla quitada", async () => {
-  // En este rechazo el Engine ya evaluó el lote: los motivos traen primero el aviso informativo
-  // de cada regla quitada y después el que bloquea. El resultado tiene que nombrar el que bloquea.
+test("si no se puede guardar (carpeta de sólo lectura), se cuenta ESE motivo y el disco queda como estaba", async () => {
+  // Hasta la 0.7.1 `vaciar` era un lote de operaciones, y en este rechazo los motivos traían
+  // primero el aviso informativo de cada regla quitada y después el que bloquea: este test
+  // exigía que el bloqueante NO fuera el primero, para probar que el resultado elige el que
+  // bloquea. Desde que `vaciar` crea un proyecto nuevo por `reemplazar` (hallazgo H2, sesión de
+  // placa 2026-12-06) ya no hay lote ni avisos de reglas quitadas: validar un proyecto vacío no
+  // da ningún motivo (medido) y el único que vuelve es el de no poder guardar. Esa precondición
+  // ya no se puede armar por esta puerta, así que se sacó en vez de dejarla siempre roja o
+  // falsearla. Elegir el que bloquea (`motivoDelRechazo`) queda como cinturón sin test acá.
   const c = await armado()
   const dir = directorioDeDatos(c.dir)
   const antes = readFileSync(join(dir, `${c.idProyecto}.json`), "utf8")
@@ -267,9 +273,8 @@ test("si no se puede guardar (carpeta de sólo lectura), el motivo que se cuenta
   assert.match(r.resultado, /^NO SE APLICÓ NADA — /)
   const bloqueante = r.motivos.find((m) => m.severidad === "blocking")
   assert.ok(bloqueante, "tiene que haber un motivo que bloquea")
-  assert.ok(r.motivos.indexOf(bloqueante) > 0, "si el bloqueante es el primero este test no distingue nada")
+  assert.equal(bloqueante.codigo, "PERSIST_FAILED", "el rechazo tiene que ser el de no poder guardar, no otro")
   assert.ok(r.resultado.includes(bloqueante.explicacion ?? bloqueante.codigo), r.resultado)
-  assert.doesNotMatch(r.resultado, /COMPORTAMIENTO_QUITADO/)
   assert.equal(readFileSync(join(dir, `${c.idProyecto}.json`), "utf8"), antes)
 })
 
@@ -321,7 +326,7 @@ test("la descripción de la tool nombra las cuatro acciones y avisa que vaciar n
   assert.match(d, /No guarda copia: lo que había se pierde/)
   assert.match(d, /SÓLO después de que la persona haya dicho que sí/)
   assert.match(d, /"VACIADO — revisión X→Y"/)
-  assert.match(d, /las operaciones las arma la tool a partir de lo que hay, no las mandes vos/)
+  assert.match(d, /no mandes operaciones: la tool no las usa/)
   assert.match(proyectoFisico.args.baseRevision.description, /'simular'\/'aplicar'\/'vaciar'/)
 })
 
