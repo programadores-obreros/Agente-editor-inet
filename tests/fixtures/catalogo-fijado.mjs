@@ -103,10 +103,20 @@
 // con `bajoEnReposo` quitado del Echo dio exactamente el hash fijado de la 2.10.0; no se copió de un
 // test en rojo.
 
+// 2.17.0 — Familia E, fila E1: se agrega `rcwl1601` (ultrasónico de 3,3 V) con la misma lectura
+// `pulso-eco` y el mismo requisito `adaptacion-nivel` que el clásico (cambio menor: un tipo más). NO
+// entra a `oficiales`: su revisión eléctrica está escrita pero sin firmar, y sin ella la admisión
+// no lo da por bueno. Historia: se cortó primero sobre main como 2.14.0, con `anterior` 2.5.0 (rama
+// `feat/rcwl-1601`); se rehízo sobre la 2.16.0 (`feat/rcwl-1601-v2`) para heredar el bloqueo del Echo
+// en GPIO0, y toma la 2.17.0 porque la 2.14.0 queda como la de aquel corte y la 2.15.0 la usa otra
+// rama. `anterior` pasa a ser 2.16.0. Sin la pieza nueva, el hash vuelve a dar exactamente el de la
+// 2.16.0: el HC-SR04 declara lo mismo que antes. El hash se calculó con
+// `construirCatalogoMinimoReal()` sobre los datos; no se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.16.0",
-  hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  version: "2.17.0",
+  hash: "2c1f5502b0f1c4d4915d8c28e3d106ab7ab5814aa9ed485f8809dc8297c8bac2",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "rcwl1601", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
+  anterior: Object.freeze({ version: "2.16.0", hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832" }),
 })

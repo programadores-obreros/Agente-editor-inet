@@ -30,6 +30,10 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   "final-de-carrera": "Final de carrera",
   reed: "Interruptor reed",
   boya: "Flotante de nivel",
+  // Familia E, fila E1: el de 3,3 V. El nombre lleva el modelo de la serigrafía y la tensión: el
+  // dibujo es el del HC-SR04 (no hay uno propio) y este rótulo, que va pegado a la pieza, es lo que
+  // los distingue en pantalla. Texto PROPUESTO, pendiente de aprobación del dueño.
+  rcwl1601: "Sensor ultrasónico RCWL-1601 (3,3 V)",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -59,6 +63,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   "final-de-carrera": ["entrada digital", "INPUT_PULLUP", "fin de recorrido"],
   reed: ["entrada digital", "INPUT_PULLUP", "imán"],
   boya: ["entrada digital", "INPUT_PULLUP", "nivel de líquido"],
+  // Familia E, fila E1: mide igual que el clásico, pero se alimenta con 3,3 V, así que su Echo va
+  // directo a la placa, sin divisor.
+  rcwl1601: ["sensor digital", "distancia", "ultrasonido", "eco"],
 }
 
 /**
@@ -83,6 +90,9 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
   // CK-SERVO: el servo no trae nombres impresos: se lo reconoce por el color de cada cable.
   "servo-sg90": { vcc: "cable rojo (5 V)", senal: "cable naranja (señal)", gnd: "cable marrón (GND)" },
+  // Familia E, fila E1: la serigrafía dice «Vcc», «Trig», «Echo» y «Gnd» (foto de Adafruit 4007-07),
+  // en el mismo orden que el clásico.
+  rcwl1601: { vcc: "VCC (3,3 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como

@@ -129,18 +129,24 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // REESCRITO OTRA VEZ en el catálogo 2.16.0 (Echo en GPIO0, 2026-12-06): el activo pasó a ser la
 // 2.16.0 por `bajoEnReposo` del Echo, y `anterior` es la 2.10.0. Se agrega un escalón más, literal:
 // sin `bajoEnReposo` da EXACTO la 2.10.0; los dos escalones de abajo siguen probando lo mismo.
+// Y OTRA VEZ en la 2.17.0 (RCWL-1601, 2026-12-06): el activo suma `rcwl1601` y `anterior` es la
+// 2.16.0. Un escalón más, literal: sin el RCWL-1601 da EXACTO la 2.16.0. Los de abajo se cuentan
+// sin él, para seguir probando cada uno lo suyo.
+const IDENTIDAD_2160 = Object.freeze({ version: "2.16.0", hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832" })
 const IDENTIDAD_2100 = Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" })
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-test("ID-1 el catálogo activo es la 2.16.0 fijada; sin `bajoEnReposo` da EXACTO la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.16.0")
+test("ID-1 el catálogo activo es la 2.17.0 fijada; sin el RCWL-1601 da EXACTO la 2.16.0, sin `bajoEnReposo` la 2.10.0, sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
+  assert.equal(VERSION_CATALOGO_MINIMO, "2.17.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2100)
+  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2160)
   const sinRestriccionNueva = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => r !== "arranqueEnBajoSinPrograma") })) }))
-  const sinBajoEnReposo = COMPONENTES_CATALOGO_MINIMO.map((c) => ({ ...c, terminales: c.terminales.map(({ bajoEnReposo, ...t }) => t) }))
+  const sinRcwl = COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "rcwl1601")
+  const sinBajoEnReposo = sinRcwl.map((c) => ({ ...c, terminales: c.terminales.map(({ bajoEnReposo, ...t }) => t) }))
   const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
+  assert.equal(hashDe(sinRcwl), IDENTIDAD_2160.hash, "la 2.17.0 sólo sumó el RCWL-1601")
   assert.equal(hashDe(sinBajoEnReposo), IDENTIDAD_2100.hash, "la 2.16.0 sólo sumó `bajoEnReposo`")
   assert.equal(hashDe(sinBajoEnReposo, sinRestriccionNueva), IDENTIDAD_290.hash, "la 2.10.0 sólo sumó la restricción de GPIO0")
   assert.equal(hashDe(sinBajoEnReposo.filter((c) => !FAMILIA.includes(c.id)), sinRestriccionNueva), IDENTIDAD_280.hash, "la 2.9.0 sólo sumó las cuatro")
