@@ -142,6 +142,26 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
     const texto = typeof datos.aviso === "string" ? textoDeAvisoDeComponente(datos.aviso) : undefined
     return texto === undefined ? null : texto.replace("{pieza}", nombreDe(datos, "componente", nombres))
   },
+  // Familia E, fila E1 (2026-12-06): texto PROPUESTO, pendiente de aprobación del dueño; el código
+  // estructurado es la verdad. Las tensiones se dicen sólo si el motivo las trae como números.
+  ALIMENTACION_FUERA_DE_RIEL: (datos, nombres) => {
+    const riel = typeof datos.tension === "number" ? `${campo(datos, "riel")} (${numeroEsAR(datos.tension)} V)` : campo(datos, "riel")
+    const otro = typeof datos.otraTension === "number" ? `${campo(datos, "otroRiel")} (${numeroEsAR(datos.otraTension)} V)` : campo(datos, "otroRiel")
+    return `El ${nombreDe(datos, "componente", nombres)} se alimenta de ${riel}, y su pata de alimentación (${campo(datos, "terminal")}) quedó unida al ${nombreDe(datos, "unidoA", nombres)}, que va a ${otro}. Así la pieza recibe otra tensión y dos alimentaciones de la placa quedan unidas. Sacá esa conexión.`
+  },
+  // Familia E, fila E1 (2026-12-06): el código estructurado es la verdad. El dueño pidió que diga
+  // claro que con el divisor puede NO MEDIR NADA, no sólo medir mal. Texto propuesto por la revisión
+  // del 2026-12-06: «El RCWL-1601 ya trabaja a 3,3 V y no lleva divisor en Echo. Con el divisor, la
+  // señal queda tan baja que la placa puede no verla, y el sensor no mide nada. Sacá las dos
+  // resistencias y uní Echo directo al pin.» Se conserva la interpolación que ya había: el nombre
+  // de la pieza sale del anexo («Sensor ultrasónico RCWL-1601 (3,3 V)»), la tensión del motivo y la
+  // pata es el id del terminal («echo», en minúscula). «Queda» y no «puede quedar»: el motivo sólo
+  // sale si la cuenta ya dio debajo del umbral de alto de la placa. Sin las dos tensiones como
+  // números no hay texto honesto: `null`.
+  ADAPTACION_DE_NIVEL_DE_MAS: (datos, nombres) =>
+    typeof datos.tensionEntregada === "number" && typeof datos.tensionLogica === "number"
+      ? `El ${nombreDe(datos, "componente", nombres)} ya trabaja a ${numeroEsAR(datos.tensionEntregada)} V y no lleva divisor en ${campo(datos, "terminal")}. Con el divisor, la señal queda tan baja que la placa puede no verla, y el sensor no mide nada. Sacá las dos resistencias y uní ${campo(datos, "terminal")} directo al pin.`
+      : null,
   PIN_STRAPPING: (datos) => `${campo(datos, "pin")} participa del arranque de la placa: puede molestar al encenderla.`,
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.
   PIN_STRAPPING_PULLUP_EXTERNO: (datos, nombres) =>

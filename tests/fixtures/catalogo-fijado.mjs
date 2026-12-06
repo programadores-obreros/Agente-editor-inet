@@ -103,10 +103,30 @@
 // con `bajoEnReposo` quitado del Echo dio exactamente el hash fijado de la 2.10.0; no se copió de un
 // test en rojo.
 
+// 2.17.0 — Familia E, fila E1: se agrega `rcwl1601` (ultrasónico de 3,3 V) con la misma lectura
+// `pulso-eco` y el mismo requisito `adaptacion-nivel` que el clásico (cambio menor: un tipo más). NO
+// entra a `oficiales`: su revisión eléctrica está escrita pero sin firmar, y sin ella la admisión
+// no lo da por bueno. Historia: se cortó primero sobre main como 2.14.0, con `anterior` 2.5.0 (rama
+// `feat/rcwl-1601`); se rehízo sobre la 2.16.0 (`feat/rcwl-1601-v2`) para heredar el bloqueo del Echo
+// en GPIO0, y toma la 2.17.0 porque la 2.14.0 queda como la de aquel corte y la 2.15.0 la usa otra
+// rama. `anterior` pasa a ser 2.16.0. Sin la pieza nueva, el hash vuelve a dar exactamente el de la
+// 2.16.0: el HC-SR04 declara lo mismo que antes. El hash se calculó con
+// `construirCatalogoMinimoReal()` sobre los datos; no se copió de un test en rojo.
+// La misma 2.17.0 suma, el 2026-12-06, el campo OPCIONAL `umbralAltoDeEntrada` de las placas
+// (ESP32 0,75 y UNO 0,6, de sus hojas): entra al hash, así que el de la 2.17.0 pasó de
+// 2c1f5502…bac2 a aac901f1…6e72 (calculado con `construirCatalogoMinimoReal()`, no copiado de un
+// test en rojo). Sin la pieza Y sin el campo, el hash sigue siendo exactamente el de la 2.16.0
+// (CAT-3 de ck-rcwl1601). En la primera versión de la rama, sobre main, la 2.14.0 hizo el mismo
+// paso: de baa91fb0…8c46 a dc4aab9d…b652.
+// Y la misma 2.17.0 declara, el 2026-12-06, `bajoEnReposo` en el Echo del RCWL-1601 (entra al hash):
+// pasa de aac901f1…6e72 a 841bd1c2…e011, calculado con `construirCatalogoMinimoReal()`. Sin la pieza
+// Y sin el umbral sigue dando exactamente la 2.16.0: el dato vive en la pieza nueva. Las listas no
+// cambian.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.16.0",
-  hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832",
-  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
+  version: "2.17.0",
+  hash: "841bd1c2d0951f67e1c1cd4b560c3fbfd3d56ce35f06cf81a7566736f5fde011",
+  componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "rcwl1601", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
+  anterior: Object.freeze({ version: "2.16.0", hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832" }),
 })

@@ -5,7 +5,7 @@
 // código real de hoy no se inventa acá. `REGISTRO_PLACAS` se REFERENCIA desde
 // `placas.ts` (Gate 1), nunca se redefine.
 
-import type { ComponenteDatos, ConversionUnidad, LecturaDeCapacidad } from "./catalogo.ts"
+import type { ComponenteDatos, ConversionUnidad, LecturaDeCapacidad, Requisito } from "./catalogo.ts"
 import { REGISTRO_PLACAS } from "./placas.ts"
 
 export const PLACAS_CATALOGO_MINIMO = Object.values(REGISTRO_PLACAS)
@@ -265,6 +265,28 @@ export const INTERRUPTOR: ComponenteDatos = {
 //   ESP32 el divisor pone 2 kΩ entre el pin y GND; contra el pull-up de ≈45 kΩ el pin queda en
 //   3,3 V × 2 / (2 + 45) ≈ 0,14 V (CALCULADO). En GPIO0 eso manda la placa a modo de descarga:
 //   `PIN_ARRANQUE_EN_BAJO`, que bloquea. Trig no lo declara: es una salida de la placa.
+//
+// La lectura y el divisor son constantes con nombre (`LECTURA_PULSO_ECO`, `DIVISOR_DE_ECHO`) desde
+// el corte del RCWL-1601: las dos piezas declaran el MISMO dato, no una copia que pueda desviarse.
+// El valor no cambió: el HC-SR04 sigue siendo byte a byte lo que era.
+const LECTURA_PULSO_ECO: LecturaDeCapacidad = {
+  terminal: "echo",
+  terminalDeDisparo: "trig",
+  mecanismo: "protocolo",
+  protocolo: "pulso-eco",
+  periodoMinimo: { valor: 0.1, unidad: "segundo", magnitud: "tiempo" },
+}
+
+const DIVISOR_DE_ECHO: Requisito = {
+  tipo: "adaptacion-nivel",
+  enTerminal: "echo",
+  spec: {
+    tipoComponente: "resistencia",
+    serie: { valor: 1000, unidad: "ohm", magnitud: "resistencia" },
+    aMasa: { valor: 2000, unidad: "ohm", magnitud: "resistencia" },
+  },
+}
+
 export const HCSR04: ComponenteDatos = {
   id: "hcsr04",
   clase: "sensor",
@@ -281,26 +303,10 @@ export const HCSR04: ComponenteDatos = {
       unidad: "cm",
       rango: { min: { valor: 2, unidad: "cm", magnitud: "distancia" }, max: { valor: 400, unidad: "cm", magnitud: "distancia" } },
       resolucion: { valor: 0.3, unidad: "cm", magnitud: "distancia" },
-      lectura: {
-        terminal: "echo",
-        terminalDeDisparo: "trig",
-        mecanismo: "protocolo",
-        protocolo: "pulso-eco",
-        periodoMinimo: { valor: 0.1, unidad: "segundo", magnitud: "tiempo" },
-      },
+      lectura: LECTURA_PULSO_ECO,
     },
   ],
-  requisitos: [
-    {
-      tipo: "adaptacion-nivel",
-      enTerminal: "echo",
-      spec: {
-        tipoComponente: "resistencia",
-        serie: { valor: 1000, unidad: "ohm", magnitud: "resistencia" },
-        aMasa: { valor: 2000, unidad: "ohm", magnitud: "resistencia" },
-      },
-    },
-  ],
+  requisitos: [DIVISOR_DE_ECHO],
   // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
@@ -352,6 +358,60 @@ export const SERVO_SG90: ComponenteDatos = {
   },
   maximoPorProyecto: 1,
   avisos: ["alimentacion-no-garantizada"],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+// ── rcwl1601 ────────────────────────────────────────────────────────────────────────
+// Familia E (pulso y eco) en ESP32 DevKit V1, fila E1 (`REVISION-FAMILIA-E-ESP32.md`, PROPUESTA;
+// decisión del dueño del 2026-12-06: «sí a las cuatro de los ultrasónicos»). Modelo: el ultrasónico
+// RCWL-1601 de Adafruit (producto 4007), «3V or 5V, HC-SR04 compatible». Otra pieza, otro id: no es
+// el HC-SR04 clásico. SIN la revisión eléctrica firmada no entra a `revision-electrica.ts`, así que
+// con el anexo real NO genera programa (lo fija `tests/ck-rcwl1601.test.mjs`).
+// - VCC fijo al riel de 3,3 V (`V3`, no `VLOGICA`: en el UNO `VLOGICA` es 5 V). La pieza admite
+//   3 a 5,5 V y consume 2,2 mA (Adafruit 4007, EXTRAÍDO), pero el riel lo fija el dato.
+// - Echo entrega en alto la tensión con la que se alimenta la pieza: Adafruit dice «the logic level
+//   will be the same» (EXTRAÍDO; que sea igual a la alimentación es INFERIDO, sin número en ninguna
+//   fuente: deuda E1-ECHO-01). Por eso declara `nivelDeSalida` y el MISMO requisito
+//   `adaptacion-nivel` que el clásico: con VCC en 3V3 lo que entrega (3,3 V) no supera la lógica
+//   de la placa (3,3 V) y `requiereAdaptacionDeNivel` dice que NO hace falta divisor. Nadie lo
+//   decide por el id: sale del riel. Si alguien pone el divisor igual, la placa no corre riesgo
+//   pero la lectura puede fallar del todo: 3,3 × 2/3 = 2,2 V, debajo de los 2,475 V que el ESP32
+//   lee como alto (CALCULADO). Desde el 2026-12-06 el motor lo AVISA sin bloquear
+//   (`ADAPTACION_DE_NIVEL_DE_MAS`, `catalogo.ts::evaluarRequisito`), por el mismo dato y el
+//   umbral de alto que declara la placa (`placas.ts::umbralAltoDeEntrada`).
+// - Si VCC termina unido a otro riel (VIN, 5 V), lo bloquea `ALIMENTACION_FUERA_DE_RIEL`
+//   (`validar-tecnico.ts`), por dato: vale para cualquier pieza con alimentación a un riel fijo.
+// - La lectura es la MISMA que la del clásico (`LECTURA_PULSO_ECO`): disparo de 15 µs (decisión 4
+//   del dueño: se mide en la prueba, FAME-DISPARO-01), medición cada 0,1 s (Adafruit da 50 ms y la
+//   hoja del chip RCWL-9610, 70 ms: los dos entran). El backend no sabe qué pieza es.
+// - Rango 2-400 cm: Adafruit dice 2-450 cm; 400 es el tope de la familia. Resolución: ninguna
+//   fuente la da con un número claro, no se declara.
+// - Echo `bajoEnReposo` (catálogo 2.17.0, 2026-12-06): como el del clásico, Echo está en bajo
+//   mientras el módulo no mide (INFERIDO: Adafruit lo vende «HC-SR04 compatible» y el protocolo es
+//   el mismo; ninguna fuente da el nivel en reposo con un número, no se midió). Acá no hay divisor:
+//   lo que deja el pin en bajo es la salida misma de Echo. En GPIO0 del ESP32 eso manda la placa a
+//   modo de descarga: `PIN_ARRANQUE_EN_BAJO`, que bloquea. Trig no lo declara: es una salida de la
+//   placa.
+export const RCWL1601: ComponenteDatos = {
+  id: "rcwl1601",
+  clase: "sensor",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V3" },
+    { id: "trig", rol: "senal", electrica: "digital", direccion: "salida" },
+    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc", bajoEnReposo: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [
+    {
+      id: "distancia",
+      magnitud: "distancia",
+      unidad: "cm",
+      rango: { min: { valor: 2, unidad: "cm", magnitud: "distancia" }, max: { valor: 400, unidad: "cm", magnitud: "distancia" } },
+      lectura: LECTURA_PULSO_ECO,
+    },
+  ],
+  requisitos: [DIVISOR_DE_ECHO],
   // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
@@ -437,7 +497,7 @@ export const BOYA: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA]
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, RCWL1601]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -515,4 +575,19 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // con Echo en GPIO0 deja de estar listo (se sigue cargando: el motivo es `representable`). El UNO
 // no cambia. Los proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo;
 // `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.16.0"
+// 2.17.0 — Familia E, fila E1: se agrega `rcwl1601` (ultrasónico de 3,3 V) con la MISMA lectura
+// `pulso-eco` y el MISMO requisito `adaptacion-nivel` que el clásico; su VCC va a `V3` y por eso el
+// divisor no hace falta. Cambio MENOR, mismo criterio que 2.5.0: se suma un tipo sin cambiar el
+// significado de los existentes (el HC-SR04 declara el mismo dato que antes). Historia: la pieza se
+// cortó primero sobre main como 2.14.0 (con `anterior` 2.5.0, rama `feat/rcwl-1601`); se rehízo
+// sobre la 2.16.0 para que el Echo del HC-SR04 en GPIO0 ya esté bloqueado. La 2.14.0 queda como la
+// de aquel corte y la 2.15.0 la usa otra rama: ésta toma la 2.17.0. `anterior` es la 2.16.0. Los
+// proyectos 2.16.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se
+// reescribe). La regla nueva `ALIMENTACION_FUERA_DE_RIEL` es del motor, no del catálogo: no entra al
+// hash. La misma 2.17.0 suma el campo OPCIONAL de placa `umbralAltoDeEntrada` (ESP32 0,75, UNO 0,6;
+// `placas.ts`), que sí entra al hash: cambio menor, ninguna placa cambia lo que ya declaraba. Sin la
+// pieza y sin el campo, el hash es exactamente el de la 2.16.0. Y la misma 2.17.0 declara
+// `bajoEnReposo` en el Echo del RCWL-1601 (entra al hash): con Echo en GPIO0 del ESP32 da
+// `PIN_ARRANQUE_EN_BAJO`, igual que el clásico desde la 2.16.0. La 2.17.0 todavía no salió de esta
+// rama: lo absorbe sin subir de número.
+export const VERSION_CATALOGO_MINIMO = "2.17.0"
