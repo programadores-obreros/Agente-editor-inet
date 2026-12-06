@@ -40,6 +40,7 @@ import { createHash } from "node:crypto"
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { cargarProgramaGenerado, porQueNoSePuedeCargar, type ContextoDeCarga, type HerramientasDeCarga, type OpcionesDeCarga, type ResultadoDeCarga } from "../carga/cargar-programa.ts"
+import { conUnaCargaALaVez, TEXTO_CARGA_EN_CURSO } from "../carga/una-carga-a-la-vez.ts"
 import { raizDeProgramasDerivados } from "../carga/programas-derivados.ts"
 import type { ServicioDeProyecto, Snapshot } from "../nucleo/composicion-raiz.ts"
 import { directorioDeDatos, ID_PROYECTO_DEFAULT, validarIdProyecto } from "../vista-fisica/ubicacion-proyecto.ts"
@@ -323,6 +324,22 @@ export async function ejecutarPrograma(
   cargar: () => Promise<DependenciasPrograma> = cargarDependencias,
   herramientas: HerramientasDeCarga = HERRAMIENTAS_DE_CARGA,
   opciones: OpcionesDeCarga = {},
+): Promise<string> {
+  if (args.accion !== "cargar") return ejecutarSinTurno(args, ctx, cargar, herramientas, opciones)
+  // H9: una sola `cargar` a la vez en esta ventana. La segunda vuelve al instante, ANTES del gate,
+  // de detectar la placa y del cartel (ver `carga/una-carga-a-la-vez.ts`).
+  return conUnaCargaALaVez(
+    () => ejecutarSinTurno(args, ctx, cargar, herramientas, opciones),
+    () => comoCarga({ resultado: TEXTO_CARGA_EN_CURSO, ok: false, codigo: "CARGA_EN_CURSO" }),
+  )
+}
+
+async function ejecutarSinTurno(
+  args: { readonly accion: string; readonly idProyecto?: string },
+  ctx: ContextoDeCarga,
+  cargar: () => Promise<DependenciasPrograma>,
+  herramientas: HerramientasDeCarga,
+  opciones: OpcionesDeCarga,
 ): Promise<string> {
   try {
     if (args.accion !== "generar" && args.accion !== "compilar" && args.accion !== "cargar") {

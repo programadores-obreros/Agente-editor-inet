@@ -1170,6 +1170,95 @@ test("registro: el éxito queda anotado sin rutas ni series; si no se puede anot
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════════
+// Una sola carga a la vez en esta ventana (H9)
+// ════════════════════════════════════════════════════════════════════════════════════════
+//
+// POR QUÉ (H9, notebook, 0.7.0.2, 2026-12-06): el modelo llamó dos veces a `cargar` en paralelo,
+// con 34 ms de diferencia. Una volvió con PUERTO_OCUPADO a los 3309 ms (el candado del puerto se
+// toma después del gate y de detectar la placa); la otra quedó con el cartel abierto. El docente
+// vio dos cargas a la vez y no sabía cuál era la buena. La segunda tiene que volver AL INSTANTE,
+// sin gate, sin detectar la placa y sin un segundo cartel.
+//
+// Lo que estos tests miran es el mundo, no el código de respuesta solo: cuántos carteles se
+// pidieron, cuántas veces se listó la placa, y que DESPUÉS una carga nueva anda (si la marca
+// quedara puesta, todas las cargas siguientes darían CARGA_EN_CURSO para siempre).
+// Mutaciones hechas a mano (las tres ponen rojo algo de acá o de `carga-una-a-la-vez.test.mjs`):
+// sin la marca, sin el `finally`, y soltándola antes de que termine la carga (sin `await`).
+
+/** Un cartel que no contesta hasta que el test lo suelta. `llego` se cumple cuando se abrió. */
+function cartelColgado(respuesta = "si") {
+  let avisar
+  let soltar
+  const llego = new Promise((r) => (avisar = r))
+  const colgado = new Promise((r) => (soltar = r))
+  const c = cartel(respuesta, async () => {
+    avisar()
+    await colgado
+  })
+  return { ...c, pedidos: c.pedidos, ask: c.ask, llego, soltar: () => soltar() }
+}
+
+test("H9: dos `cargar` a la vez — la segunda vuelve al toque, sin gate, sin detectar la placa y sin un segundo cartel", async () => {
+  const dir = await armar()
+  const pregunta = cartelColgado()
+  const lanza = lanzador()
+  const primera = cargar(dir, { pregunta, lanza })
+  await pregunta.llego // la primera está con el cartel abierto, y nadie contesta
+  const listadosAntes = lanza.listados
+  let llamadasAlGate = 0
+  const otraPregunta = cartel()
+  const segunda = await cargar(dir, { pregunta: otraPregunta, lanza, herramientas: { agenteQueNoPuedeCargar: () => (llamadasAlGate++, null) } })
+  assert.equal(segunda.r.codigo, "CARGA_EN_CURSO")
+  assert.equal(segunda.r.ok, false)
+  assert.equal(segunda.r.resultado, "NO SE CARGÓ — ya hay una carga en curso (o esperando tu aprobación) en esta ventana. Esperá a que termine esa.")
+  assert.equal(otraPregunta.pedidos.length, 0, "la segunda no pidió cartel")
+  assert.equal(pregunta.pedidos.length, 1, "un solo cartel en total")
+  assert.equal(llamadasAlGate, 0, "la segunda no pasó por el gate")
+  assert.equal(lanza.listados, listadosAntes, "la segunda no detectó la placa")
+  assert.equal(lanza.lanzamientos.length, 0)
+  // El docente contesta el cartel que sí está: la primera carga, y después una nueva anda.
+  pregunta.soltar()
+  assert.equal((await primera).r.codigo, "CARGADO")
+  assert.equal((await cargar(dir)).r.codigo, "CARGADO", "terminada la primera, una carga nueva anda")
+})
+
+test("H9: el cartel abierto y el docente cancela (Esc) → CANCELADO, y la carga siguiente anda", async () => {
+  const dir = await armar()
+  const pregunta = cartelColgado()
+  const corte = new AbortController()
+  const primera = cargar(dir, { pregunta, abort: corte.signal })
+  await pregunta.llego
+  assert.equal((await cargar(dir)).r.codigo, "CARGA_EN_CURSO", "mientras el cartel está abierto, la otra espera")
+  corte.abort()
+  assert.equal((await primera).r.codigo, "CANCELADO")
+  assert.equal((await cargar(dir)).r.codigo, "CARGADO")
+})
+
+for (const [caso, opcionesPrimera, codigo] of [
+  ["rechazada por el docente", () => ({ pregunta: cartel(RECHAZO) }), "CARTEL_RECHAZADO"],
+  ["con PlatformIO en error", () => ({ lanza: lanzador({ carga: { code: 1, stdout: "", stderr: "src/main.cpp:3: error: expected ';' before '}'" } }) }), "CARGA_FALLIDA"],
+  ["con el gate en rechazo", () => ({ agente: "build" }), "AGENTE_NO_AUTORIZADO"],
+  ["con una excepción adentro (el gate tira)", () => ({ herramientas: { agenteQueNoPuedeCargar: () => { throw new Error("explotó") } } }), "ERROR_INESPERADO"],
+]) {
+  test(`H9: después de una carga ${caso}, una carga nueva anda`, async () => {
+    const dir = await armar()
+    assert.equal((await cargar(dir, opcionesPrimera())).r.codigo, codigo)
+    assert.equal((await cargar(dir)).r.codigo, "CARGADO")
+  })
+}
+
+test("H9: `generar` y `compilar` no esperan turno: con una carga con el cartel abierto, `generar` anda", async () => {
+  const dir = await armar()
+  const pregunta = cartelColgado()
+  const primera = cargar(dir, { pregunta })
+  await pregunta.llego
+  const g = JSON.parse(await ejecutarPrograma({ accion: "generar" }, { directory: dir }, depsReales()))
+  assert.equal(g.ok, true, JSON.stringify(g))
+  pregunta.soltar()
+  assert.equal((await primera).r.codigo, "CARGADO")
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════════
 // El argv y la tool
 // ════════════════════════════════════════════════════════════════════════════════════════
 
