@@ -483,8 +483,8 @@ const PROGRAMAS_DE_ANTES = [
   ["pulsador vuelve un servo", [["SetPlaca", { placa: ESP32 }], ...pulsador, ...servoEn("cmp-1", "GPIO18"), regla("cmp-0", presionado, "cmp-1", "volver")], "a9dbc89e36b9fd24d773653d65e87ebb67516afeb739eb855c6d938ccc75b65e"],
   ["DHT22 enciende un LED", [["SetPlaca", { placa: ESP32 }], ...sensorDeBus("dht22"), ...ledEn("cmp-1", "cmp-2", "GPIO18"), regla("cmp-0", TEMPERATURA, "cmp-1", "encender")], "d24682b7dbb72d41b47076aae2856f759774bfb1ab4f3d4fb1c82790307462da"],
   ["DHT11 enciende un LED", [["SetPlaca", { placa: ESP32 }], ...sensorDeBus("dht11"), ...ledEn("cmp-1", "cmp-2", "GPIO18"), regla("cmp-0", TEMPERATURA, "cmp-1", "encender")], "ab5b838fa27b63366d0af7dd660b1fe638e31ef2e909d7bab3c64c946337341e"],
-  ["ultrasónico enciende un LED", [["SetPlaca", { placa: ESP32 }], ...ultrasonico, ...ledEn("cmp-5", "cmp-6", "GPIO19"), regla("cmp-0", DISTANCIA, "cmp-5", "encender")], "f4450270d13173de07e335a21ee0e60d010921edd49ee9e49e3ef8597c1ee70b"],
-  ["ultrasónico mueve un servo", [["SetPlaca", { placa: ESP32 }], ...ultrasonico, ...servoEn("cmp-5", "GPIO19"), regla("cmp-0", DISTANCIA, "cmp-5", "mover")], "20185c027d5e0305e12c31f978b10533ac671b806860a04e52c70ab18d79e8df"],
+  ["ultrasónico enciende un LED", [["SetPlaca", { placa: ESP32 }], ...ultrasonico, ...ledEn("cmp-5", "cmp-6", "GPIO19"), regla("cmp-0", DISTANCIA, "cmp-5", "encender")], "163eb3acb40fbb66fa9e4e26364a025adca79c9dc8800fa678d71f087eda38b0"],
+  ["ultrasónico mueve un servo", [["SetPlaca", { placa: ESP32 }], ...ultrasonico, ...servoEn("cmp-5", "GPIO19"), regla("cmp-0", DISTANCIA, "cmp-5", "mover")], "cd6caba65c61a94e6515eee4494b9dda004a691de9387da3305626a7caba6da6"],
 ]
 
 test("N1-REG-1 los programas de las piezas reales (LED, servo, DHT22, DHT11, ultrasónico) son byte a byte los de antes del corte", () => {

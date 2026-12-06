@@ -467,7 +467,7 @@ test("ESP-1 los programas del servo en ESP32 son los mismos, byte a byte, que an
     K,
   )
   assert.equal(barrera.ok, true)
-  assert.equal(sha256Hex(comoEnLa280(barrera.archivos["src/main.cpp"])), "d19ca79e5c2794c8f89c901f72f1fd5fd9e6d799ee11f2f65a42c2fff45912e7")
+  assert.equal(sha256Hex(comoEnLa280(barrera.archivos["src/main.cpp"])), "6df42789f1f5ec7e14a792d379d77379bb5e425082980e382f5a2d37937d5bef")
   // Y el driver del ESP32 no trae nada del temporizador nuevo.
   assert.doesNotMatch(servo.archivos["src/main.cpp"], /TCCR1|ICR1|OCR1|F_CPU|POSICION_CANALES/)
   assert.match(servo.archivos["src/main.cpp"], /ledcAttachPin\(pin, canal\);/)

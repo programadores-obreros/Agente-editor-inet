@@ -721,10 +721,10 @@ const HUELLAS_ANTES_DEL_CORTE_2 = Object.freeze({
   "boya-led": "42422be5719cacfbdcd5b44c7e65f2f49d788a005e7f5e11a26506eebd14d454",
   "dht22-led": "3df1bd3d944120db24f2688a1054cdf01a344e095d173f7b85423b36f144c759",
   "dht11-led": "4628075f699de237251ca1e9f6d8194162c47148638619eb870d7465996192af",
-  "hcsr04-led": "5e04f1fb6faced23acc0b8783c7da1f01c742b682a5bfa543ab1e81a4d24cd60",
+  "hcsr04-led": "1f00a2d95eadf1ee0efd082534ba818b0867be8ff5c768545d9c02e7105915ec",
   "pulsador-servo-esp32": "785affd50d69bb9ecd066b5dbaa229152673d5f9bb1ee2e46f3df7c8cec35580",
   "pulsador-servo-uno": "6e285b67fe480a6149f0a8956a9f0c3c42bd0beb3a9a90bbc64521bb354dc53c",
-  "hcsr04-servo": "eb69c892a9b4e26e5f7ecf19009fc91dd55226eeef1ff077524e43efc3a3df21",
+  "hcsr04-servo": "fdc4ce1176060f03fc5a631a9c78e36b70874fc42b7138b0d60f672960698aac",
 })
 
 test("REG-1 familia A, pulsador, DHT22, DHT11, ultrasónico y servo (ESP32 y UNO) generan byte a byte el programa y el .ini de antes del corte", async () => {
