@@ -323,7 +323,8 @@ export const HCSR04: ComponenteDatos = {
 //   decide por el id: sale del riel. Si alguien pone el divisor igual, la placa no corre riesgo
 //   pero la lectura puede fallar del todo: 3,3 × 2/3 = 2,2 V, debajo de los 2,475 V que el ESP32
 //   lee como alto (CALCULADO). Desde el 2026-12-06 el motor lo AVISA sin bloquear
-//   (`ADAPTACION_DE_NIVEL_DE_MAS`, `catalogo.ts::evaluarRequisito`), por el mismo dato.
+//   (`ADAPTACION_DE_NIVEL_DE_MAS`, `catalogo.ts::evaluarRequisito`), por el mismo dato y el
+//   umbral de alto que declara la placa (`placas.ts::umbralAltoDeEntrada`).
 // - Si VCC termina unido a otro riel (VIN, 5 V), lo bloquea `ALIMENTACION_FUERA_DE_RIEL`
 //   (`validar-tecnico.ts`), por dato: vale para cualquier pieza con alimentación a un riel fijo.
 // - La lectura es la MISMA que la del clásico (`LECTURA_PULSO_ECO`): disparo de 15 µs (decisión 4
@@ -398,5 +399,7 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // significado de los existentes (el HC-SR04 declara el mismo dato que antes). Se arma sobre 2.5.0:
 // los proyectos 2.5.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se
 // reescribe). La regla nueva `ALIMENTACION_FUERA_DE_RIEL` es del motor, no del catálogo: no
-// entra al hash.
+// entra al hash. La misma 2.14.0 suma el campo OPCIONAL de placa `umbralAltoDeEntrada` (ESP32 0,75,
+// UNO 0,6; `placas.ts`), que sí entra al hash: cambio menor, ninguna placa cambia lo que ya
+// declaraba. Sin la pieza y sin el campo, el hash es exactamente el de 2.5.0.
 export const VERSION_CATALOGO_MINIMO = "2.14.0"

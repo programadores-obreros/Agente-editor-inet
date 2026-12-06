@@ -313,6 +313,9 @@ function proyeccionSemanticaPlaca(placa: Placa): unknown {
     // `?? []`: fixtures de test viejos (placas sintéticas) pueden no declararlos.
     terminalesDePotencia: (placa.terminalesDePotencia ?? []).map((t) => sinIndefinidos({ id: t.id, rol: t.rol, tension: t.tension })),
     destinosDeRiel: placa.destinosDeRiel,
+    // Familia E, fila E1 (2026-12-06): OPCIONAL. Sólo la fracción es semántica; la cita no. Sin
+    // el campo no aparece la clave y el hash queda como antes de declararlo.
+    ...(placa.umbralAltoDeEntrada !== undefined ? { umbralAltoDeEntrada: placa.umbralAltoDeEntrada.fraccionDeLogica } : {}),
   }
 }
 
@@ -423,7 +426,7 @@ export function tipoDePiezaEnSerie(req: Requisito): string {
  */
 export interface ContextoDeRequisito {
   /** Placa del proyecto, si ya está elegida y el catálogo la conoce. */
-  readonly placa?: Pick<Placa, "id" | "terminalesDePotencia" | "destinosDeRiel">
+  readonly placa?: Pick<Placa, "id" | "terminalesDePotencia" | "destinosDeRiel" | "umbralAltoDeEntrada">
   /**
    * Para cada terminal del componente, los TIPOS de catálogo de las piezas encadenadas EN SERIE
    * a partir de él: la que está conectada al terminal, después la conectada a la otra pata de
@@ -434,6 +437,25 @@ export interface ContextoDeRequisito {
 }
 
 type RielDePlaca = keyof Placa["destinosDeRiel"]
+
+/** Volts con tres decimales: 3,3 × 2/3 da 2,1999… y 0,75 × 3,3 da 2,4749… en coma flotante. */
+function redondearVolts(v: number): number {
+  return Math.round(v * 1000) / 1000
+}
+
+/**
+ * Familia E, fila E1: la tensión que deja en el pin un divisor `serie`/`aMasa` cuando el terminal
+ * entrega `entregada` volts. `undefined` si el requisito no trae los dos valores en ohm (no se
+ * inventa un divisor). Son los valores que PIDE el requisito, no los montados: Tecnia Bot no lee
+ * los ohm de las resistencias del proyecto.
+ */
+function tensionConDivisor(spec: Requisito["spec"], entregada: number): number | undefined {
+  const serie = spec.serie as { valor?: unknown; unidad?: unknown } | undefined
+  const aMasa = spec.aMasa as { valor?: unknown; unidad?: unknown } | undefined
+  if (serie?.unidad !== "ohm" || aMasa?.unidad !== "ohm" || typeof serie.valor !== "number" || typeof aMasa.valor !== "number") return undefined
+  if (serie.valor + aMasa.valor <= 0) return undefined
+  return redondearVolts((entregada * aMasa.valor) / (serie.valor + aMasa.valor))
+}
 
 /** Tensión nominal (volts) del terminal de potencia al que resuelve `riel` en esta placa, o
  * `undefined` si la placa no la declara (nunca se inventa un número). */
@@ -507,12 +529,13 @@ export function evaluarRequisito(
       // Familia E, fila E1 (RCWL-1601, 2026-12-06): la otra cara del mismo dato. Si en ESTA placa
       // la adaptación NO hace falta (lo que el terminal entrega no supera la lógica) y aun así el
       // divisor está puesto (las dos piezas en cadena), sobra: baja una señal que ya estaba bien.
-      // Con el RCWL-1601 en el ESP32 deja Echo en 3,3 × 2/3 = 2,2 V, debajo de los 2,475 V que la
-      // placa lee seguro como alto (0,75 × VDD, ESP32 Series Datasheet v5.3, Tabla 5-3): puede no
-      // ver el pulso y no medir nada. No daña nada, así que AVISA sin bloquear (decisión del dueño
-      // del 2026-12-06: «que avise sin bloquear»). Sale del requisito y de la placa, no del id.
-      // Límite: la placa no declara su umbral de alto, así que el motor no compara 2,2 contra 2,475;
-      // avisa siempre que el divisor sobra (también, por ejemplo, el HC-SR04 en el UNO).
+      // AVISA sin bloquear (decisión del dueño del 2026-12-06: «que avise sin bloquear») SÓLO si
+      // la placa declara su umbral de alto (`umbralAltoDeEntrada`) y la tensión con el divisor
+      // queda debajo: recién ahí es cierto que la placa puede no ver la señal y no medir nada. Con
+      // el RCWL-1601 en el ESP32: 3,3 × 2/3 = 2,2 V contra 0,75 × 3,3 = 2,475 V → avisa. Con el
+      // HC-SR04 en el UNO: 5 × 2/3 ≈ 3,33 V contra 0,6 × 5 = 3,0 V → no avisa (la placa lo ve).
+      // Placa sin umbral declarado: no hay aviso (sin dato no se afirma nada). Sale del requisito
+      // y de la placa, no del id de ninguna de las dos.
       case "adaptacion-nivel": {
         if (req.enTerminal === undefined || contexto.placa === undefined) break
         const nivel = requiereAdaptacionDeNivel(catalogoComponente, req.enTerminal, contexto.placa)
@@ -521,7 +544,10 @@ export function evaluarRequisito(
         const cadena = contexto.cadenaPorTerminal?.[req.enTerminal] ?? []
         const divisorPuesto = cadena[0] === tipoEsperado && cadena[1] === tipoEsperado
         if (!nivel.requiere) {
-          if (divisorPuesto && nivel.entregada !== undefined && nivel.logica !== undefined) {
+          const fraccion = contexto.placa.umbralAltoDeEntrada?.fraccionDeLogica
+          const umbralAlto = fraccion !== undefined && nivel.logica !== undefined ? redondearVolts(fraccion * nivel.logica) : undefined
+          const conDivisor = nivel.entregada !== undefined ? tensionConDivisor(req.spec, nivel.entregada) : undefined
+          if (divisorPuesto && umbralAlto !== undefined && conDivisor !== undefined && conDivisor < umbralAlto) {
             motivos.push({
               codigo: "ADAPTACION_DE_NIVEL_DE_MAS",
               categoria: "componente",
@@ -536,6 +562,8 @@ export function evaluarRequisito(
                 placa: contexto.placa.id,
                 tensionEntregada: nivel.entregada,
                 tensionLogica: nivel.logica,
+                tensionConDivisor: conDivisor,
+                umbralAlto,
               },
             })
           }

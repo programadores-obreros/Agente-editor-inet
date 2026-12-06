@@ -44,10 +44,14 @@
 // entra a `oficiales`: su revisión eléctrica está escrita pero sin firmar, y sin ella la admisión
 // no lo da por bueno. `anterior` pasa a ser 2.5.0 (la rama sale de main, no de las otras). Sin la
 // pieza nueva, el hash vuelve a dar exactamente el de 2.5.0: el HC-SR04 declara lo mismo que antes.
+// La misma 2.14.0 suma, el 2026-12-06, el campo OPCIONAL `umbralAltoDeEntrada` de las placas
+// (ESP32 0,75 y UNO 0,6, de sus hojas): entra al hash, así que el de 2.14.0 pasó de baa91fb0…8c46 a
+// dc4aab9d…b652 (calculado con `sha256Hex(canonicalizarCatalogo(...))`, no copiado de un test en
+// rojo). Sin la pieza Y sin el campo, el hash sigue siendo exactamente el de 2.5.0 (CAT-3).
 
 export const CATALOGO_FIJADO = Object.freeze({
   version: "2.14.0",
-  hash: "baa91fb09e80918041b4f2bf15790a135c95a7f9fef8d2a4cfce3bb5dec48c46",
+  hash: "dc4aab9d52570c83c2235192d7060984f1ed11146acf9e95aaa688b463a1b652",
   componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "rcwl1601", "resistencia"]),
   oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia"]),
   anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),

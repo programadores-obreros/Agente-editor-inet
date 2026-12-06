@@ -400,10 +400,12 @@
 // `catalogo.ts::evaluarRequisito` (rama `adaptacion-nivel`, sólo con la placa elegida):
 // - `ADAPTACION_DE_NIVEL_DE_MAS` — la pieza declara un requisito `adaptacion-nivel` en un terminal,
 //   en ESTA placa no hace falta (lo que entrega no supera la lógica) y aun así las dos piezas del
-//   divisor están puestas en cadena. Es un código nuevo y no una variante de `REQUISITO_INSATISFECHO`
-//   porque dice lo contrario (no falta nada: sobra algo) y no bloquea. Por dato, nunca por id.
+//   divisor están puestas en cadena, Y la tensión que deja el divisor queda debajo del umbral de
+//   alto que declara la placa (`umbralAltoDeEntrada`; si la placa no lo declara, no se emite).
+//   Es un código nuevo y no una variante de `REQUISITO_INSATISFECHO` porque dice lo contrario (no
+//   falta nada: sobra algo) y no bloquea. Por dato, nunca por id.
 //   `datos: { componente, requisito, terminal, esperado, cantidad, placa, tensionEntregada,
-//   tensionLogica }` (sólo se emite con las dos tensiones resueltas).
+//   tensionLogica, tensionConDivisor, umbralAlto }` (volts, con tres decimales).
 
 /**
  * Categorías de motivo del núcleo completo (§5.1). Gate 1 sólo emite "operacion".

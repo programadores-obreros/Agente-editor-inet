@@ -114,6 +114,14 @@ export interface Placa {
   readonly i2c: { readonly sda: string; readonly scl: string }
   readonly terminalesDePotencia: readonly TerminalPotencia[]
   readonly destinosDeRiel: DestinosDeRiel
+  /**
+   * Familia E, fila E1 (2026-12-06), OPCIONAL: la tensión mínima que un pin de entrada lee
+   * SEGURO como alto, como fracción de la tensión de la lógica (`VLOGICA`). Sale de la hoja
+   * del microcontrolador; si no hay una hoja que lo diga claro, la placa no lo declara y nada
+   * que dependa de él se afirma. `fraccionDeLogica` entra al hash semántico; `fuente` no (es la
+   * cita, como `alias` es vocabulario).
+   */
+  readonly umbralAltoDeEntrada?: { readonly fraccionDeLogica: number; readonly fuente: string }
 }
 
 /**
@@ -242,6 +250,12 @@ const PLACA_ESP32_DEVKIT_V1: Placa = {
     { id: "VIN", rol: "alimentacion", tension: { valor: 5, unidad: "volt", magnitud: "tension" } },
   ],
   destinosDeRiel: { GND: "GND", V3: "3V3", V5: "VIN", VLOGICA: "3V3" },
+  // EXTRAÍDO: Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3 «DC Characteristics (3.3 V,
+  // 25 °C)», V_IH mínimo = 0,75 × VDD (sha256 a7917e6b…6adf).
+  umbralAltoDeEntrada: {
+    fraccionDeLogica: 0.75,
+    fuente: "Espressif, ESP32 Series Datasheet v5.3, Tabla 5-3 (V_IH mín. 0,75 × VDD), sha256 a7917e6b47528c9dcab06837a49d452e582751335797db879f1cf2d17cd29adf",
+  },
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -312,6 +326,13 @@ const PLACA_ARDUINO_UNO: Placa = {
     { id: "VIN", rol: "alimentacion" },
   ],
   destinosDeRiel: { GND: "GND", V3: "3V3", V5: "5V", VLOGICA: "5V" },
+  // EXTRAÍDO: Microchip DS40002061B (ATmega48A/PA/88A/PA/168A/PA/328/P), Tabla 30-1 «Common DC
+  // characteristics», p. 322: V_IH mínimo = 0,6 × VCC con VCC = 2,4 a 5,5 V, «the lowest value
+  // where the pin is ensured to be read as high» (nota 2). sha256 b9b9d83c…320e.
+  umbralAltoDeEntrada: {
+    fraccionDeLogica: 0.6,
+    fuente: "Microchip DS40002061B (ATmega328P), Tabla 30-1, p. 322 (V_IH mín. 0,6 × VCC, VCC = 2,4–5,5 V), sha256 b9b9d83cda56a95d999ea8d54fe5a540748ae9020e5e7ae19b913d384ba9320e",
+  },
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════
