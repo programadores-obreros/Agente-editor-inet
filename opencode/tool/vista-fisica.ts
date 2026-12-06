@@ -309,7 +309,21 @@ export function resumenDelProyecto(snapshot: SnapshotConVista, conocimiento: Pic
   })
   const motivosBloqueantes = (snapshot.vista?.motivos ?? []).filter((motivo) => motivo.severidad === "blocking").length
   const partes = [nombrePlaca, ...piezas, comoEstaElProyecto(snapshot.vista?.resumen?.estado?.texto, motivosBloqueantes)]
-  return `Muestra: ${partes.join("; ")}.`
+  return `${noSePuedeCargar(motivosBloqueantes)}Muestra: ${partes.join("; ")}.`
+}
+
+/**
+ * H3 (sesión de placa del 2026-12-06): «con 1 aviso para corregir» no alcanzó. El asistente le
+ * presentó al docente un pin no permitido como algo opcional («podrías cambiar el pin») y el
+ * docente no entendió que así no se podía cargar. «Aviso» suena a sugerencia; esta línea dice,
+ * antes que nada, que con eso así NO se genera ni se carga. Sin nada que frene, no dice nada (y
+ * eso no es «listo»: el estado lo dice `comoEstaElProyecto`). Sin la palabra «bloqueante»: es la
+ * que el asistente le repetía al docente (ver `comoEstaElProyecto`).
+ */
+export function noSePuedeCargar(avisosQueFrenan: number): string {
+  if (avisosQueFrenan === 0) return ""
+  const cuantos = avisosQueFrenan === 1 ? "lo que marca" : `las ${avisosQueFrenan} cosas que marca`
+  return `Así como está NO SE PUEDE GENERAR NI CARGAR el programa: primero hay que corregir ${cuantos} (con \`proyecto-fisico leer\` ves qué es). No lo presentes como opcional. `
 }
 
 /**

@@ -227,6 +227,40 @@ function proyectarMotivoParaAgente(motivo: MotivoVista) {
   return { codigo: motivo.codigo, severidad: motivo.severidad, clasificacion: motivo.clasificacion ?? null, entidad: motivo.entidad ?? null, explicacion: motivo.explicacion }
 }
 
+type MotivoParaAgente = ReturnType<typeof proyectarMotivoParaAgente>
+
+/**
+ * Lo que impide generar y cargar el programa, dicho ARRIBA de la salida y sin que el modelo lo
+ * tenga que deducir.
+ *
+ * POR QUÉ EXISTE (H3, sesión de placa del 2026-12-06). El núcleo marcó un pin no permitido y el
+ * asistente se lo presentó al docente como algo opcional («podrías cambiar el pin»); el docente
+ * no entendió que así no se podía cargar. El dato estaba: cada motivo traía `severidad:
+ * "blocking"`, en inglés, mezclado con los avisos que sí son opcionales, y la línea de arriba
+ * decía «APLICADO — revisión X→Y». Para saber que no se podía seguir, el modelo tenía que
+ * filtrar la lista él solo.
+ *
+ * Sólo cuenta lo que queda EN el proyecto (`blocking` que no es un rechazo): un rechazo no cambió
+ * nada y ya lo dice `resultado` («NO SE APLICÓ NADA»). Sin nada que frene, no se agrega el campo,
+ * y su ausencia NO quiere decir «listo»: a un proyecto le puede faltar un pin sin que nada frene.
+ * No cambia ningún texto para el alumno: repite las explicaciones tal cual.
+ */
+export function marcadorDeNoSePuedeCargar(motivos: readonly MotivoParaAgente[], cuando: "ahora" | "si-se-aplica") {
+  const frenan = motivos.filter((m) => m.severidad === "blocking" && m.clasificacion !== "rechazo")
+  if (frenan.length === 0) return {}
+  const textos = frenan.map((m) => m.explicacion ?? m.codigo)
+  const encabezado = cuando === "ahora" ? "NO SE PUEDE GENERAR NI CARGAR el programa hasta resolver" : "SI SE APLICA, NO SE VA A PODER GENERAR NI CARGAR el programa hasta resolver"
+  return {
+    noSePuedeCargar: {
+      aviso: `${encabezado}: ${textos.join(" / ")}`,
+      comoDecirlo:
+        "Esto NO es opcional ni una sugerencia: decile al docente que así no se puede cargar y qué hay que cambiar (por ejemplo «Así no se puede cargar: elegí otro pin.»). " +
+        "Nunca lo digas como «podrías…» o «si querés…».",
+      hayQueResolver: frenan.map((m) => ({ codigo: m.codigo, explicacion: m.explicacion })),
+    },
+  }
+}
+
 /**
  * F-13 (PHASE_3_WAVE_0_DESIGN.md): `nombre` (anexo de pedagogía, vía ComponentKnowledge) y
  * `descripcionPines` (texto llano, `vocabulario.ts::descripcionPinesDeComponente`) por
@@ -340,7 +374,7 @@ function resumenDeLectura(idProyecto: string, snapshot: SnapshotConVista, deps: 
   // Phase 3: las reglas salen de la MISMA proyección del servidor que usa la vista
   // (`ModeloDeVista.reglas`) — ningún segundo cálculo acá.
   const reglas = (vista?.reglas ?? []).map((r) => ({ id: r.id, texto: r.texto, completa: r.completa, faltan: r.faltan, frase: r.frase }))
-  return { accion: "leer" as const, idProyecto, revision: snapshot.revision, ...avisoDeProyectoArmado(componentes, reglas), componentes, reglas, motivos }
+  return { ...marcadorDeNoSePuedeCargar(motivos, "ahora"), accion: "leer" as const, idProyecto, revision: snapshot.revision, ...avisoDeProyectoArmado(componentes, reglas), componentes, reglas, motivos }
 }
 
 /**
@@ -648,6 +682,8 @@ Si otra sesión ya tiene este proyecto abierto, la tool te lo va a decir en vez 
       return JSON.stringify(
         {
           resultado: resultadoTexto,
+          // Sólo si el lote entró (o entraría): un rechazo no cambió nada y lo dice `resultado`.
+          ...(resultado.ok ? marcadorDeNoSePuedeCargar(motivos, args.accion === "aplicar" ? "ahora" : "si-se-aplica") : {}),
           accion: args.accion,
           idProyecto,
           ok: resultado.ok,
