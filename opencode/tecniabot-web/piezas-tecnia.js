@@ -133,4 +133,37 @@
     { name: 'VOUT', x: 40, y: 92, signals: [] },
     { name: 'GND', x: 64, y: 92, signals: [ALIM('GND')] },
   ]);
+
+  // --- LDR suelta (fotorresistencia GL5528), dos patas, sin polaridad ---------
+  // Regla del dueño (sesión de placa del 2026-12-06, fijada con el LM35): «o el
+  // dibujo muestra el orden real con el nombre de cada pata, o […] espera». Antes
+  // se prestaba el MÓDULO de cuatro patas del bundle (`wokwi-photoresistor-sensor`:
+  // VCC, GND, DO, AO), con GND y DO dibujados sin cable: un alumno copia lo que ve.
+  //
+  // Fuente de la forma (EXTRAÍDO): Senba, hoja «GL5 系列» (lcsc-senba-gl55.pdf,
+  // sha256 260a5d94…fbf4), p. 1: la celda redonda con la pista en serpentina en la
+  // cara y dos patas largas. La revisión firmada (CK-FAMILIA-D, fila D2): «GL5528,
+  // Ø5 mm, dos patas, sin plaquita». La firma no distingue polaridad: las dos patas
+  // son iguales. Cada una lleva debajo el nombre del terminal del catálogo que se le
+  // conecta (`catalogo-datos.ts`, LDR: `alimentacion` y `senal`, escritos con su
+  // tilde): qué pata lleva cada nombre es elección del dibujo; dada vuelta anda
+  // igual. La fija de 4,7 kΩ se sigue dibujando aparte, colgada de la señal.
+  // Esquemático, no a escala. La pieza real del aula no se comparó con esto.
+  definir('pb-ldr', () => `
+    <svg width="100" height="112" viewBox="0 0 100 112" xmlns="http://www.w3.org/2000/svg">
+      <polyline points="44,56 44,66 24,80 24,89" fill="none" stroke="#9e9e9e" stroke-width="2"/>
+      <polyline points="56,56 56,66 76,80 76,89" fill="none" stroke="#9e9e9e" stroke-width="2"/>
+      <circle cx="50" cy="34" r="24" fill="#b5655a" stroke="#8a4a40" stroke-width="1.5"/>
+      <path d="M37 18 H63 V24 H32 V30 H70 V36 H30 V42 H68 V48 H37" fill="none" stroke="#f0e0c8" stroke-width="2"/>
+      <circle cx="24" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="76" cy="92" r="3" fill="#9e9e9e"/>
+      <text x="24" y="106" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">alimentación</text>
+      <text x="76" y="106" font-size="7" fill="#333" text-anchor="middle" font-family="sans-serif">señal</text>
+    </svg>`, [
+    // La punta de cada pata: el <circle cy="92"> de x = 24 / 76, con su nombre debajo.
+    // Sin señal de alimentación en el pinInfo: la pata va a la lógica por el riel
+    // que dice el catálogo (`destinoFijo`), no por este dato de presentación.
+    { name: 'alimentación', x: 24, y: 92, signals: [] },
+    { name: 'señal', x: 76, y: 92, signals: [] },
+  ]);
 })();

@@ -41,11 +41,12 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // 4f860e90…a06d), leído el 2026-12-04 justo antes de `d("wokwi-potentiometer")`:
   // `[{name:"GND",x:29…},{name:"SIG",x:39…},{name:"VCC",x:49…}]`. No está en docs/wokwi-pinout-dump.md.
   "wokwi-potentiometer": ["GND", "SIG", "VCC"],
-  // LDR suelta (tanda 3, corte 2): el `pinInfo` de la clase en el bundle vendorizado (sha256
-  // 4f860e90…a06d), leído el 2026-12-05, el único de la clase entre su definición y
-  // `d("wokwi-photoresistor-sensor")`: `[{name:"VCC",x:172,y:16…},{name:"GND",x:172,y:26…},
-  // {name:"DO",x:172,y:35.8…},{name:"AO",x:172,y:45.5…}]`. No está en docs/wokwi-pinout-dump.md.
-  "wokwi-photoresistor-sensor": ["VCC", "GND", "DO", "AO"],
+  // LDR suelta (2026-12-06): pieza PROPIA de `piezas-tecnia.js` (antes se prestaba el módulo de cuatro
+  // patas `wokwi-photoresistor-sensor`; su entrada se sacó porque ya nadie lo usa). `el.pinInfo` leído
+  // en Chromium headless (`chromium --headless=new --dump-dom`, dx = dy = 0) contra el archivo del
+  // worktree el 2026-12-06, con el sha256 que registra `procedencia.ts`: [{"alimentación", x 24,
+  // y 92}, {"señal", x 76, y 92}]. Lo fija `ldr-suelta` (VIS-1c).
+  "pb-ldr": ["alimentación", "señal"],
   // LM35 suelto (2026-12-05): pieza PROPIA de `piezas-tecnia.js` (antes se prestaba el módulo NTC,
   // con otro orden de patas; su entrada se sacó porque ya nadie lo usa). `el.pinInfo` leído en
   // Chromium headless (`chromium --headless=new --dump-dom`, dx = dy = 0) contra el archivo del

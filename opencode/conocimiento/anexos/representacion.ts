@@ -161,10 +161,13 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // nuevo). Es la perilla suelta de tres patas, la misma que dibuja el legacy (`circuito.ts`).
   potenciometro: "wokwi-potentiometer",
   // LDR suelta (tanda 3, corte 2): el bundle no tiene una LDR suelta de dos patas; sólo el MÓDULO
-  // de cuatro (`wokwi-photoresistor-sensor`: VCC, GND, DO, AO). Se PRESTA, como la familia A presta
-  // el pulsador: la LDR se dibuja con ese módulo y la fija aparte, colgada de la señal. El nombre de
-  // la pieza en la vista dice que es la suelta. Dibujo propio de dos patas: pendiente.
-  ldr: "wokwi-photoresistor-sensor",
+  // de cuatro (`wokwi-photoresistor-sensor`: VCC, GND, DO, AO), que primero se prestó, con GND y DO
+  // dibujados sin cable. Regla del dueño (sesión de placa del 2026-12-06, fijada con el LM35): «o el
+  // dibujo muestra el orden real con el nombre de cada pata, o […] espera». Ahora es pieza PROPIA
+  // (`pb-ldr`, en `tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`): la celda con su
+  // serpentina y dos patas, cada una con el nombre del terminal del catálogo que se le conecta. Sin
+  // polaridad (la firma de la familia D no la distingue). La fija se sigue dibujando aparte.
+  ldr: "pb-ldr",
   // LM35 suelto (2026-12-05): el bundle vendorizado (sha256 4f860e90…a06d) no trae ningún sensor de
   // temperatura TO-92. Primero se prestó el módulo NTC (`wokwi-ntc-temperature-sensor`: GND, VCC,
   // OUT), cuyo orden NO es el del LM35. Decisión del dueño, el mismo día: «el LM35 no va a la sesión
@@ -185,6 +188,8 @@ export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-dht11": "tecnia-piezas-propias",
   // LM35 (2026-12-05): mismo archivo, mismo asset.
   "pb-lm35": "tecnia-piezas-propias",
+  // LDR suelta (2026-12-06): mismo archivo, mismo asset.
+  "pb-ldr": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -233,10 +238,9 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // Lectura analógica (tanda 3): el cursor es `SIG` (la pata del medio, x = 39 entre 29 y 49); los
   // extremos, `VCC` y `GND`, como los rotula la pieza.
   potenciometro: { vcc: "VCC", senal: "SIG", gnd: "GND" },
-  // LDR suelta: la pata de la lógica va a `VCC` del módulo prestado y la de la señal a `AO` (la
-  // salida analógica). `GND` y `DO` quedan sin conectar: en la suelta, la pata a GND es la de la
-  // fija, que se dibuja aparte (presentación, no una regla eléctrica).
-  ldr: { alimentacion: "VCC", senal: "AO" },
+  // LDR suelta: cada terminal del modelo a la pata de `pb-ldr` rotulada con su nombre. La pata a GND
+  // del divisor es la de la fija, que se dibuja aparte (presentación, no una regla eléctrica).
+  ldr: { alimentacion: "alimentación", senal: "señal" },
   // LM35: cada pata del modelo a la de `pb-lm35` con el nombre de la hoja de TI.
   lm35: { vcc: "+VS", senal: "VOUT", gnd: "GND" },
 }

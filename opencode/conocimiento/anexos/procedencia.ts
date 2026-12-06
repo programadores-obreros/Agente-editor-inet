@@ -42,13 +42,17 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // SNIS159H p. 3), por decisión del dueño: el módulo NTC prestado tenía las patas en otro orden.
   // 2026-12-06: el dueño vio el dibujo (commit a32f993) y lo aprobó, literal: «El dibujo del LM35
   // está bien». `revisadoPor` lo suma; el sha256 no cambia porque el archivo no cambió.
+  //
+  // LDR (2026-12-06): el archivo suma `pb-ldr` (la celda con su serpentina y dos patas con su
+  // nombre), por la regla del dueño: antes se prestaba el módulo de cuatro patas. `revisadoPor` NO se
+  // amplió: el dueño no vio este dibujo; queda pendiente de su mirada.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12) + LM35 TO-92 (2026-12-05)",
-      sha256: "cbe0912b819fe3c395a8a0e6944c09273bfdb28fb2076b033dbb0d870447c3bf",
+      version: "CK-CG2 (2026-10-12) + LM35 TO-92 (2026-12-05) + LDR (2026-12-06)",
+      sha256: "c32f78a08a56f90b20e3d3ccefbf4a62d3af57ca50b336c4d32c74400a347906",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
     revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12); pb-lm35: dibujo aprobado por el dueño el 2026-12-06",

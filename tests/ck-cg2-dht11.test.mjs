@@ -390,8 +390,9 @@ test("REP-3 el pinInfo que leyó Chromium real queda fijado acá y coincide con 
 })
 
 test("REP-4 procedencia propia: registro completo con el sha256 REAL del archivo, revisor humano; el bundle sigue respaldando a las wokwi-*", () => {
-  // Lista exacta: suma `pb-lm35` el 2026-12-05 (dibujo propio del LM35, mismo archivo y mismo asset).
-  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-lm35": "tecnia-piezas-propias" })
+  // Lista exacta: suma `pb-lm35` el 2026-12-05 (dibujo propio del LM35, mismo archivo y mismo asset)
+  // y `pb-ldr` el 2026-12-06 (dibujo propio de la LDR suelta).
+  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-lm35": "tecnia-piezas-propias", "pb-ldr": "tecnia-piezas-propias" })
   assert.equal(assetDeRepresentacionWokwi("pb-dht11"), "tecnia-piezas-propias")
   assert.equal(assetDeRepresentacionWokwi("wokwi-dht22"), "wokwi-elements-bundle")
   assert.equal(assetDeRepresentacionWokwi(), "wokwi-elements-bundle")
