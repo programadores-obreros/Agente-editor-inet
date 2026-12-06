@@ -497,6 +497,12 @@ test("REG-1 los programas COMPLETOS de DHT22 y DHT11 son byte a byte los del bas
     dht11: "726edcae4e17371af495f127ccd05add68e46956fb4676c493077be0500617d9",
   }
   const INI = "b4ea2df4fc2401ec488b0254ff714176119e561447817a99631de64da7321fde"
+  // El programa lleva el hash del catálogo en su cabecera. Las huellas de arriba se tomaron con el
+  // catálogo 2.5.0; el corte del RCWL-1601 lo llevó a 2.14.0 (una pieza nueva), así que ese ÚNICO
+  // dato cambia sin que cambie una línea de código. Se repone el hash de entonces antes de comparar
+  // (mismo arreglo que `codegen-h02-inyeccion` D1). Si el catálogo vuelve a cambiar, esta
+  // constante no se toca.
+  const HASH_DEL_CATALOGO_EN_EL_BASELINE = "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9"
   for (const tipo of ["dht22", "dht11"]) {
     const ops = [
       ["SetPlaca", { placa: ESP32 }],
@@ -514,7 +520,8 @@ test("REG-1 los programas COMPLETOS de DHT22 y DHT11 son byte a byte los del bas
       ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad: "humedad", comparador: "<=", umbral: { valor: 60, unidad: "porcentaje", magnitud: "humedad" } }, entonces: { actuador: "cmp-2", accion: "apagar" } } }],
     ]
     const r = generarOk(construir(K, ops, "proyecto-regresion"))
-    assert.equal(sha(r.archivos["src/main.cpp"]), BASELINE[tipo], `${tipo}: el programa cambió`)
+    assert.equal(r.archivos["src/main.cpp"].split(K.catalogo.hash).length, 2, `${tipo}: el hash del catálogo tenía que estar una sola vez (en la cabecera)`)
+    assert.equal(sha(r.archivos["src/main.cpp"].replace(K.catalogo.hash, HASH_DEL_CATALOGO_EN_EL_BASELINE)), BASELINE[tipo], `${tipo}: el programa cambió`)
     assert.equal(sha(r.archivos["platformio.ini"]), INI)
   }
 })

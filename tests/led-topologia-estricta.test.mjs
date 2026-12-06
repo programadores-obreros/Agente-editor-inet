@@ -128,7 +128,14 @@ for (const [nombre, ops, mainCpp] of VALIDOS) {
     assert.match(cablesDelPinDelLed(p)[0], /^cmp-[0-9]+\.[ab]$/)
     const g = generarPrograma(p, K)
     assert.equal(g.ok, true, JSON.stringify(g))
-    const huella = Object.fromEntries(Object.entries(g.archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(c).digest("hex"), c.length]]))
+    // El programa lleva el hash del catálogo en su cabecera, y las huellas se tomaron con el de
+    // 2.5.0. El corte del RCWL-1601 (2.14.0) suma una pieza: ese ÚNICO dato cambia sin que cambie
+    // una línea del programa. Se repone el hash de entonces antes de comparar, después de comprobar
+    // que aparece una sola vez (mismo arreglo que `codegen-pulso-eco` REG-1).
+    const HASH_DEL_CATALOGO_EN_LA_HUELLA = "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9"
+    assert.equal(g.archivos["src/main.cpp"].split(K.catalogo.hash).length, 2, "el hash del catálogo tenía que estar una sola vez (en la cabecera)")
+    const archivos = { ...g.archivos, "src/main.cpp": g.archivos["src/main.cpp"].replace(K.catalogo.hash, HASH_DEL_CATALOGO_EN_LA_HUELLA) }
+    const huella = Object.fromEntries(Object.entries(archivos).sort().map(([n, c]) => [n, [createHash("sha256").update(c).digest("hex"), c.length]]))
     assert.deepEqual(huella, { "platformio.ini": PLATFORMIO_INI, "src/main.cpp": mainCpp })
     // El arreglo es de código: el catálogo es el mismo (la huella también depende de él).
     assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)

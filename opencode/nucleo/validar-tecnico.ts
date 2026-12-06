@@ -36,7 +36,8 @@
 // `derivarReadiness`. Ver `docs/programacion-intencion/IR-SPEC.md` §6.12.
 
 import type { Proyecto, Componente } from "./ir.ts"
-import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, Unidad } from "./catalogo.ts"
+import type { Catalogo, ComponenteCatalogo, Cantidad, Magnitud, TerminalDatos, Unidad } from "./catalogo.ts"
+import type { Placa } from "./placas.ts"
 import { asignarPin, evaluarRequisito, evaluarRestriccionesPin, propagarMagnitud, estaFueraDeRango, tipoDePiezaEnSerie } from "./catalogo.ts"
 import type { Motivo } from "./motivos.ts"
 import { MAGNITUD_BOOLEANA, desenlaceDeCondicionBooleana } from "./estado-booleano.ts"
@@ -131,6 +132,7 @@ export function validarTecnico(proyecto: Proyecto, catalogo: Catalogo): readonly
       motivos.push(m.entidad ? m : { ...m, entidad: { tipo: "componente", id: componente.id } })
     }
     motivos.push(...requisitosSinPiezaPropia(proyecto, componente, compCatalogo, catalogo))
+    if (placaDelProyecto) motivos.push(...alimentacionFueraDeRiel(proyecto, componente, compCatalogo, catalogo, placaDelProyecto))
   }
 
   // Phase 1.1 (hallazgo externo E1-03): capacidad/magnitud/unidad de cada
@@ -352,6 +354,64 @@ function topologiaConOtraConexion(
   // 4. Los terminales que van fijos a un riel por dato (el cátodo a GND): ninguna conexión ajena.
   if (compCatalogo.terminales.some((t) => t.destinoFijo !== undefined && ajenasEn(t.id).length > 0)) return otra
   return null
+}
+
+/**
+ * La pieza alimentada fuera de su riel (familia E, fila E1, RCWL-1601; 2026-12-06).
+ *
+ * El riel de la alimentación de una pieza lo fija su dato (`destinoFijo`): el RCWL-1601 va a 3V3
+ * porque con 5 V su Echo saldría a 5 V y el pin del ESP32 admite 3,6 V como máximo. Pero la IR deja
+ * unir ese terminal, con `Conectar`, al terminal de otra pieza que va fijo a OTRO riel (el VCC de un
+ * HC-SR04, que va a VIN): en el armado real eso es VCC a VIN, y además une dos rieles de la placa.
+ * Hasta acá el proyecto quedaba listo. Ahora es bloqueante.
+ *
+ * Por dato, nunca por id: vale para cualquier terminal de `rol: "alimentacion"` con `destinoFijo`,
+ * y «otro riel» es otro terminal de potencia DE ESTA PLACA (`destinosDeRiel`), no otro nombre: en
+ * el ESP32 `V3` y `VLOGICA` son el mismo 3V3 y no se dice nada. Sin placa no se sabe a qué
+ * terminal de potencia va cada riel: no se emite nada (lo mismo que `adaptacion-nivel`).
+ *
+ * LÍMITES, a propósito: sólo mira lo unido DIRECTO al terminal (una resistencia en el medio corta
+ * la búsqueda) y sólo cuando lo de enfrente va fijo a un riel. No ve un cable que el docente ponga
+ * a mano en la protoboard: Tecnia Bot no verifica el armado físico.
+ */
+function alimentacionFueraDeRiel(proyecto: Proyecto, componente: Componente, compCatalogo: ComponenteCatalogo, catalogo: Catalogo, placa: Placa): readonly Motivo[] {
+  const motivos: Motivo[] = []
+  const potenciaDe = (destino: TerminalDatos["destinoFijo"]): string | undefined =>
+    // `?.` / `?? []`: placas sintéticas de tests viejos pueden no declararlos (ver `catalogo.ts`).
+    destino === "GND" || destino === "V3" || destino === "V5" || destino === "VLOGICA" ? placa.destinosDeRiel?.[destino] : undefined
+  const tensionDe = (potencia: string): number | undefined => (placa.terminalesDePotencia ?? []).find((t) => t.id === potencia)?.tension?.valor
+  for (const terminal of compCatalogo.terminales) {
+    if (terminal.rol !== "alimentacion") continue
+    const propio = potenciaDe(terminal.destinoFijo)
+    if (propio === undefined) continue
+    for (const cx of proyecto.conexiones) {
+      for (const [aca, alla] of [[cx.desde, cx.hasta], [cx.hasta, cx.desde]] as const) {
+        if (aca.componente !== componente.id || aca.terminal !== terminal.id || alla.componente === componente.id) continue
+        const otro = proyecto.componentes.find((c) => c.id === alla.componente)
+        const terminalOtro = otro ? catalogo.obtenerComponente(otro.tipo)?.terminales.find((t) => t.id === alla.terminal) : undefined
+        const ajeno = potenciaDe(terminalOtro?.destinoFijo)
+        if (ajeno === undefined || ajeno === propio) continue
+        motivos.push({
+          codigo: "ALIMENTACION_FUERA_DE_RIEL",
+          categoria: "tecnica",
+          severidad: "blocking",
+          clasificacion: "representable",
+          entidad: { tipo: "componente", id: componente.id },
+          datos: {
+            componente: compCatalogo.id,
+            terminal: terminal.id,
+            riel: propio,
+            tension: tensionDe(propio),
+            unidoA: alla.componente,
+            terminalUnido: alla.terminal,
+            otroRiel: ajeno,
+            otraTension: tensionDe(ajeno),
+          },
+        })
+      }
+    }
+  }
+  return motivos
 }
 
 /** El id de OTRO componente (distinto de `salvo`) que tiene a `pieza` conectada en un

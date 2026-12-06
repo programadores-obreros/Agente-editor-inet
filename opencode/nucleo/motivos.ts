@@ -385,6 +385,28 @@
 //   tenga este dato sigue cargando igual — la invariancia gobierna sólo la operación
 //   NUEVA (PERSISTIBLE ⇒ RECARGABLE, ver `IR-SPEC.md` §6.11).
 
+// Familia E, fila E1 (RCWL-1601, 2026-12-06) agrega, categoria "tecnica", `severidad:
+// "blocking"`, `clasificacion: "representable"` siempre, emitido por `validar-tecnico.ts`
+// (`alimentacionFueraDeRiel`, sólo con la placa elegida):
+// - `ALIMENTACION_FUERA_DE_RIEL` — un terminal de alimentación (`rol: "alimentacion"`) con
+//   `destinoFijo` está unido por una conexión al terminal de otra pieza que va fijo a OTRO
+//   terminal de potencia de esta placa (`destinosDeRiel`): la pieza queda alimentada fuera del
+//   riel que fija su dato, y dos rieles de la placa quedan unidos. Por dato, nunca por id.
+//   `datos: { componente, terminal, riel, tension, unidoA, terminalUnido, otroRiel, otraTension }`
+//   (`tension`/`otraTension` ausentes si la placa no declara ese número).
+//
+// La misma fila agrega, categoria "componente", `severidad: "warning"` (NO bloquea: decisión del
+// dueño del 2026-12-06, «que avise sin bloquear»), `clasificacion: "representable"`, emitido por
+// `catalogo.ts::evaluarRequisito` (rama `adaptacion-nivel`, sólo con la placa elegida):
+// - `ADAPTACION_DE_NIVEL_DE_MAS` — la pieza declara un requisito `adaptacion-nivel` en un terminal,
+//   en ESTA placa no hace falta (lo que entrega no supera la lógica) y aun así las dos piezas del
+//   divisor están puestas en cadena, Y la tensión que deja el divisor queda debajo del umbral de
+//   alto que declara la placa (`umbralAltoDeEntrada`; si la placa no lo declara, no se emite).
+//   Es un código nuevo y no una variante de `REQUISITO_INSATISFECHO` porque dice lo contrario (no
+//   falta nada: sobra algo) y no bloquea. Por dato, nunca por id.
+//   `datos: { componente, requisito, terminal, esperado, cantidad, placa, tensionEntregada,
+//   tensionLogica, tensionConDivisor, umbralAlto }` (volts, con tres decimales).
+
 /**
  * Categorías de motivo del núcleo completo (§5.1). Gate 1 sólo emite "operacion".
  *

@@ -174,5 +174,24 @@
     },
     "officiallySupported": true,
     "problemas": []
+  },
+  {
+    "kind": "componente",
+    "id": "rcwl1601",
+    "categoria": "sensor",
+    "flags": {
+      "semantico": true,
+      "electrico": false,
+      "representacion": {
+        "wokwi": true
+      },
+      "acciones": null,
+      "pedagogia": true,
+      "procedencia": true
+    },
+    "officiallySupported": false,
+    "problemas": [
+      "electrico: sin revisión eléctrica humana"
+    ]
   }
 ]

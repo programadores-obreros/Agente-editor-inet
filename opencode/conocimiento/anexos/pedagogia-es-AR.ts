@@ -22,6 +22,10 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   dht11: "DHT11 (módulo Gravity)",
   // CK-HCSR04: el módulo clásico de 5 V y cuatro patas, no las variantes de 3,3 V.
   hcsr04: "Sensor ultrasónico HC-SR04",
+  // Familia E, fila E1: el de 3,3 V. El nombre lleva el modelo de la serigrafía y la tensión: el
+  // dibujo es el del HC-SR04 (no hay uno propio) y este rótulo, que va pegado a la pieza, es lo que
+  // los distingue en pantalla. Texto PROPUESTO, pendiente de aprobación del dueño.
+  rcwl1601: "Sensor ultrasónico RCWL-1601 (3,3 V)",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -42,6 +46,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   // CK-HCSR04: mide cuánto tarda en volver un sonido que no escuchamos. Trabaja con 5 V, y por eso
   // su respuesta (Echo) no puede ir directo a una placa de 3,3 V: va por un divisor de tensión.
   hcsr04: ["sensor digital", "distancia", "ultrasonido", "eco", "divisor de tensión"],
+  // Familia E, fila E1: mide igual que el clásico, pero se alimenta con 3,3 V, así que su Echo va
+  // directo a la placa, sin divisor.
+  rcwl1601: ["sensor digital", "distancia", "ultrasonido", "eco"],
 }
 
 /**
@@ -59,6 +66,9 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   dht11: { vcc: "VCC (+)", senal: "señal (D / DATA)", gnd: "GND" },
   // CK-HCSR04: los nombres de la serigrafía, con lo que hace cada pata.
   hcsr04: { vcc: "VCC (5 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
+  // Familia E, fila E1: la serigrafía dice «Vcc», «Trig», «Echo» y «Gnd» (foto de Adafruit 4007-07),
+  // en el mismo orden que el clásico.
+  rcwl1601: { vcc: "VCC (3,3 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como

@@ -34,6 +34,10 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).
   "pb-dht11": ["DATA", "VCC", "GND"],
+  // Familia E, fila E1: pieza PROPIA `pb-rcwl1601` (mismo archivo y mismo asset que `pb-dht11`).
+  // `el.pinInfo` leído en Chromium headless contra el archivo del repo el 2026-12-06 (dx = dy = 0):
+  // VCC (31, 92), TRIG (57, 92), ECHO (83, 92), GND (109, 92), de izquierda a derecha.
+  "pb-rcwl1601": ["VCC", "TRIG", "ECHO", "GND"],
   "wokwi-esp32-devkit-v1": [
     "3V3", "D12", "D13", "D14", "D15", "D18", "D19", "D2", "D21", "D22", "D23", "D25", "D26", "D27", "D32", "D33",
     "D34", "D35", "D4", "D5", "EN", "GND.1", "GND.2", "RX0", "RX2", "TX0", "TX2", "VIN", "VN", "VP",
