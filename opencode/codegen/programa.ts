@@ -1126,8 +1126,16 @@ function renderizarMain(
   const loopDesde = l.length
   if (buses.length > 0 || conversor) l.push(cpp`  const uint32_t ahora = millis();`)
   for (const b of buses) {
-    l.push(cpp`  ${comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: el primer intento despues de la espera tras el encendido; despues, uno por periodo.`}`)
-    l.push(cpp`  if (${intentadaDeBus(b)} ? ahora - ${ultimoIntentoDeBus(b)} >= ${periodoDeBus(b)} : ahora >= ${esperaDeBus(b)}) {`)
+    // Con espera 0, `ahora >= ESPERA_MS_… ` compara un uint32_t contra 0: siempre verdadero, y
+    // `-Wextra` lo marca (-Wtype-limits). La rama de la espera se reduce a `true`, así que el
+    // ternario `x ? p : true` se escribe `!x || p`: misma decisión, sin la comparación trivial.
+    if (b.esperaMs === 0) {
+      l.push(cpp`  ${comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: sin espera tras el encendido, el primer intento es enseguida; despues, uno por periodo.`}`)
+      l.push(cpp`  if (!${intentadaDeBus(b)} || ahora - ${ultimoIntentoDeBus(b)} >= ${periodoDeBus(b)}) {`)
+    } else {
+      l.push(cpp`  ${comentario`${componente(b.componente).dato}.${texto(b.terminal, "terminal")}: el primer intento despues de la espera tras el encendido; despues, uno por periodo.`}`)
+      l.push(cpp`  if (${intentadaDeBus(b)} ? ahora - ${ultimoIntentoDeBus(b)} >= ${periodoDeBus(b)} : ahora >= ${esperaDeBus(b)}) {`)
+    }
     l.push(cpp`    ${intentadaDeBus(b)} = true;`)
     l.push(cpp`    ${ultimoIntentoDeBus(b)} = ahora;`)
     if (b.pinDeDisparo) l.push(cpp`    ${validezDeBus(b)} = ${nombres.deBackend(b.backend.funcion, "backend.funcion")}(${constanteDePin(b.pin)}, ${constanteDePin(b.pinDeDisparo)}, ${datosDeBus(b)});`)
