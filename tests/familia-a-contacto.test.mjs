@@ -10,7 +10,10 @@
 //        eso ni las cuatro da EXACTO la 2.8.0 (prueba de que cada corte no tocó nada más).
 //   PIN  se arma en ESP32 con un pin con pull-up; en GPIO34-39 el motor dice PIN_SIN_PULLUP_INTERNO
 //        por esa pieza, igual que con el interruptor; en el UNO entra en D2.
-//   VIS  se dibuja, con un ancla verificada por terminal (sin ancla la admisión no la da por buena).
+//   VIS  se dibuja con su pieza PROPIA (nunca el módulo de inclinación ni el pulsador prestados),
+//        con un ancla verificada por terminal (sin ancla la admisión no la da por buena), tantas
+//        patas dibujadas como terminales declara el catálogo, y el nombre de cada pata escrito
+//        debajo de su punta; el pinInfo leído en Chromium queda fijado.
 //   REG  «mientras <pieza> esté <estado>, el LED está encendido» es una regla válida, con la frase
 //        y los rótulos PROPUESTOS fijados.
 //   GEN  con el anexo REAL hay programa en ESP32, y es el del interruptor letra por letra salvo el
@@ -27,12 +30,21 @@
 // real y comprueba que el programa se cae. Los textos firmados se protegen en
 // `familia-a-revision.test.mjs`.
 //
+// REESCRITO A PROPÓSITO el 2026-12-06: VIS-1 fijaba los dibujos PRESTADOS (el módulo
+// `wokwi-tilt-switch` de tres patas para el SW-520D, con VCC dibujado sin cable, y el pulsador de
+// cuatro para las otras tres). Ese test era verde con un dibujo que le mostraba al alumno una pata
+// de más. Regla del dueño (sesión de placa del 2026-12-06): «o el dibujo muestra el orden real con
+// el nombre de cada pata, o […] espera». Ahora exige las piezas propias, y VIS-1b mide en el SVG
+// que no quede ninguna pata sin conectar ni sin nombre.
+//
 // LO QUE NO PRUEBA: nada se probó en una placa, ni en el navegador, ni con el agente en
 // conversación. Qué posición del SW-520D cierra el contacto no tiene fuente (SW520D-POSICION-01).
 
 import test from "node:test"
 import assert from "node:assert/strict"
 import { join } from "node:path"
+import vm from "node:vm"
+import { readFileSync } from "node:fs"
 import { REPO } from "./phase2-helpers.mjs"
 
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
@@ -59,13 +71,15 @@ const TEXTOS = {
   reed: ["Interruptor reed", "con un imán cerca", "sin un imán cerca"],
   boya: ["Flotante de nivel", "arriba", "abajo"],
 }
-/** El dibujo de cada una y el pin de la pieza Wokwi por terminal. */
+/** El dibujo PROPIO de cada una y la pata de la pieza por terminal. */
 const DIBUJO = {
-  "sensor-inclinacion": ["wokwi-tilt-switch", { senal: "OUT", gnd: "GND" }],
-  "final-de-carrera": ["wokwi-pushbutton", { senal: "1.l", gnd: "2.l" }],
-  reed: ["wokwi-pushbutton", { senal: "1.l", gnd: "2.l" }],
-  boya: ["wokwi-pushbutton", { senal: "1.l", gnd: "2.l" }],
+  "sensor-inclinacion": ["pb-sw520d", { senal: "señal", gnd: "GND" }],
+  "final-de-carrera": ["pb-final-de-carrera", { senal: "señal", gnd: "GND" }],
+  reed: ["pb-reed", { senal: "señal", gnd: "GND" }],
+  boya: ["pb-boya", { senal: "señal", gnd: "GND" }],
 }
+/** Los dibujos prestados que ya no tienen que volver. */
+const PRESTADOS = ["wokwi-tilt-switch", "wokwi-pushbutton"]
 
 /** Proyecto real por las operaciones del Engine (ids y fecha fijos: determinismo). */
 function proyecto(ops) {
@@ -179,12 +193,14 @@ test("PIN-3 en el UNO la señal entra en D2 y la regla queda lista (sin revisió
 // Dibujo
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("VIS-1 cada pieza se dibuja, con un ancla VERIFICADA por terminal y su nombre propuesto", () => {
-  assert.deepEqual(PINES_VERIFICADOS_WOKWI["wokwi-tilt-switch"], ["GND", "VCC", "OUT"])
+test("VIS-1 cada pieza se dibuja con su pieza PROPIA (nunca un dibujo prestado), con un ancla VERIFICADA por terminal y su nombre propuesto", () => {
+  assert.equal(PINES_VERIFICADOS_WOKWI["wokwi-tilt-switch"], undefined, "el módulo de inclinación ya no respalda a nadie")
   for (const tipo of FAMILIA) {
     const [elemento, anclas] = DIBUJO[tipo]
     const r = K.representacionWokwi("componente", tipo)
     assert.equal(r.elemento, elemento, tipo)
+    assert.ok(!PRESTADOS.includes(r.elemento), `${tipo} volvió a un dibujo prestado: ${r.elemento}`)
+    assert.equal(r.assetId, "tecnia-piezas-propias", tipo)
     assert.deepEqual({ ...r.terminales }, anclas, tipo)
     for (const t of K.terminales(tipo)) assert.ok(PINES_VERIFICADOS_WOKWI[elemento].includes(r.terminales[t.id]), `${tipo}.${t.id} sin ancla verificada`)
     const informe = admitirComponente(K, tipo)
@@ -195,6 +211,74 @@ test("VIS-1 cada pieza se dibuja, con un ancla VERIFICADA por terminal y su nomb
     assert.equal(pieza.zona, "entrada")
     assert.deepEqual(Object.fromEntries(Object.entries(pieza.terminales).map(([id, t]) => [id, [t.nombreWokwiPieza, t.etiqueta]])), { senal: [anclas.senal, "señal"], gnd: [anclas.gnd, "GND"] }, tipo)
   }
+})
+
+/** Corre piezas-tecnia.js con un customElements postizo y devuelve la pieza `tag` dibujada. */
+function piezaDibujada(tag) {
+  const registro = new Map()
+  const contexto = { customElements: { get: (n) => registro.get(n), define: (n, c) => registro.set(n, c) }, HTMLElement: class {} }
+  vm.createContext(contexto)
+  vm.runInContext(readFileSync(join(REPO, "opencode/tecniabot-web/piezas-tecnia.js"), "utf8"), contexto, { filename: "piezas-tecnia.js" })
+  const Pieza = registro.get(tag)
+  assert.ok(Pieza, `piezas-tecnia.js no define ${tag}`)
+  const el = new Pieza()
+  el.style = {}
+  el.connectedCallback()
+  return el
+}
+
+// Lo que el dueño pidió cuidar: que el alumno no copie una pata que no existe ni una pata sin
+// nombre. El dibujo prestado del SW-520D tenía TRES patas (VCC sin cable) para una pieza de dos.
+// Se mide en el SVG: cada pata termina en un <circle r="3">; tiene que haber exactamente una por
+// terminal del catálogo, cada una con un ancla encima y su nombre escrito DEBAJO, a la misma x, y
+// ese nombre es el rótulo que la vista le pone al terminal que se le conecta.
+test("VIS-1b cada pieza propia dibuja tantas patas como terminales declara el catálogo, cada una con su ancla y su nombre escrito debajo", () => {
+  for (const tipo of FAMILIA) {
+    const [elemento] = DIBUJO[tipo]
+    const el = piezaDibujada(elemento)
+    const pines = Array.from(el.pinInfo)
+    const svg = el.innerHTML
+    const terminales = K.terminales(tipo)
+    assert.equal(pines.length, terminales.length, `${tipo}: ${pines.length} anclas para ${terminales.length} terminales`)
+    assert.deepEqual(pines.map((p) => p.name), PINES_VERIFICADOS_WOKWI[elemento], tipo)
+    const puntas = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="3"/g)].map((m) => [Number(m[1]), Number(m[2])])
+    assert.equal(puntas.length, terminales.length, `${tipo}: hay ${puntas.length} patas dibujadas y ${terminales.length} terminales (una pata sin conectar o una de menos)`)
+    for (const p of pines) assert.ok(puntas.some(([x, y]) => x === p.x && y === p.y), `${tipo}: el ancla ${p.name} no es la punta de una pata dibujada`)
+    // `.length`, no deepEqual: el array viene del contexto de vm (otro realm, otro Array.prototype).
+    for (const p of pines) assert.equal(p.signals.length, 0, `${tipo}: ${p.name} no va a ningún riel de alimentación`)
+    const pieza = proyectarVista(conRegla(tipo), K.catalogo).componentes.find((c) => c.id === "cmp-0")
+    const textos = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
+    for (const [id, t] of Object.entries(pieza.terminales)) {
+      const p = pines.find((q) => q.name === t.nombreWokwiPieza)
+      assert.ok(p, `${tipo}.${id}: el ancla ${t.nombreWokwiPieza} no está en el pinInfo`)
+      const rotulo = textos.find((m) => Number(m[1]) === p.x && Number(m[2]) > p.y)
+      assert.ok(rotulo, `${tipo}.${id}: la pata ${p.name} no tiene nada escrito debajo`)
+      assert.equal(rotulo[3], t.etiqueta, `${tipo}.${id}: debajo de la pata dice «${rotulo[3]}» y la vista lo llama «${t.etiqueta}»`)
+    }
+    // Nada del dibujo prestado: ni la pata VCC del módulo ni los nombres del pulsador.
+    assert.doesNotMatch(svg, />VCC</, tipo)
+    assert.doesNotMatch(svg, />(1\.l|2\.l|1\.r|2\.r|OUT)</, tipo)
+  }
+  // Lo propio de cada forma, para que no se intercambien los dibujos entre piezas.
+  assert.match(piezaDibujada("pb-sw520d").innerHTML, />SW-520D<\/text>/)
+  assert.match(piezaDibujada("pb-sw520d").innerHTML, />dorada<\/text>/, "la pata dorada (la que define hacia dónde cierra) está marcada")
+  assert.match(piezaDibujada("pb-final-de-carrera").innerHTML, />final de carrera<\/text>/)
+  assert.doesNotMatch(piezaDibujada("pb-final-de-carrera").innerHTML, />(NC|NO|C)</, "no se rotula C/NO/NC: su orden en el cuerpo no tiene fuente")
+  assert.match(piezaDibujada("pb-reed").innerHTML, />reed<\/text>/)
+  assert.match(piezaDibujada("pb-boya").innerHTML, />flotante<\/text>/)
+})
+
+test("VIS-1c el pinInfo que leyó Chromium real (2026-12-06, dx = dy = 0) queda fijado acá y coincide con el archivo", () => {
+  // Leído con `chromium --headless=new --dump-dom` contra una página que carga piezas-tecnia.js (sha256
+  // del archivo = el de `procedencia.ts`) y vuelca `el.pinInfo`; el <svg> arranca en el borde del
+  // elemento (dx = dy = 0) en las cuatro. Si un dibujo cambia, este literal se vuelve a leer en el navegador.
+  const leidoEnChromium = {
+    "pb-sw520d": [{ name: "GND", x: 18, y: 92, signals: [] }, { name: "señal", x: 50, y: 92, signals: [] }],
+    "pb-final-de-carrera": [{ name: "señal", x: 25, y: 92, signals: [] }, { name: "GND", x: 55, y: 92, signals: [] }],
+    "pb-reed": [{ name: "señal", x: 12, y: 92, signals: [] }, { name: "GND", x: 78, y: 92, signals: [] }],
+    "pb-boya": [{ name: "señal", x: 14, y: 92, signals: [] }, { name: "GND", x: 66, y: 92, signals: [] }],
+  }
+  for (const [tag, pines] of Object.entries(leidoEnChromium)) assert.deepEqual(JSON.parse(JSON.stringify(piezaDibujada(tag).pinInfo)), pines, tag)
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
