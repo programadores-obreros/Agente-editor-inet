@@ -152,7 +152,7 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // Catálogo 2.16.0: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
   // No habla de contactos: la pieza deja el pin en bajo sin que nada se cierre (el Echo del HC-SR04).
   PIN_ARRANQUE_EN_BAJO: (datos, nombres) =>
-    `El ${nombreDe(datos, "componente", nombres)} deja ${campo(datos, "pin")} en bajo mientras no mide, y si la placa arranca con ese pin en bajo entra en modo de descarga y el programa no corre. Elegí otro pin.`,
+    `El ${nombreDe(datos, "componente", nombres)} no puede ir al ${campo(datos, "pin")}: mientras no mide, deja ese pin en bajo, y si la placa arranca así entra en modo de descarga y tu programa no corre. Elegí otro pin.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

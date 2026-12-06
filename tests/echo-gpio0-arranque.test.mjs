@@ -167,6 +167,6 @@ test("E8 el alumno lee el motivo en palabras (texto PROPUESTO), sin hablar de co
   const p = ultrasonico({ trig: "GPIO5", echo: "GPIO0" })
   const [m] = explicarMotivos(validarProyecto(p, K.catalogo), p, K.catalogo, K).filter((x) => x.codigo === "PIN_ARRANQUE_EN_BAJO")
   const nombre = K.nombre("componente", "hcsr04")
-  assert.equal(m.explicacion, `El ${nombre} deja GPIO0 en bajo mientras no mide, y si la placa arranca con ese pin en bajo entra en modo de descarga y el programa no corre. Elegí otro pin.`)
+  assert.equal(m.explicacion, `El ${nombre} no puede ir al GPIO0: mientras no mide, deja ese pin en bajo, y si la placa arranca así entra en modo de descarga y tu programa no corre. Elegí otro pin.`)
   assert.doesNotMatch(m.explicacion, /contacto|cerrad/)
 })
