@@ -385,6 +385,16 @@
 //   tenga este dato sigue cargando igual — la invariancia gobierna sólo la operación
 //   NUEVA (PERSISTIBLE ⇒ RECARGABLE, ver `IR-SPEC.md` §6.11).
 
+// Familia E, fila E1 (RCWL-1601, 2026-12-06) agrega, categoria "tecnica", `severidad:
+// "blocking"`, `clasificacion: "representable"` siempre, emitido por `validar-tecnico.ts`
+// (`alimentacionFueraDeRiel`, sólo con la placa elegida):
+// - `ALIMENTACION_FUERA_DE_RIEL` — un terminal de alimentación (`rol: "alimentacion"`) con
+//   `destinoFijo` está unido por una conexión al terminal de otra pieza que va fijo a OTRO
+//   terminal de potencia de esta placa (`destinosDeRiel`): la pieza queda alimentada fuera del
+//   riel que fija su dato, y dos rieles de la placa quedan unidos. Por dato, nunca por id.
+//   `datos: { componente, terminal, riel, tension, unidoA, terminalUnido, otroRiel, otraTension }`
+//   (`tension`/`otraTension` ausentes si la placa no declara ese número).
+
 /**
  * Categorías de motivo del núcleo completo (§5.1). Gate 1 sólo emite "operacion".
  *

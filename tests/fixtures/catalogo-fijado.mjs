@@ -37,11 +37,18 @@
 // (2026-12-02), `hcsr04` entra a `oficiales` como resultado DERIVADO de la admisión. Sigue NO
 // GENERABLE (sin backend para su protocolo). `anterior` pasa a ser 2.4.0. El hash se calculó con
 // `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, no se copió de un test en rojo.
+//
+// 2.6.0 a 2.13.0 — los usan otras ramas sin mergear; ésta no los toma.
+// 2.14.0 — Familia E, fila E1: se agrega `rcwl1601` (ultrasónico de 3,3 V) con la misma lectura
+// `pulso-eco` y el mismo requisito `adaptacion-nivel` que el clásico (cambio menor: un tipo más). NO
+// entra a `oficiales`: su revisión eléctrica está escrita pero sin firmar, y sin ella la admisión
+// no lo da por bueno. `anterior` pasa a ser 2.5.0 (la rama sale de main, no de las otras). Sin la
+// pieza nueva, el hash vuelve a dar exactamente el de 2.5.0: el HC-SR04 declara lo mismo que antes.
 
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.5.0",
-  hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9",
-  componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "resistencia"]),
+  version: "2.14.0",
+  hash: "baa91fb09e80918041b4f2bf15790a135c95a7f9fef8d2a4cfce3bb5dec48c46",
+  componentesShippeados: Object.freeze(["dht11", "dht22", "hcsr04", "interruptor", "led", "ntc", "pulsador", "rcwl1601", "resistencia"]),
   oficiales: Object.freeze(["dht11", "dht22", "esp32-devkit-v1", "hcsr04", "interruptor", "led", "pulsador", "resistencia"]),
-  anterior: Object.freeze({ version: "2.4.0", hash: "df364a3186afb53b64fe657b94c162ed7a346a989b175e24d86e84d9b59057c4" }),
+  anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
 })
