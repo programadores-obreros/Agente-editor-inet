@@ -124,12 +124,23 @@ test("CAT-2 la lectura y el requisito del divisor son el MISMO dato que los del 
 // CAT-3 se reescribió a propósito al rehacer la pieza sobre c30d705: antes fijaba «2.14.0 sobre
 // 2.5.0», que era cierto sólo con la rama cortada desde main (b891b05). Sobre la 2.16.0 protege lo
 // mismo: sin la pieza nueva, el hash es exactamente el de la versión anterior.
-test("CAT-3 identidad: 2.17.0 sobre 2.16.0; sin la pieza nueva el hash vuelve a ser exactamente el de 2.16.0 (el HC-SR04 no cambió)", () => {
+// Reescrito a propósito el 2026-12-06. Antes decía «sin la pieza nueva el hash vuelve a ser el de la
+// versión anterior». Desde que las placas declaran `umbralAltoDeEntrada` (campo OPCIONAL que entra al
+// hash, para que el aviso del divisor de más sólo salte cuando es cierto), eso ya no alcanza: hay que
+// sacar la pieza Y el campo. Que sin los dos dé exactamente 2.16.0 prueba que nada más cambió de
+// significado; que con el campo dé OTRO hash prueba que el campo sí es semántico.
+test("CAT-3 identidad: 2.17.0 sobre 2.16.0; sin la pieza nueva Y sin el umbral de alto de las placas, el hash vuelve a ser exactamente el de 2.16.0", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, "2.17.0")
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.deepEqual(CATALOGO_FIJADO.anterior, { version: "2.16.0", hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832" })
-  const sin = sha256Hex(canonicalizarCatalogo({ version: "2.16.0", componentes: COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "rcwl1601"), placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
-  assert.equal(sin, CATALOGO_FIJADO.anterior.hash)
+  const sinPieza = COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== "rcwl1601")
+  const sinCampo = PLACAS_CATALOGO_MINIMO.map(({ umbralAltoDeEntrada, ...resto }) => resto)
+  const hash = (placas) => sha256Hex(canonicalizarCatalogo({ version: "2.16.0", componentes: sinPieza, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
+  assert.equal(hash(sinCampo), CATALOGO_FIJADO.anterior.hash)
+  assert.notEqual(hash(PLACAS_CATALOGO_MINIMO), CATALOGO_FIJADO.anterior.hash, "el umbral de alto es semántico: entra al hash")
+  // La cita no es semántica: cambiarla no cambia el hash.
+  const otraCita = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, umbralAltoDeEntrada: { ...p.umbralAltoDeEntrada, fuente: "otra" } }))
+  assert.equal(hash(otraCita), hash(PLACAS_CATALOGO_MINIMO))
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -169,7 +180,13 @@ test("NIV-3 si alguien le pone el divisor igual, no se bloquea: sigue listo, la 
 // Decisión del dueño del 2026-12-06, literal: «sí a la 2, que avise sin bloquear, pero que el aviso
 // diga claro que con el divisor puede no medir nada, no sólo medir mal». El número: Echo a 3,3 V
 // por el divisor 1 kΩ / 2 kΩ queda en 2,2 V; el ESP32 lee alto desde 0,75 × VDD = 2,475 V (ESP32
-// Series Datasheet v5.3, Tabla 5-3). El motor no hace esa cuenta: avisa porque el divisor sobra.
+// Series Datasheet v5.3, Tabla 5-3). El motor hace esa cuenta con el umbral que declara la placa.
+//
+// Por qué ya no alcanza con «el divisor sobra» (versión de 742f3ce): con un HC-SR04 y su divisor en
+// el UNO, el divisor también sobra (Echo a 5 V, lógica de 5 V), y el aviso decía «puede quedar tan
+// baja que la placa no la vea, y el sensor no mida nada». Era un aviso FALSO: el divisor deja ≈3,33 V
+// y el UNO lee alto seguro desde 0,6 × 5 = 3,0 V (Microchip DS40002061B, Tabla 30-1, p. 322). Un
+// hallazgo falso es peor que no avisar: ahora sólo avisa si la cuenta da debajo del umbral.
 const conDivisor = (opciones = {}) =>
   armado({ ...opciones, extras: ["resistencia", "resistencia", ...(opciones.extras ?? [])], fin: [conectar(["cmp-0", "echo"], ["cmp-3", "a"]), conectar(["cmp-3", "b"], ["cmp-4", "a"]), regla] })
 const divisorDeMas = (p) => validarProyecto(p, K.catalogo).filter((m) => m.codigo === "ADAPTACION_DE_NIVEL_DE_MAS")
@@ -183,7 +200,7 @@ test("AVI-1 RCWL-1601 con el divisor en Echo, en el ESP32: UN aviso (warning, no
   assert.equal(m.clasificacion, "representable")
   assert.equal(m.categoria, "componente")
   assert.equal(m.entidad.id, "cmp-0")
-  assert.deepEqual(m.datos, { componente: "rcwl1601", requisito: "adaptacion-nivel", terminal: "echo", esperado: "resistencia", cantidad: 2, placa: ESP32, tensionEntregada: 3.3, tensionLogica: 3.3 })
+  assert.deepEqual(m.datos, { componente: "rcwl1601", requisito: "adaptacion-nivel", terminal: "echo", esperado: "resistencia", cantidad: 2, placa: ESP32, tensionEntregada: 3.3, tensionLogica: 3.3, tensionConDivisor: 2.2, umbralAlto: 2.475 })
   assert.equal(listo(p), true)
 })
 
@@ -194,6 +211,26 @@ test("AVI-2 sin aviso cuando el divisor no está entero o no sobra: RCWL-1601 di
   const hc = proyecto(conDivisor({ tipo: "hcsr04" }))
   assert.deepEqual(divisorDeMas(hc), [], "en el clásico el divisor hace falta: no sobra")
   assert.deepEqual(bloqueantes(hc), [])
+})
+
+const PINES_UNO = { trig: "D7", echo: "D8", led: "D9" }
+
+test("AVI-5 HC-SR04 con su divisor en el UNO: SIN aviso (≈3,33 V queda arriba de los 3,0 V que el UNO lee alto); el RCWL-1601 con divisor en el UNO, CON aviso (2,2 V debajo de 3,0 V)", () => {
+  // El caso que en 742f3ce daba un aviso FALSO (ver el comentario de arriba).
+  assert.equal(placa(UNO).umbralAltoDeEntrada.fraccionDeLogica, 0.6)
+  assert.deepEqual(divisorDeMas(proyecto(conDivisor({ tipo: "hcsr04", idPlaca: UNO, pines: PINES_UNO }))), [])
+  const [m] = divisorDeMas(proyecto(conDivisor({ idPlaca: UNO, pines: PINES_UNO })))
+  assert.ok(m, "RCWL-1601 con divisor en el UNO: 2,2 V no llega a 3,0 V")
+  assert.deepEqual([m.datos.tensionEntregada, m.datos.tensionLogica, m.datos.tensionConDivisor, m.datos.umbralAlto], [3.3, 5, 2.2, 3])
+})
+
+test("AVI-6 una placa que NO declara su umbral de alto: sin aviso, ni para el RCWL-1601 con divisor (sin dato no se afirma nada)", () => {
+  const placasSinUmbral = PLACAS_CATALOGO_MINIMO.map(({ umbralAltoDeEntrada, ...resto }) => resto)
+  const catalogo = construirCatalogo({ version: "9.9.9", componentes: COMPONENTES_CATALOGO_MINIMO, placas: placasSinUmbral, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
+  for (const [idPlaca, pines] of [[ESP32, undefined], [UNO, PINES_UNO]]) {
+    const p = proyecto(conDivisor({ idPlaca, ...(pines ? { pines } : {}) }), catalogo)
+    assert.deepEqual(validarProyecto(p, catalogo).filter((m) => m.codigo === "ADAPTACION_DE_NIVEL_DE_MAS"), [], idPlaca)
+  }
 })
 
 test("AVI-3 por dato, no por id: una pieza sintética con el mismo requisito y Echo al riel de 3,3 V avisa igual; con Echo al de 5 V, no (le hace falta)", () => {
