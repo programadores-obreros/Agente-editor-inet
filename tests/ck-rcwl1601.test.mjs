@@ -16,7 +16,9 @@
 //   salvo el hash del catálogo;
 // - el dibujo es PROPIO (`pb-rcwl1601`): dice RCWL-1601 y tiene las patas VCC, TRIG, ECHO, GND de
 //   izquierda a derecha, como la foto 4007-07 de Adafruit, cada una con su nombre debajo;
-// - con el divisor puesto de más (Echo a 3,3 V en una lógica de 3,3 V) hay un AVISO que no bloquea.
+// - con el divisor puesto de más (Echo a 3,3 V en una lógica de 3,3 V) hay un AVISO que no bloquea;
+// - Echo en GPIO0 del ESP32 BLOQUEA (`PIN_ARRANQUE_EN_BAJO`), por el dato `bajoEnReposo` del Echo,
+//   igual que el clásico (ARR-1 a ARR-3).
 //
 // Lo que NO prueba: nada de esto se midió en una pieza real (E1-ECHO-01, FAME-DISPARO-01,
 // FAME-ECO-AUSENTE-01). Tampoco ve un cable que alguien ponga a mano en la protoboard.
@@ -243,14 +245,55 @@ test("AVI-3 por dato, no por id: una pieza sintética con el mismo requisito y E
   }
 })
 
+// AVI-4 se reescribió a propósito el 2026-12-06: fija el texto que propuso la revisión («la señal
+// queda tan baja que la placa puede no verla, y el sensor no mide nada»), con la interpolación que ya
+// había (el nombre de la pieza del anexo y el id del terminal, en minúscula).
 test("AVI-4 el texto (PROPUESTO) dice que puede NO MEDIR NADA, no sólo medir mal, y qué hacer", () => {
   const p = proyecto(conDivisor())
   const m = proyectarVista(p, K.catalogo).motivos.find((x) => x.codigo === "ADAPTACION_DE_NIVEL_DE_MAS")
   assert.equal(
     m.explicacion,
-    "El Sensor ultrasónico RCWL-1601 (3,3 V) ya trabaja a 3,3 V y no lleva divisor en echo. Con el divisor, la señal puede quedar tan baja que la placa no la vea, y el sensor no mida nada. Sacá las dos resistencias y uní echo directo al pin.",
+    "El Sensor ultrasónico RCWL-1601 (3,3 V) ya trabaja a 3,3 V y no lleva divisor en echo. Con el divisor, la señal queda tan baja que la placa puede no verla, y el sensor no mide nada. Sacá las dos resistencias y uní echo directo al pin.",
   )
-  assert.match(m.explicacion, /no mida nada/)
+  assert.match(m.explicacion, /no mide nada/)
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════
+// Echo en GPIO0 (catálogo 2.17.0, `bajoEnReposo`)
+// ════════════════════════════════════════════════════════════════════════════════════
+
+// El HC-SR04 bloquea Echo en GPIO0 desde la 2.16.0 (`echo-gpio0-arranque.test.mjs`). El RCWL-1601
+// tiene el mismo protocolo: Echo está en bajo mientras no mide (INFERIDO, no medido), y sin divisor
+// es la salida misma de Echo la que deja GPIO0 en bajo al arrancar. Antes de declarar el dato, con
+// Echo en GPIO0 el proyecto quedaba LISTO con sólo el `PIN_STRAPPING` informativo.
+
+test("ARR-1 RCWL-1601 con Echo en GPIO0 del ESP32: PIN_ARRANQUE_EN_BAJO bloqueante y representable, no queda listo y no hay programa ni con la revisión de prueba", () => {
+  const p = proyecto(armado({ pines: { trig: "GPIO5", echo: "GPIO0", led: "GPIO4" }, fin: [regla] }))
+  const dePin = validarProyecto(p, K.catalogo).filter((m) => m.entidad?.id === "cmp-0" && m.codigo.startsWith("PIN_"))
+  assert.deepEqual(dePin.map((m) => [m.codigo, m.severidad, m.clasificacion]), [["PIN_ARRANQUE_EN_BAJO", "blocking", "representable"], ["PIN_STRAPPING", "info", "representable"]])
+  assert.deepEqual(dePin[0].datos, { pin: "GPIO0", terminal: "echo", restriccion: "arranqueEnBajoSinPrograma" })
+  assert.equal(listo(p), false)
+  const r = generarPrograma(p, K, { revisiones: REVISION_DE_PRUEBA })
+  assert.equal(r.ok, false)
+  assert.equal(r.error.codigo, "CODEGEN_PROYECTO_NO_LISTO")
+  assert.ok(r.error.datos.motivos.some((m) => m.codigo === "PIN_ARRANQUE_EN_BAJO"))
+})
+
+test("ARR-2 el dato está en Echo y no en Trig: Trig en GPIO0 sólo da el aviso informativo y queda listo; GPIO0 no se le ofrece a Echo", () => {
+  const t = Object.fromEntries(K.tipoComponente("rcwl1601").terminales.map((x) => [x.id, x]))
+  assert.equal(t.echo.bajoEnReposo, true)
+  assert.equal(t.trig.bajoEnReposo, undefined)
+  const p = proyecto(armado({ pines: { trig: "GPIO0", echo: "GPIO18", led: "GPIO4" }, fin: [regla] }))
+  assert.deepEqual(validarProyecto(p, K.catalogo).filter((m) => m.entidad?.id === "cmp-0" && m.codigo.startsWith("PIN_")).map((m) => [m.codigo, m.datos.terminal]), [["PIN_STRAPPING", "trig"]])
+  assert.equal(listo(p), true)
+  assert.equal(K.pinesPermitidos(ESP32, "rcwl1601", "echo").some((x) => x.id === "GPIO0"), false)
+  assert.ok(K.pinesPermitidos(ESP32, "rcwl1601", "echo").some((x) => x.id === "GPIO18"))
+})
+
+test("ARR-3 el alumno lee el mismo texto que con el HC-SR04, con el nombre del RCWL-1601", () => {
+  const p = proyecto(armado({ pines: { trig: "GPIO5", echo: "GPIO0", led: "GPIO4" } }))
+  const m = proyectarVista(p, K.catalogo).motivos.find((x) => x.codigo === "PIN_ARRANQUE_EN_BAJO")
+  assert.equal(m.explicacion, "El Sensor ultrasónico RCWL-1601 (3,3 V) no puede ir al GPIO0: mientras no mide, deja ese pin en bajo, y si la placa arranca así entra en modo de descarga y tu programa no corre. Elegí otro pin.")
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════

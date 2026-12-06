@@ -90,9 +90,12 @@ const listo = (p) => derivarReadiness(p, validarProyecto(p, K.catalogo)).listo
 const terminal = (tipo, id) => K.catalogo.componentes.find((c) => c.id === tipo).terminales.find((t) => t.id === id)
 const pinesDe = (placa) => K.catalogo.placas.find((p) => p.id === placa).pines
 
-test("E1 el dato: `bajoEnReposo` lo declara el Echo del HC-SR04 y ningún otro terminal del catálogo (Trig tampoco)", () => {
+// E1 se reescribió a propósito en la 2.17.0 (2026-12-06): decía «sólo el Echo del HC-SR04». El
+// RCWL-1601 entró con el mismo protocolo y su Echo declara el mismo dato (lo prueba ARR-1 de
+// `ck-rcwl1601.test.mjs`). La lista sigue siendo exacta: ningún otro terminal, Trig tampoco.
+test("E1 el dato: `bajoEnReposo` lo declaran los Echo del HC-SR04 y del RCWL-1601, y ningún otro terminal del catálogo (Trig tampoco)", () => {
   const con = K.catalogo.componentes.flatMap((c) => c.terminales.filter((t) => t.bajoEnReposo !== undefined).map((t) => [c.id, t.id, t.bajoEnReposo]))
-  assert.deepEqual(con, [["hcsr04", "echo", true]])
+  assert.deepEqual(con, [["hcsr04", "echo", true], ["rcwl1601", "echo", true]])
   assert.equal(terminal("hcsr04", "trig").bajoEnReposo, undefined)
   assert.equal(terminal("hcsr04", "echo").requierePullUpInterno ?? false, false, "el Echo no pide pull-up: no es un contacto")
 })

@@ -805,7 +805,8 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  *   `terminal.requierePullUpInterno` es `true` Y el pin tiene `arranqueEnBajoSinPrograma`
  *   (hoy, sólo GPIO0 del ESP32, `placas.ts`). Bloquea; el `PIN_STRAPPING` informativo sigue.
  * - `PIN_ARRANQUE_EN_BAJO` (catálogo 2.16.0): la misma regla para un terminal `bajoEnReposo` que no
- *   pide pull-up interno (hoy, sólo `hcsr04.echo`). Bloquea igual; otro código, otro texto.
+ *   pide pull-up interno (hoy, `hcsr04.echo` y, desde la 2.17.0, `rcwl1601.echo`). Bloquea igual;
+ *   otro código, otro texto.
  * - Nunca duplica `CAPACIDAD_PIN_INCOMPATIBLE`: un LED (salida) en GPIO34 ya lo
  *   recibe de `asignarPin`, y como su terminal no declara `requierePullUpInterno`,
  *   esta función no agrega nada más para ese caso.

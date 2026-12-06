@@ -387,13 +387,19 @@ export const SERVO_SG90: ComponenteDatos = {
 //   hoja del chip RCWL-9610, 70 ms: los dos entran). El backend no sabe qué pieza es.
 // - Rango 2-400 cm: Adafruit dice 2-450 cm; 400 es el tope de la familia. Resolución: ninguna
 //   fuente la da con un número claro, no se declara.
+// - Echo `bajoEnReposo` (catálogo 2.17.0, 2026-12-06): como el del clásico, Echo está en bajo
+//   mientras el módulo no mide (INFERIDO: Adafruit lo vende «HC-SR04 compatible» y el protocolo es
+//   el mismo; ninguna fuente da el nivel en reposo con un número, no se midió). Acá no hay divisor:
+//   lo que deja el pin en bajo es la salida misma de Echo. En GPIO0 del ESP32 eso manda la placa a
+//   modo de descarga: `PIN_ARRANQUE_EN_BAJO`, que bloquea. Trig no lo declara: es una salida de la
+//   placa.
 export const RCWL1601: ComponenteDatos = {
   id: "rcwl1601",
   clase: "sensor",
   terminales: [
     { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V3" },
     { id: "trig", rol: "senal", electrica: "digital", direccion: "salida" },
-    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc" },
+    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc", bajoEnReposo: true },
     { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
   ],
   capacidades: [
@@ -580,5 +586,8 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // reescribe). La regla nueva `ALIMENTACION_FUERA_DE_RIEL` es del motor, no del catálogo: no entra al
 // hash. La misma 2.17.0 suma el campo OPCIONAL de placa `umbralAltoDeEntrada` (ESP32 0,75, UNO 0,6;
 // `placas.ts`), que sí entra al hash: cambio menor, ninguna placa cambia lo que ya declaraba. Sin la
-// pieza y sin el campo, el hash es exactamente el de la 2.16.0.
+// pieza y sin el campo, el hash es exactamente el de la 2.16.0. Y la misma 2.17.0 declara
+// `bajoEnReposo` en el Echo del RCWL-1601 (entra al hash): con Echo en GPIO0 del ESP32 da
+// `PIN_ARRANQUE_EN_BAJO`, igual que el clásico desde la 2.16.0. La 2.17.0 todavía no salió de esta
+// rama: lo absorbe sin subir de número.
 export const VERSION_CATALOGO_MINIMO = "2.17.0"
