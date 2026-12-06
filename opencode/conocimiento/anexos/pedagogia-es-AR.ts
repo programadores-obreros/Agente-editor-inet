@@ -45,6 +45,10 @@ export const NOMBRE_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // LM35 suelto (2026-12-05): el nombre que propone el diseño de la lectura analógica (§7), como el
   // del NTC. Masculino («Mientras el …»). Texto PROPUESTO.
   lm35: "Sensor de temperatura LM35",
+  // Familia E, fila E1: el de 3,3 V. El nombre lleva el modelo de la serigrafía y la tensión: el
+  // dibujo es el del HC-SR04 (no hay uno propio) y este rótulo, que va pegado a la pieza, es lo que
+  // los distingue en pantalla. Texto PROPUESTO, pendiente de aprobación del dueño.
+  rcwl1601: "Sensor ultrasónico RCWL-1601 (3,3 V)",
 }
 
 export const NOMBRE_DE_PLACA: Readonly<Record<string, string>> = {
@@ -90,6 +94,9 @@ export const CONCEPTOS_DE_COMPONENTE: Readonly<Record<string, readonly string[]>
   ldr: ["entrada analógica", "fotorresistencia", "divisor de tensión", "resistencia fija", "escala del conversor"],
   // LM35: no es un divisor; entrega una tensión que ES la temperatura (10 mV por grado). PROPUESTOS.
   lm35: ["sensor analógico", "temperatura", "tensión absoluta", "milivoltios", "resistencia en serie"],
+  // Familia E, fila E1: mide igual que el clásico, pero se alimenta con 3,3 V, así que su Echo va
+  // directo a la placa, sin divisor.
+  rcwl1601: ["sensor digital", "distancia", "ultrasonido", "eco"],
 }
 
 /**
@@ -129,6 +136,9 @@ export const ETIQUETA_POR_TIPO_Y_TERMINAL: Readonly<Record<string, Readonly<Reco
   "buzzer-activo-5v": { positivo: "pata + (5 V)", llave: "pata − (a la llave)" },
   // Ventilador (L6): PROPUESTOS. No trae patas sino dos cables, que se reconocen por el color.
   "ventilador-5v": { positivo: "cable rojo (+, a 5 V)", llave: "cable negro (−, a la llave)" },
+  // Familia E, fila E1: la serigrafía dice «Vcc», «Trig», «Echo» y «Gnd» (foto de Adafruit 4007-07),
+  // en el mismo orden que el clásico.
+  rcwl1601: { vcc: "VCC (3,3 V)", trig: "Trig (disparo)", echo: "Echo (respuesta)", gnd: "GND" },
 }
 
 /** Tabla genérica de Wave 0 (F-09), por id de terminal: se conserva tal cual como

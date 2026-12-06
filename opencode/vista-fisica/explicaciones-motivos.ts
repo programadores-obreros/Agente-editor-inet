@@ -248,6 +248,26 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
     // LDR suelta: el texto de autocontrol nombra la pieza dos veces; `replaceAll`, no `replace`.
     return texto === undefined ? null : texto.replaceAll("{pieza}", nombreDe(datos, "componente", nombres))
   },
+  // Familia E, fila E1 (2026-12-06): texto PROPUESTO, pendiente de aprobación del dueño; el código
+  // estructurado es la verdad. Las tensiones se dicen sólo si el motivo las trae como números.
+  ALIMENTACION_FUERA_DE_RIEL: (datos, nombres) => {
+    const riel = typeof datos.tension === "number" ? `${campo(datos, "riel")} (${numeroEsAR(datos.tension)} V)` : campo(datos, "riel")
+    const otro = typeof datos.otraTension === "number" ? `${campo(datos, "otroRiel")} (${numeroEsAR(datos.otraTension)} V)` : campo(datos, "otroRiel")
+    return `El ${nombreDe(datos, "componente", nombres)} se alimenta de ${riel}, y su pata de alimentación (${campo(datos, "terminal")}) quedó unida al ${nombreDe(datos, "unidoA", nombres)}, que va a ${otro}. Así la pieza recibe otra tensión y dos alimentaciones de la placa quedan unidas. Sacá esa conexión.`
+  },
+  // Familia E, fila E1 (2026-12-06): el código estructurado es la verdad. El dueño pidió que diga
+  // claro que con el divisor puede NO MEDIR NADA, no sólo medir mal. Texto propuesto por la revisión
+  // del 2026-12-06: «El RCWL-1601 ya trabaja a 3,3 V y no lleva divisor en Echo. Con el divisor, la
+  // señal queda tan baja que la placa puede no verla, y el sensor no mide nada. Sacá las dos
+  // resistencias y uní Echo directo al pin.» Se conserva la interpolación que ya había: el nombre
+  // de la pieza sale del anexo («Sensor ultrasónico RCWL-1601 (3,3 V)»), la tensión del motivo y la
+  // pata es el id del terminal («echo», en minúscula). «Queda» y no «puede quedar»: el motivo sólo
+  // sale si la cuenta ya dio debajo del umbral de alto de la placa. Sin las dos tensiones como
+  // números no hay texto honesto: `null`.
+  ADAPTACION_DE_NIVEL_DE_MAS: (datos, nombres) =>
+    typeof datos.tensionEntregada === "number" && typeof datos.tensionLogica === "number"
+      ? `El ${nombreDe(datos, "componente", nombres)} ya trabaja a ${numeroEsAR(datos.tensionEntregada)} V y no lleva divisor en ${campo(datos, "terminal")}. Con el divisor, la señal queda tan baja que la placa puede no verla, y el sensor no mide nada. Sacá las dos resistencias y uní ${campo(datos, "terminal")} directo al pin.`
+      : null,
   PIN_STRAPPING: (datos) => `${campo(datos, "pin")} participa del arranque de la placa: puede molestar al encenderla.`,
   // CK-CG1 (R4): texto PROPUESTO para revisión de producto; el código estructurado es la verdad.
   PIN_STRAPPING_PULLUP_EXTERNO: (datos, nombres) =>
@@ -262,6 +282,10 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // dueño; el código estructurado es la verdad.
   PIN_CON_SALIDA: (datos, nombres) =>
     `El ${nombreDe(datos, "componente", nombres)} va en un pin que sólo puede leer, y ${campo(datos, "pin")} también puede ser salida: si el programa lo usara como salida, la pieza le podría hacer pasar corriente de más. Elegí un pin de sólo lectura.`,
+  // Catálogo 2.16.0: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
+  // No habla de contactos: la pieza deja el pin en bajo sin que nada se cierre (el Echo del HC-SR04).
+  PIN_ARRANQUE_EN_BAJO: (datos, nombres) =>
+    `El ${nombreDe(datos, "componente", nombres)} no puede ir al ${campo(datos, "pin")}: mientras no mide, deja ese pin en bajo, y si la placa arranca así entra en modo de descarga y tu programa no corre. Elegí otro pin.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

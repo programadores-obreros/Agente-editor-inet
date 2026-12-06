@@ -201,6 +201,10 @@ test("DAT-1 el LM35 es suelto, de tres patas: +VS a VIN, la salida a una entrada
 // (su 2.13.0, c6cc38df…b493); desde ahí, sin el LM35 ni su forma, la 2.12.0 analógica; y sin el LM35
 // ni su forma la 2.15.0 vuelve a la 2.13.0 de la integración (cf45eee9…8d54). Que la forma entra al
 // hash se sigue probando: sacando sólo la pieza, la punta analógica NO aparece.
+// En la integración del RCWL-1601 (catálogo 2.18.0, 2026-12-06) la vuelta a la 2.13.0 de la integración
+// saca además lo de esa cadena (la pieza `rcwl1601` y los campos `bajoEnReposo` y `umbralAltoDeEntrada`,
+// ver `puntas-de-cadena.mjs`); los dos pasos por la punta del LM35 no cambian.
+const SIN_CADENA_RCWL = Object.freeze({ componentes: ["rcwl1601"], camposDeTerminal: ["bajoEnReposo"], camposDePlaca: ["umbralAltoDeEntrada"] })
 const PUNTA_LM35 = Object.freeze({ version: "2.13.0", hash: "c6cc38dfeecf8cd6a1e95782c715e90b5d561fd624fb2abc32d218c933aeb493" })
 const INTEGRACION_2130 = Object.freeze({ version: "2.13.0", hash: "cf45eee9e54f092d74b466c0cf8438b02c50b0fa67702f0bdec05832ffa28d54" })
 test("DAT-2 pide 2 kΩ EN SERIE en la salida (decisión del dueño), avisa la exactitud limitada, y la identidad: sin lo de la llave es la punta del LM35, y sin el LM35 ni la forma nueva da EXACTO la 2.12.0 analógica", () => {
@@ -217,7 +221,7 @@ test("DAT-2 pide 2 kΩ EN SERIE en la salida (decisión del dueño), avisa la ex
   assert.equal(hashDeLaPunta("lm35"), PUNTA_LM35.hash, "la 2.15.0 sólo le sumó a la punta del LM35 lo de la cadena de la llave")
   assert.equal(hashDeLaPunta("lm35", { componentes: [LM35], formasDeCurva: ["lineal-en-tension"] }), IDENTIDAD_2120.hash, "la 2.13.0 del LM35 sólo sumó el LM35 y la forma de curva")
   assert.notEqual(hashDeLaPunta("lm35", { componentes: [LM35] }), IDENTIDAD_2120.hash, "la forma nueva del registro entra al hash")
-  assert.equal(hashDelCatalogoSin({ componentes: [LM35], formasDeCurva: ["lineal-en-tension"] }), INTEGRACION_2130.hash, "la 2.15.0 sólo le sumó a la 2.13.0 de la integración el LM35 y su forma")
+  assert.equal(hashDelCatalogoSin({ ...SIN_CADENA_RCWL, componentes: [LM35, ...SIN_CADENA_RCWL.componentes], formasDeCurva: ["lineal-en-tension"] }), INTEGRACION_2130.hash, "la 2.15.0 sólo le sumó a la 2.13.0 de la integración el LM35 y su forma")
   const hashCon = (transformar) => conocimientoCon(transformar).catalogo.hash
   assert.notEqual(hashCon(conCurva([{ tension: V(0), valor: C(0) }, { tension: V(1), valor: C(99) }])), K.catalogo.hash, "un punto de la curva entra al hash")
   assert.notEqual(hashCon((x) => ({ ...x, requisitos: [{ ...x.requisitos[0], spec: { ...x.requisitos[0].spec, valor: { valor: 1000, unidad: "ohm", magnitud: "resistencia" } } }] })), K.catalogo.hash, "el valor en serie entra al hash")

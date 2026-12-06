@@ -162,30 +162,46 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // ahí cada una baja con sus propios literales hasta la MISMA 2.10.0; después, la 2.9.0 y la 2.8.0.
 // Con la integración del LM35 (catálogo 2.15.0, 2026-12-06) hay una tercera escalera: la punta del
 // LM35 baja a la punta analógica sacando el LM35 y su forma de curva (`formasDeCurva`).
+//
+// La cadena del RCWL-1601 (feat/rcwl-1601-v2) reescribió este test por su lado, en la 2.16.0 (Echo en
+// GPIO0: sin `bajoEnReposo` da EXACTO la 2.10.0) y en la 2.17.0 (sin el RCWL-1601 y sin el
+// `umbralAltoDeEntrada` de las placas da EXACTO la 2.16.0). En la integración del RCWL-1601 (catálogo
+// 2.18.0, 2026-12-06) eso es una cuarta escalera: su punta (2.17.0) baja a su 2.16.0 y de ahí a la
+// MISMA 2.10.0 que las otras. Para las otras tres puntas, `quitar` saca además esos dos CAMPOS (de
+// todos los terminales y de todas las placas): por eso `hashSin` suma `camposDeTerminal` y
+// `camposDePlaca`, con la misma cuenta que hacía la rama del RCWL-1601 (`sinBajoEnReposo`, `sinUmbral`).
 const LLAVE_2110 = Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" })
 const SUMADO_EN_LLAVE_2110 = Object.freeze({ restricciones: ["altoAlArrancar"], componentes: ["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"] })
 const ANALOGICA_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
+const IDENTIDAD_2160 = Object.freeze({ version: "2.16.0", hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832" })
 const IDENTIDAD_2100 = Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" })
 const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
 const IDENTIDAD_280 = Object.freeze({ version: "2.8.0", hash: "1e6c6925e95870bd14121e6a9c7d550018660a30852f813225d4a2bc62b23130" })
-test("ID-1 el catálogo activo es el fijado; quitando lo de cada cadena da EXACTO la punta de la otra; cada punta baja por sus 2.12.0 y 2.11.0 hasta la misma 2.10.0; sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
+test("ID-1 el catálogo activo es el fijado; quitando lo de cada cadena da EXACTO la punta de la otra; cada punta baja por sus escalones hasta la misma 2.10.0 (la del RCWL-1601, por su 2.16.0); sin la restricción de GPIO0 la 2.9.0, y sin eso ni las cuatro la 2.8.0", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  const sinRestricciones = (quitar) => PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !quitar.includes(r)) })) }))
+  const sinRestricciones = (quitar, camposDePlaca) => PLACAS_CATALOGO_MINIMO.map((p) => ({ ...Object.fromEntries(Object.entries(p).filter(([k]) => !camposDePlaca.includes(k))), pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !quitar.includes(r)) })) }))
   const datos = (componentes, placas) => ({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
-  /** Hash de la proyección semántica sin las piezas, restricciones, registros y formas de curva que se le digan. */
-  const hashSin = ({ componentes = [], restricciones = [], registros = [], formasDeCurva = [] } = {}) => {
-    const proyeccion = proyeccionSemanticaCatalogo(datos(COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), sinRestricciones(restricciones)))
+  /** Hash de la proyección semántica sin las piezas, restricciones, registros, formas de curva y campos (de terminal y de placa) que se le digan. */
+  const hashSin = ({ componentes = [], restricciones = [], registros = [], formasDeCurva = [], camposDeTerminal = [], camposDePlaca = [] } = {}) => {
+    const piezas = COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)).map((c) => ({ ...c, terminales: c.terminales.map((t) => Object.fromEntries(Object.entries(t).filter(([k]) => !camposDeTerminal.includes(k)))) }))
+    const proyeccion = proyeccionSemanticaCatalogo(datos(piezas, sinRestricciones(restricciones, camposDePlaca)))
     for (const r of registros) delete proyeccion[r]
     if (proyeccion.curvasAnalogicas) proyeccion.curvasAnalogicas = Object.fromEntries(Object.entries(proyeccion.curvasAnalogicas).filter(([forma]) => !formasDeCurva.includes(forma)))
     return sha256Hex(canonicalizar(proyeccion))
   }
   const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo(datos(componentes, placas)))
-  const unir = (...quitas) => ({ componentes: quitas.flatMap((q) => q.componentes ?? []), restricciones: quitas.flatMap((q) => q.restricciones ?? []), registros: quitas.flatMap((q) => q.registros ?? []), formasDeCurva: quitas.flatMap((q) => q.formasDeCurva ?? []) })
+  const unir = (...quitas) => Object.fromEntries(["componentes", "restricciones", "registros", "formasDeCurva", "camposDeTerminal", "camposDePlaca"].map((k) => [k, quitas.flatMap((q) => q[k] ?? [])]))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
   assert.equal(hashSin(), K.catalogo.hash, "control: la proyección sin quitar nada da el hash activo")
-  const { llave, analogica, lm35 } = CATALOGO_FIJADO.puntasDeCadena
+  const { llave, analogica, lm35, rcwl } = CATALOGO_FIJADO.puntasDeCadena
+  // Escalera del RCWL-1601 (integración del RCWL-1601, catálogo 2.18.0, 2026-12-06): su punta (2.17.0)
+  // → sin el RCWL-1601 ni el umbral de alto, su 2.16.0 → sin `bajoEnReposo`, la 2.10.0.
+  assert.equal(hashSin(rcwl.quitar), rcwl.hash, "la 2.18.0 sólo le sumó a la punta del RCWL-1601 lo de las otras cadenas")
+  const rcwl2160 = unir(rcwl.quitar, { componentes: ["rcwl1601"], camposDePlaca: ["umbralAltoDeEntrada"] })
+  assert.equal(hashSin(rcwl2160), IDENTIDAD_2160.hash, "la 2.17.0 sólo sumó el RCWL-1601 y el umbral de alto")
+  assert.equal(hashSin(unir(rcwl2160, { camposDeTerminal: ["bajoEnReposo"] })), IDENTIDAD_2100.hash, "la 2.16.0 sólo sumó `bajoEnReposo`")
   // Escalera del LM35 (integración del LM35, catálogo 2.15.0, 2026-12-06): su punta (2.13.0) → sin el
   // LM35 ni su forma de curva, la punta analógica (2.12.0). Es la cuenta que hacía este test en la rama
   // del LM35 (`hashPrevioAlLm35`), ahora desde la punta de su cadena.

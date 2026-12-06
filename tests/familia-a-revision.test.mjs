@@ -307,6 +307,9 @@ test("5. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
 // una 2.12.0 que acá no es el catálogo activo.
 // La rama del LM35 lo movió a «2.13.0» (la suya). En la integración del LM35 (2.15.0, 2026-12-06)
 // sigue sin literal, por la misma razón: esa 2.13.0 tampoco es el catálogo activo.
+// La rama del RCWL-1601 lo movió a «2.16.0» (por `bajoEnReposo` del Echo del HC-SR04: tampoco es una
+// revisión) y a «2.17.0» (por una pieza nueva, el RCWL-1601: tampoco). En la integración del RCWL-1601
+// (2.18.0, 2026-12-06) sigue sin literal, por la misma razón que la del LM35.
 test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (la mueven otros datos, no ellas)", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)

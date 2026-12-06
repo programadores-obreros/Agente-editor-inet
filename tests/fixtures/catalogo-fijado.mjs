@@ -204,30 +204,84 @@
 // (analógica) y c6cc38df…b493 (LM35); sin el LM35 ni su forma de curva, cf45eee9…8d54 (la 2.13.0 de
 // la integración). No se copió de un test en rojo.
 
+// La cadena del Echo y del RCWL-1601 (feat/rcwl-1601-v2) salió de la familia A después de la
+// 2.10.0 (a3606dd, que esta rama ya tenía) y fijó su 2.16.0 y su 2.17.0:
+
+// 2.16.0 — Echo en GPIO0 (OK falso hallado el 2026-12-06): el Echo del HC-SR04 declara
+// `bajoEnReposo` (entra al hash) y en GPIO0 da `PIN_ARRANQUE_EN_BAJO` (bloquea). Se salta de la
+// 2.10.0 a la 2.16.0 a propósito: de la 2.11.0 a la 2.15.0 las usan otras ramas. Las listas de abajo
+// no cambian: no se suma ninguna pieza y nadie entra ni sale de `oficiales`. `anterior` pasa a ser
+// 2.10.0. El hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta
+// con `bajoEnReposo` quitado del Echo dio exactamente el hash fijado de la 2.10.0; no se copió de un
+// test en rojo.
+
+// 2.17.0 — Familia E, fila E1: se agrega `rcwl1601` (ultrasónico de 3,3 V) con la misma lectura
+// `pulso-eco` y el mismo requisito `adaptacion-nivel` que el clásico (cambio menor: un tipo más). NO
+// entra a `oficiales`: su revisión eléctrica está escrita pero sin firmar, y sin ella la admisión
+// no lo da por bueno. Historia: se cortó primero sobre main como 2.14.0, con `anterior` 2.5.0 (rama
+// `feat/rcwl-1601`); se rehízo sobre la 2.16.0 (`feat/rcwl-1601-v2`) para heredar el bloqueo del Echo
+// en GPIO0, y toma la 2.17.0 porque la 2.14.0 queda como la de aquel corte y la 2.15.0 la usa otra
+// rama. `anterior` pasa a ser 2.16.0. Sin la pieza nueva, el hash vuelve a dar exactamente el de la
+// 2.16.0: el HC-SR04 declara lo mismo que antes. El hash se calculó con
+// `construirCatalogoMinimoReal()` sobre los datos; no se copió de un test en rojo.
+// La misma 2.17.0 suma, el 2026-12-06, el campo OPCIONAL `umbralAltoDeEntrada` de las placas
+// (ESP32 0,75 y UNO 0,6, de sus hojas): entra al hash, así que el de la 2.17.0 pasó de
+// 2c1f5502…bac2 a aac901f1…6e72 (calculado con `construirCatalogoMinimoReal()`, no copiado de un
+// test en rojo). Sin la pieza Y sin el campo, el hash sigue siendo exactamente el de la 2.16.0
+// (CAT-3 de ck-rcwl1601). En la primera versión de la rama, sobre main, la 2.14.0 hizo el mismo
+// paso: de baa91fb0…8c46 a dc4aab9d…b652.
+// Y la misma 2.17.0 declara, el 2026-12-06, `bajoEnReposo` en el Echo del RCWL-1601 (entra al hash):
+// pasa de aac901f1…6e72 a 841bd1c2…e011, calculado con `construirCatalogoMinimoReal()`. Sin la pieza
+// Y sin el umbral sigue dando exactamente la 2.16.0: el dato vive en la pieza nueva. Las listas no
+// cambian.
+
+// 2.18.0 — Integración del RCWL-1601 en la rama de la sesión de prueba 2 (2026-12-06): la 2.15.0 de
+// arriba más la 2.17.0 de feat/rcwl-1601-v2 (que trae la 2.16.0), sin cambiar ninguna pieza. Ninguna
+// de las dos es anterior a la otra, así que la unión es una versión nueva; la 2.16.0 y la 2.17.0 son
+// de esa cadena, así que salta a la 2.18.0. Las dos listas son la unión: `rcwl1601` se suma a
+// `componentesShippeados` y NO a `oficiales` (su revisión eléctrica sigue sin firmar).
+// - `anterior` sigue siendo la 2.5.0 (9a2746a6…41a9) de main, la última publicada, con el mismo
+//   criterio que la 2.13.0 y la 2.15.0.
+// - `puntasDeCadena` suma la punta del RCWL-1601 (su 2.17.0) y cada `quitar` suma `camposDeTerminal`
+//   y `camposDePlaca`: esa cadena declaró `bajoEnReposo` en el Echo del HC-SR04 (que las otras
+//   puntas tienen sin ese dato) y el campo de placa `umbralAltoDeEntrada`, y para volver a las otras
+//   puntas no alcanza con sacar piezas, hay que sacar esos campos. La punta del RCWL-1601 saca el
+//   registro `curvasAnalogicas` entero, como la llave.
+// El hash se calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta
+// con lo que dice `puntasDeCadena` quitado dio exactamente 15967e9e…87ef (llave), 2bf7d17a…e39f
+// (analógica), c6cc38df…b493 (LM35) y 841bd1c2…e011 (RCWL-1601); sin el RCWL-1601 ni los dos campos,
+// f396b673…8c5b (la 2.15.0 de esta rama). No se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.15.0",
-  hash: "f396b673a8816fc7ed487ad7e0c235f6eb9fcbb2def05ba03b30baebddc98c5b",
-  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
+  version: "2.18.0",
+  hash: "c8c938fcb1075fe71dde6b08f39e78e58e611589db1b506491dfc21da6e425c1",
+  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "ntc", "potenciometro", "pulsador", "rcwl1601", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
   anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
-  // Qué quitarle a los datos de la 2.15.0 para volver exacto a la punta de cada cadena: componentes,
-  // restricciones de pin, claves de la proyección semántica (registros que entran al hash) y formas
-  // sueltas del registro de curvas analógicas.
+  // Qué quitarle a los datos de la 2.18.0 para volver exacto a la punta de cada cadena: componentes,
+  // restricciones de pin, claves de la proyección semántica (registros que entran al hash), formas
+  // sueltas del registro de curvas analógicas, campos de todos los terminales y campos de todas las
+  // placas.
   puntasDeCadena: Object.freeze({
     llave: Object.freeze({
       version: "2.12.0",
       hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
-      quitar: Object.freeze({ componentes: Object.freeze(["potenciometro", "ldr", "lm35"]), restricciones: Object.freeze([]), registros: Object.freeze(["curvasAnalogicas"]), formasDeCurva: Object.freeze([]) }),
+      quitar: Object.freeze({ componentes: Object.freeze(["potenciometro", "ldr", "lm35", "rcwl1601"]), restricciones: Object.freeze([]), registros: Object.freeze(["curvasAnalogicas"]), formasDeCurva: Object.freeze([]), camposDeTerminal: Object.freeze(["bajoEnReposo"]), camposDePlaca: Object.freeze(["umbralAltoDeEntrada"]) }),
     }),
     analogica: Object.freeze({
       version: "2.12.0",
       hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f",
-      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v", "lm35"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze(["lineal-en-tension"]) }),
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v", "lm35", "rcwl1601"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze(["lineal-en-tension"]), camposDeTerminal: Object.freeze(["bajoEnReposo"]), camposDePlaca: Object.freeze(["umbralAltoDeEntrada"]) }),
     }),
     lm35: Object.freeze({
       version: "2.13.0",
       hash: "c6cc38dfeecf8cd6a1e95782c715e90b5d561fd624fb2abc32d218c933aeb493",
-      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze([]) }),
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v", "rcwl1601"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze([]), camposDeTerminal: Object.freeze(["bajoEnReposo"]), camposDePlaca: Object.freeze(["umbralAltoDeEntrada"]) }),
+    }),
+    rcwl: Object.freeze({
+      version: "2.17.0",
+      hash: "841bd1c2d0951f67e1c1cd4b560c3fbfd3d56ce35f06cf81a7566736f5fde011",
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v", "potenciometro", "ldr", "lm35"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze(["curvasAnalogicas"]), formasDeCurva: Object.freeze([]), camposDeTerminal: Object.freeze([]), camposDePlaca: Object.freeze([]) }),
     }),
   }),
 })

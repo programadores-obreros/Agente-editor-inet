@@ -398,7 +398,10 @@ test("REP-4 procedencia propia: registro completo con el sha256 REAL del archivo
   // mismo archivo. Mismo criterio: la lista entera, literal.
   // Lista exacta: suma `pb-lm35` el 2026-12-05 (dibujo propio del LM35, mismo archivo y mismo asset).
   // En la integración del LM35 (2026-12-06) es la unión de las dos listas, literal.
-  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-transistor-npn": "tecnia-piezas-propias", "pb-diodo": "tecnia-piezas-propias", "pb-ventilador": "tecnia-piezas-propias", "pb-lm35": "tecnia-piezas-propias" })
+  // Lista exacta: suma `pb-rcwl1601` el 2026-12-06 (dibujo propio del RCWL-1601, mismo archivo y mismo asset).
+  // En la integración del RCWL-1601 (sesión de prueba 2, 2026-12-06) es otra vez la unión de las dos
+  // listas, literal.
+  assert.deepEqual(ASSET_POR_ELEMENTO, { "pb-dht11": "tecnia-piezas-propias", "pb-transistor-npn": "tecnia-piezas-propias", "pb-diodo": "tecnia-piezas-propias", "pb-ventilador": "tecnia-piezas-propias", "pb-lm35": "tecnia-piezas-propias", "pb-rcwl1601": "tecnia-piezas-propias" })
   assert.equal(assetDeRepresentacionWokwi("pb-dht11"), "tecnia-piezas-propias")
   assert.equal(assetDeRepresentacionWokwi("wokwi-dht22"), "wokwi-elements-bundle")
   assert.equal(assetDeRepresentacionWokwi(), "wokwi-elements-bundle")

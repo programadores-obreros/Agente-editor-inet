@@ -60,13 +60,22 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // las dos puntas (los cinco dibujos, sin cambiar un byte de ninguno), así que su sha256 es uno
   // nuevo, recalculado sobre el archivo tal como se commitea. `revisadoPor` une las dos: la
   // aprobación del LM35 entra y el ventilador sigue sin aprobación.
+  // RCWL-1601 (2026-12-06): el archivo suma `pb-rcwl1601` (la placa de frente, patas en el orden de
+  // la foto 4007-07 de Adafruit), por decisión del dueño: «dibujo propio que diga RCWL-1601».
+  // `revisadoPor` NO se amplió: el dueño todavía no vio este dibujo; queda pendiente de su mirada.
+  //
+  // Integración del RCWL-1601 (rama de la sesión de prueba 2, 2026-12-06): el archivo vuelve a ser la
+  // unión de las dos puntas (los seis dibujos, sin cambiar un byte de ninguno: comparado bloque por
+  // bloque contra 27d2680 y contra feat/rcwl-1601-v2), así que su sha256 es otro, recalculado sobre
+  // el archivo tal como se commitea. `revisadoPor` no cambia: el RCWL-1601 y el ventilador siguen
+  // sin aprobación del dueño.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05) + ventilador L6 (2026-12-05) + LM35 TO-92 (2026-12-05)",
-      sha256: "08426ca4b5f7120c510b4a4291fab4cc15ee3c257dfe47a8952ba4a08b593581",
+      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05) + ventilador L6 (2026-12-05) + LM35 TO-92 (2026-12-05) + RCWL-1601 (2026-12-06)",
+      sha256: "c4d1eb15b6e3253e943a0af19d3f266c1456fa444139d6144039200c55416d25",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
     revisadoPor:

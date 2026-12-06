@@ -185,6 +185,14 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // hacia el que mira, de izquierda a derecha +VS, VOUT, GND (TI SNIS159H p. 3; la cuenta de la
   // vista inferior a la frontal está en el comentario de la pieza).
   lm35: "pb-lm35",
+  // Familia E, fila E1: primero se prestó el dibujo del HC-SR04 (`wokwi-hc-sr04`), que trae la
+  // serigrafía «HC-SR04» y el cristal del clásico, justo lo que distingue a una pieza de la otra.
+  // Decisión del dueño del 2026-12-06, literal: «Del RCWL-1601: (a) en la 1, dibujo propio que diga
+  // RCWL-1601». Ahora es pieza PROPIA (`pb-rcwl1601`, en `tecniabot-web/piezas-tecnia.js`, asset
+  // `tecnia-piezas-propias`): la placa con los dos transductores, «RCWL-1601» arriba y las cuatro
+  // patas de izquierda a derecha VCC, TRIG, ECHO, GND, con su nombre debajo (serigrafía de la foto
+  // de Adafruit 4007-07, sha256 f7de36ce…c49c2). El HC-SR04 sigue con `wokwi-hc-sr04`.
+  rcwl1601: "pb-rcwl1601",
 }
 
 /**
@@ -201,6 +209,8 @@ export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-ventilador": "tecnia-piezas-propias",
   // LM35 (2026-12-05): mismo archivo, mismo asset.
   "pb-lm35": "tecnia-piezas-propias",
+  // RCWL-1601 (2026-12-06): mismo archivo, mismo asset.
+  "pb-rcwl1601": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -264,6 +274,9 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   ldr: { alimentacion: "VCC", senal: "AO" },
   // LM35: cada pata del modelo a la de `pb-lm35` con el nombre de la hoja de TI.
   lm35: { vcc: "+VS", senal: "VOUT", gnd: "GND" },
+  // Familia E, fila E1: cada pata del modelo a la de `pb-rcwl1601` con el mismo nombre (ver
+  // `ELEMENTO_WOKWI_POR_TIPO`).
+  rcwl1601: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

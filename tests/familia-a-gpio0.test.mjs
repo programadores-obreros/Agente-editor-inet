@@ -141,6 +141,8 @@ const IDENTIDAD_290 = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814
 test("G5 un proyecto guardado con la 2.9.0 con el pulsador en GPIO0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y queda NO listo", () => {
   assert.notEqual(CATALOGO_FIJADO.hash, IDENTIDAD_290.hash)
   assert.notEqual(K.catalogo.hash, IDENTIDAD_290.hash, "control: la 2.9.0 no es el catálogo activo")
+  // La rama del RCWL-1601 (2.16.0, 2026-12-06) hizo la misma reescritura por su lado, con el literal
+  // adentro del test; en la integración del RCWL-1601 (2.18.0) queda la de arriba, que ya lo tenía.
   const anterior = IDENTIDAD_290
   const directorio = nuevoDir("gpio0-recarga-290")
   const idProyecto = nuevoIdProyecto("gpio0-recarga-290")

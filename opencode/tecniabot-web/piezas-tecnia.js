@@ -223,4 +223,63 @@
     { name: 'VOUT', x: 40, y: 92, signals: [] },
     { name: 'GND', x: 64, y: 92, signals: [ALIM('GND')] },
   ]);
+
+  // --- Ultrasónico RCWL-1601 (Adafruit 4007), de frente, cuatro patas --------
+  // Decisión del dueño del 2026-12-06, literal: «Del RCWL-1601: (a) en la 1,
+  // dibujo propio que diga RCWL-1601». Antes se prestaba `wokwi-hc-sr04`, que
+  // trae la serigrafía «HC-SR04» y el cristal ovalado del clásico: justo lo que
+  // el docente mira para saber que NO tiene un RCWL-1601.
+  //
+  // Fuente del orden (EXTRAÍDO): foto de Adafruit 4007-07 («Top view», la placa
+  // de frente con los cilindros hacia el que mira y las patas abajo;
+  // https://cdn-shop.adafruit.com/970x728/4007-07.jpg, sha256
+  // f7de36ce36ae04dc9e484547b33303289a4529124a0eaee882bb1aa6d01c49c2). La
+  // serigrafía junto a cada pata dice, de izquierda a derecha, «Vcc», «Trig»,
+  // «Echo», «Gnd»; arriba, entre los cilindros, «RCWL-1601». No hace falta dar
+  // vuelta nada: la foto ya es la vista de frente que se dibuja acá.
+  //
+  // Dibujo: placa verde, los dos transductores (cilindros plateados con su
+  // malla), «RCWL-1601» arriba, sin cristal entre los cilindros, y las cuatro
+  // patas abajo con su nombre debajo de la punta. Las patas son del mismo metal:
+  // la función la dice el rótulo, no el color. Esquemático, no a escala: en la
+  // placa real las patas van juntas (2,54 mm) en el medio; acá se separan para
+  // que cada nombre se lea. La pieza real del aula no se comparó con esto.
+  definir('pb-rcwl1601', () => `
+    <svg width="140" height="112" viewBox="0 0 140 112" xmlns="http://www.w3.org/2000/svg">
+      <rect x="4" y="4" width="132" height="70" rx="3" fill="#1e9e4a"/>
+      <circle cx="9" cy="9" r="2" fill="#dfe6ee"/>
+      <circle cx="131" cy="9" r="2" fill="#dfe6ee"/>
+      <circle cx="9" cy="69" r="2" fill="#dfe6ee"/>
+      <circle cx="131" cy="69" r="2" fill="#dfe6ee"/>
+      <text x="70" y="15" font-size="9" font-weight="bold" fill="#fff" text-anchor="middle" font-family="sans-serif">RCWL-1601</text>
+      <circle cx="36" cy="44" r="24" fill="#c9cdd1"/>
+      <circle cx="36" cy="44" r="19" fill="#3b3b3b"/>
+      <circle cx="36" cy="44" r="19" fill="none" stroke="#6b6b6b" stroke-width="1" stroke-dasharray="2 2"/>
+      <circle cx="36" cy="44" r="9" fill="#555"/>
+      <circle cx="104" cy="44" r="24" fill="#c9cdd1"/>
+      <circle cx="104" cy="44" r="19" fill="#3b3b3b"/>
+      <circle cx="104" cy="44" r="19" fill="none" stroke="#6b6b6b" stroke-width="1" stroke-dasharray="2 2"/>
+      <circle cx="104" cy="44" r="9" fill="#555"/>
+      <rect x="22" y="70" width="96" height="6" fill="#222"/>
+      <line x1="31" y1="76" x2="31" y2="89" stroke="#9e9e9e" stroke-width="2"/>
+      <line x1="57" y1="76" x2="57" y2="89" stroke="#9e9e9e" stroke-width="2"/>
+      <line x1="83" y1="76" x2="83" y2="89" stroke="#9e9e9e" stroke-width="2"/>
+      <line x1="109" y1="76" x2="109" y2="89" stroke="#9e9e9e" stroke-width="2"/>
+      <circle cx="31" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="57" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="83" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="109" cy="92" r="3" fill="#9e9e9e"/>
+      <text x="31" y="106" font-size="7.5" fill="#333" text-anchor="middle" font-family="sans-serif">VCC</text>
+      <text x="57" y="106" font-size="7.5" fill="#333" text-anchor="middle" font-family="sans-serif">TRIG</text>
+      <text x="83" y="106" font-size="7.5" fill="#333" text-anchor="middle" font-family="sans-serif">ECHO</text>
+      <text x="109" y="106" font-size="7.5" fill="#333" text-anchor="middle" font-family="sans-serif">GND</text>
+    </svg>`, [
+    // La punta de cada pata: el <circle cy="92"> de x = 31 / 57 / 83 / 109, con su
+    // nombre debajo (<text> VCC / TRIG / ECHO / GND). Izquierda→derecha = foto
+    // 4007-07 de Adafruit (Vcc, Trig, Echo, Gnd).
+    { name: 'VCC', x: 31, y: 92, signals: [ALIM('VCC')] },
+    { name: 'TRIG', x: 57, y: 92, signals: [] },
+    { name: 'ECHO', x: 83, y: 92, signals: [] },
+    { name: 'GND', x: 109, y: 92, signals: [ALIM('GND')] },
+  ]);
 })();

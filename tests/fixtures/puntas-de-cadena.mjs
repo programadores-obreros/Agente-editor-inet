@@ -22,10 +22,19 @@ const { sha256Hex } = await import(join(REPO, "opencode/nucleo/adaptadores/hash-
  * Integración del LM35 (catálogo 2.15.0, 2026-12-06): suma `formasDeCurva`. La rama del LM35 le
  * agregó al registro `curvasAnalogicas` la forma `lineal-en-tension`; la punta analógica tiene el
  * registro pero sin esa forma, así que sacar el registro entero no la reconstruye. Es la misma
- * cuenta que hacían los tests de identidad de esa rama (`{ "lineal-en-tension": _, ...curvas }`). */
-export function hashDelCatalogoSin({ componentes = [], restricciones = [], registros = [], formasDeCurva = [] } = {}) {
-  const placas = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !restricciones.includes(r)) })) }))
-  const proyeccion = proyeccionSemanticaCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
+ * cuenta que hacían los tests de identidad de esa rama (`{ "lineal-en-tension": _, ...curvas }`).
+ *
+ * Integración del RCWL-1601 (catálogo 2.18.0, 2026-12-06): suma `camposDeTerminal` y `camposDePlaca`.
+ * La cadena del RCWL-1601 no sumó sólo piezas: declaró `bajoEnReposo` en el Echo del HC-SR04, que
+ * las otras puntas comparten pero sin ese dato, y el campo de placa `umbralAltoDeEntrada`. Para
+ * volver a esas puntas hay que sacar el CAMPO de todos los terminales (o de todas las placas), no
+ * una pieza. Es la misma cuenta que hacían los tests de identidad de esa rama (`sinBajoEnReposo`,
+ * `sinUmbral` en `familia-a-contacto` ID-1). */
+export function hashDelCatalogoSin({ componentes = [], restricciones = [], registros = [], formasDeCurva = [], camposDeTerminal = [], camposDePlaca = [] } = {}) {
+  const sinCampos = (objeto, campos) => Object.fromEntries(Object.entries(objeto).filter(([k]) => !campos.includes(k)))
+  const placas = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...sinCampos(p, camposDePlaca), pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !restricciones.includes(r)) })) }))
+  const piezas = COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)).map((c) => (camposDeTerminal.length === 0 ? c : { ...c, terminales: c.terminales.map((t) => sinCampos(t, camposDeTerminal)) }))
+  const proyeccion = proyeccionSemanticaCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: piezas, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
   for (const r of registros) delete proyeccion[r]
   if (formasDeCurva.length > 0 && proyeccion.curvasAnalogicas) {
     proyeccion.curvasAnalogicas = Object.fromEntries(Object.entries(proyeccion.curvasAnalogicas).filter(([forma]) => !formasDeCurva.includes(forma)))
@@ -33,7 +42,7 @@ export function hashDelCatalogoSin({ componentes = [], restricciones = [], regis
   return sha256Hex(canonicalizar(proyeccion))
 }
 
-/** Hash de la punta de la cadena `cadena` («llave», «analogica» o «lm35»), y además sin lo que diga `ademas`. */
+/** Hash de la punta de la cadena `cadena` («llave», «analogica», «lm35» o «rcwl»), y además sin lo que diga `ademas`. */
 export function hashDeLaPunta(cadena, ademas = {}) {
   const punta = CATALOGO_FIJADO.puntasDeCadena[cadena]
   if (!punta) throw new Error(`no hay punta de cadena «${cadena}»`)
@@ -43,5 +52,7 @@ export function hashDeLaPunta(cadena, ademas = {}) {
     restricciones: [...quitar.restricciones, ...(ademas.restricciones ?? [])],
     registros: [...quitar.registros, ...(ademas.registros ?? [])],
     formasDeCurva: [...(quitar.formasDeCurva ?? []), ...(ademas.formasDeCurva ?? [])],
+    camposDeTerminal: [...(quitar.camposDeTerminal ?? []), ...(ademas.camposDeTerminal ?? [])],
+    camposDePlaca: [...(quitar.camposDePlaca ?? []), ...(ademas.camposDePlaca ?? [])],
   })
 }
