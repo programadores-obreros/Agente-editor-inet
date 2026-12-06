@@ -149,6 +149,10 @@ const PLANTILLAS: Readonly<Record<string, Plantilla>> = {
   // CK-FAMILIA-A: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
   PIN_ARRANQUE_CON_CONTACTO: (datos, nombres) =>
     `${campo(datos, "pin")} decide cómo arranca la placa: si el ${nombreDe(datos, "componente", nombres)} está cerrado al encenderla, la placa no corre el programa. Elegí otro pin.`,
+  // Catálogo 2.16.0: texto PROPUESTO, pendiente de aprobación del dueño; el código estructurado es la verdad.
+  // No habla de contactos: la pieza deja el pin en bajo sin que nada se cierre (el Echo del HC-SR04).
+  PIN_ARRANQUE_EN_BAJO: (datos, nombres) =>
+    `El ${nombreDe(datos, "componente", nombres)} deja ${campo(datos, "pin")} en bajo mientras no mide, y si la placa arranca con ese pin en bajo entra en modo de descarga y el programa no corre. Elegí otro pin.`,
   PIN_UART_USB: (datos) => `${campo(datos, "pin")} lo usa el USB: puede interferir con la carga del programa y con el Monitor Serie.`,
   // U-1 (Arduino UNO): texto aprobado por el dueño el 2026-12-04; el código estructurado es la verdad.
   PIN_LED_DE_PLACA: (datos) => `${campo(datos, "pin")} tiene conectado el LED de la placa: como entrada puede leer mal. Elegí otro pin.`,

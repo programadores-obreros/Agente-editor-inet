@@ -76,6 +76,16 @@ export interface TerminalDatos {
    */
   readonly pullUpExterno?: boolean
   /**
+   * Catálogo 2.16.0: el terminal deja el pin de la placa en BAJO mientras la pieza no está haciendo
+   * nada (en reposo), y lo sostiene más fuerte que el pull-up interno de la placa. Es un hecho del
+   * terminal, no del pin: el Echo del HC-SR04 está en bajo mientras no mide, y en el ESP32 su divisor
+   * pone 2 kΩ entre el pin y GND, que le ganan al pull-up de ≈45 kΩ (el pin queda en ≈0,14 V,
+   * CALCULADO). Lo consume SÓLO `evaluarRestriccionesPin`: en un pin `arranqueEnBajoSinPrograma` da
+   * `PIN_ARRANQUE_EN_BAJO`. No dice nada de cómo se configura el pin: el codegen no lo mira (no pone
+   * `INPUT_PULLUP`; eso lo decide `requierePullUpInterno`). Ausente = no se sabe que quede en bajo.
+   */
+  readonly bajoEnReposo?: boolean
+  /**
    * CK-HCSR04: el terminal ENTREGA en alto la tensión del terminal de alimentación de la MISMA
    * pieza que se nombra acá (su `id`). Es un hecho de la pieza: un módulo que se alimenta con
    * 5 V y saca su señal con esa misma tensión. Cuánto es en volts depende de la placa (a qué
@@ -354,7 +364,7 @@ export interface DatosCatalogo {
 // dato de presentación no puede colarse por accidente.
 //
 // ENTRA: ids de tipo, clase, terminales (rol, eléctrica, dirección, requisitos de pin,
-// destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
+// bajoEnReposo, destinoFijo, nivelDeSalida) con su `asignable` derivado, capacidades con magnitud/unidad/rango,
 // requisitos con su `Cantidad`, acciones declaradas, propiedades declaradas, máximo por proyecto,
 // avisos, compatibilidades, placas (pines
 // con capacidades/restricciones/pool, terminales de potencia, destinos de riel, i2c,
@@ -381,6 +391,7 @@ function proyeccionSemanticaTerminal(terminal: TerminalDatos): unknown {
     requierePwm: terminal.requierePwm,
     requierePullUpInterno: terminal.requierePullUpInterno,
     pullUpExterno: terminal.pullUpExterno,
+    bajoEnReposo: terminal.bajoEnReposo,
     nivelDeSalida: terminal.nivelDeSalida,
     destinoFijo: terminal.destinoFijo,
     asignable: derivarAsignable(terminal),
@@ -734,6 +745,8 @@ function severidadStrapping(pin: RegistroPin): "info" | "warning" {
  * - `PIN_ARRANQUE_CON_CONTACTO` (CK-FAMILIA-A) SÍ depende del terminal: sólo dispara si
  *   `terminal.requierePullUpInterno` es `true` Y el pin tiene `arranqueEnBajoSinPrograma`
  *   (hoy, sólo GPIO0 del ESP32, `placas.ts`). Bloquea; el `PIN_STRAPPING` informativo sigue.
+ * - `PIN_ARRANQUE_EN_BAJO` (catálogo 2.16.0): la misma regla para un terminal `bajoEnReposo` que no
+ *   pide pull-up interno (hoy, sólo `hcsr04.echo`). Bloquea igual; otro código, otro texto.
  * - Nunca duplica `CAPACIDAD_PIN_INCOMPATIBLE`: un LED (salida) en GPIO34 ya lo
  *   recibe de `asignarPin`, y como su terminal no declara `requierePullUpInterno`,
  *   esta función no agrega nada más para ese caso.
@@ -816,9 +829,14 @@ export function evaluarRestriccionesPin(terminal: Terminal, pin: RegistroPin): r
   // nunca por número de pin. Una SALIDA en ese pin (un LED) no lo dispara: no declara el dato.
   // `representable`, nunca `rechazo` (ver arriba: un proyecto viejo con un pulsador ahí recarga,
   // pero no queda listo). El `PIN_STRAPPING` informativo de ese pin se sigue emitiendo aparte.
-  if (terminal.requierePullUpInterno && pin.restricciones.includes("arranqueEnBajoSinPrograma")) {
+  // Catálogo 2.16.0 (OK falso hallado el 2026-12-06): no hace falta un contacto para dejar el pin en
+  // bajo al arrancar. Un terminal `bajoEnReposo` (el Echo del HC-SR04, con su divisor a GND) lo deja
+  // así siempre, y la placa tampoco corre el programa. Misma regla, por dato, con su propio código
+  // (`PIN_ARRANQUE_EN_BAJO`): no es un contacto y su texto no puede hablar de uno. Un contacto sigue
+  // dando `PIN_ARRANQUE_CON_CONTACTO`, igual que antes.
+  if ((terminal.requierePullUpInterno || terminal.bajoEnReposo) && pin.restricciones.includes("arranqueEnBajoSinPrograma")) {
     motivos.push({
-      codigo: "PIN_ARRANQUE_CON_CONTACTO",
+      codigo: terminal.requierePullUpInterno ? "PIN_ARRANQUE_CON_CONTACTO" : "PIN_ARRANQUE_EN_BAJO",
       categoria: "tecnica",
       severidad: "blocking",
       clasificacion: "representable",

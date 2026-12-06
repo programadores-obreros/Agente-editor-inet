@@ -127,8 +127,10 @@ test("G4 el pulsador en GPIO2, GPIO12 y GPIO15 conserva lo que daba antes (sólo
 })
 
 test("G5 un proyecto guardado con la 2.9.0 con el pulsador en GPIO0 recarga, conserva createdWith, ve CATALOGO_CAMBIO_DETECTADO y queda NO listo", () => {
-  assert.equal(CATALOGO_FIJADO.anterior.version, "2.9.0")
-  const anterior = CATALOGO_FIJADO.anterior
+  // REESCRITO A PROPÓSITO en el catálogo 2.16.0 (2026-12-06): leía `CATALOGO_FIJADO.anterior`, que
+  // dejó de ser la 2.9.0. La identidad de la 2.9.0 queda literal para que el test siga probando lo
+  // mismo: un proyecto de ANTES del bloqueo de GPIO0.
+  const anterior = Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" })
   const directorio = nuevoDir("gpio0-recarga-290")
   const idProyecto = nuevoIdProyecto("gpio0-recarga-290")
   const servicio = obtenerServicioDeProyecto({ directorio, idProyecto })

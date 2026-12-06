@@ -261,13 +261,17 @@ export const INTERRUPTOR: ComponenteDatos = {
 //   que llevó el DHT11 de «> 2 s» a 3 s). Espera tras el encendido: sin dato en las fuentes, no
 //   se declara.
 // - Rango 2-400 cm y resolución 0,3 cm: lo que declaran los manuales.
+// - Echo `bajoEnReposo` (catálogo 2.16.0): Echo está en bajo mientras el módulo no mide, y en el
+//   ESP32 el divisor pone 2 kΩ entre el pin y GND; contra el pull-up de ≈45 kΩ el pin queda en
+//   3,3 V × 2 / (2 + 45) ≈ 0,14 V (CALCULADO). En GPIO0 eso manda la placa a modo de descarga:
+//   `PIN_ARRANQUE_EN_BAJO`, que bloquea. Trig no lo declara: es una salida de la placa.
 export const HCSR04: ComponenteDatos = {
   id: "hcsr04",
   clase: "sensor",
   terminales: [
     { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
     { id: "trig", rol: "senal", electrica: "digital", direccion: "salida" },
-    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc" },
+    { id: "echo", rol: "senal", electrica: "digital", direccion: "entrada", nivelDeSalida: "vcc", bajoEnReposo: true },
     { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
   ],
   capacidades: [
@@ -501,4 +505,14 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // en ESP32 con un pulsador, un interruptor o una pieza de la familia A en GPIO0 deja de estar listo;
 // se sigue cargando: el motivo es `representable`). El UNO no cambia. Los proyectos 2.9.0 lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.10.0"
+// 2.16.0 — Echo en GPIO0 (OK falso hallado el 2026-12-06, en revisión de tecnia-bot-67): el Echo del
+// HC-SR04 declara `Terminal.bajoEnReposo` (entra al hash) y en un pin `arranqueEnBajoSinPrograma` da
+// `PIN_ARRANQUE_EN_BAJO`, que bloquea. Antes, con Echo en GPIO0 el proyecto quedaba listo con sólo
+// el `PIN_STRAPPING` informativo, aunque la placa arrancaría en modo de descarga (inferido de la
+// hoja del ESP32, no medido). Se salta de la 2.10.0 a
+// la 2.16.0 a propósito: de la 2.11.0 a la 2.15.0 las usan otras ramas. `anterior` es la 2.10.0. No
+// se suma ni se quita ninguna pieza. Cambio MENOR, mismo criterio que 2.10.0: un proyecto en ESP32
+// con Echo en GPIO0 deja de estar listo (se sigue cargando: el motivo es `representable`). El UNO
+// no cambia. Los proyectos 2.10.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo;
+// `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.16.0"

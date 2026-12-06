@@ -299,8 +299,9 @@ test("5. `generabilidad` las lista en ESP32 y no en el UNO, y el motivo del UNO 
 
 // REESCRITO A PROPÓSITO: decía «sigue la 2.9.0 fijada». Las revisiones siguen sin tocar la
 // identidad; el catálogo subió a 2.10.0 por la restricción de GPIO0, que es otro dato.
-test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.10.0, por la restricción de GPIO0, no por ellas)", () => {
-  assert.equal(K.catalogo.version, "2.10.0")
+// Y después a 2.16.0 (2026-12-06) por `bajoEnReposo` del Echo del HC-SR04: tampoco es una revisión.
+test("5b. las revisiones no tocan la identidad del catálogo: es la fijada (2.16.0, por datos del motor, no por ellas)", () => {
+  assert.equal(K.catalogo.version, "2.16.0")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
 })
