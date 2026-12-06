@@ -90,6 +90,9 @@ function foto(cambios = {}) {
   return Object.values(base).filter(Boolean)
 }
 
+/** Una falla al sacar la foto, como la arma `leerProcesosDeWindowsConMotivo` cuando PowerShell no está. */
+const FALLA_ENOENT = { etapa: "no-arranco", codigo: "ENOENT", status: null, senal: null, ms: 7, stderr: "" }
+
 const VACIA = mkdtempSync(join(os.tmpdir(), "tecniabot-carga-windows-"))
 const ctx = { directory: VACIA, agent: "tecnia-bot" }
 
@@ -100,15 +103,16 @@ function herramientas(opciones = {}) {
   // este helper los usaba y el caso «sin la marca» corría, sin avisar, CON la marca).
   const marca = "marca" in opciones ? opciones.marca : W.MARCA_DEL_LANZADOR_EN_WINDOWS
   const procesos = "procesos" in opciones ? opciones.procesos : foto()
-  const { carpeta = VACIA, espia, sinMarcaPor } = opciones
+  const { carpeta = VACIA, espia, sinMarcaPor, falla = FALLA_ENOENT } = opciones
   return {
     plataforma: "win32",
     agenteQueNoPuedeCargar: () => null,
     configuracion: { cwd: () => carpeta, home: VACIA, entorno: {} },
     lanzador: { marca, pid: PID_OPENCODE, ancestros: () => null, marcaCon: () => null },
+    // `procesos: null` es «la foto no se pudo sacar», con el motivo `falla`.
     procesosDeWindows: () => {
       if (espia) espia.veces++
-      return procesos
+      return procesos === null ? { ok: false, falla } : { ok: true, procesos }
     },
     rutaDelLanzadorEnWindows: LANZADOR,
     entornoDelLanzador: { ...ENTORNO, ...(sinMarcaPor ? { TECNIA_SIN_MARCA: sinMarcaPor } : {}) },
@@ -248,12 +252,60 @@ test("la cadena de ancestros: en orden, se corta donde el padre no está, y no s
   assert.deepEqual(W.ancestrosEnWindows(1, ciclo).map((p) => p.pid), [2])
 })
 
-test("la foto no se pudo sacar, no trae este proceso o no dice cuándo arrancó: no se pudo comprobar, no carga", () => {
-  for (const procesos of [null, foto({ opencode: null }), foto({ opencode: { creado: null } }), [...foto(), ...foto().slice(0, 1)]]) {
+test("la foto no trae este proceso, no dice cuándo arrancó o repite un pid: no se pudo comprobar, no carga", () => {
+  for (const procesos of [foto({ opencode: null }), foto({ opencode: { creado: null } }), [...foto(), ...foto().slice(0, 1)]]) {
     const r = porQueNoSePuedeCargar(ctx, herramientas({ procesos }))
     assert.equal(r?.codigo, "SIN_LANZADOR")
     assert.match(r.resultado, /no pude comprobar cómo se abrió OpenCode/)
+    assert.equal(r.lecturaDeProcesos, undefined, "la foto se leyó bien: no hay falla de lectura que contar")
   }
+})
+
+// ── La foto que no se pudo LEER (H5, prueba en placa del 2026-12-06) ─────────────────────
+//
+// POR QUÉ. En Windows 10, en la misma sesión de OpenCode, la primera carga anduvo y unos 20
+// minutos después dos intentos dieron «no pude comprobar cómo se abrió OpenCode» en 7 ms: el
+// PowerShell que saca la foto falló al instante y `leerProcesosDeWindows` devolvía `null` sin
+// decir por qué. Dos huecos: no se podía diagnosticar (corrida por fuera, la consulta tardaba
+// 379 ms y daba bien), y el texto mandaba al docente a «abrir desde el acceso directo», que es
+// de donde lo había abierto. Estos casos piden: el motivo en el rechazo, un texto que diga lo
+// que pasó, ningún OK, y que los otros rechazos (marca, ancestro, lanzador) no cambien. Los
+// de la lectura misma (`leerProcesosDeWindowsConMotivo`) están más abajo, en «Leer la foto».
+// MUTACIONES del H5: 27, sobre una copia fuera del repo, las 27 en rojo — sacar la rama nueva,
+// no mirar la marca, no pasar el motivo (al texto o al resultado), convertir la falla en una
+// foto vacía, no tomar el código / la señal / el tiempo / el error, aceptar salida con error o
+// respuesta ilegible, no tapar cada dato personal, no recortar stderr, y cada pieza del texto.
+
+test("H5: la foto no se pudo leer (ENOENT o EPERM): no carga, dice que no pudo LEER la lista y por qué, y no manda al acceso directo", () => {
+  for (const falla of [FALLA_ENOENT, { etapa: "no-arranco", codigo: "EPERM", status: null, senal: null, ms: 3, stderr: "" }]) {
+    const r = porQueNoSePuedeCargar(ctx, herramientas({ procesos: null, falla }))
+    assert.equal(r?.ok, false)
+    assert.equal(r.codigo, "PROCESOS_ILEGIBLES")
+    assert.match(r.resultado, /^NO SE CARGÓ — No pude leer la lista de procesos de Windows \(motivo: PowerShell no arrancó o lo cortaron, /)
+    assert.ok(r.resultado.includes(falla.codigo), `el código ${falla.codigo} está en el texto`)
+    assert.ok(r.resultado.includes(`a los ${falla.ms} ms`), "cuánto tardó está en el texto")
+    assert.match(r.resultado, /así que no puedo comprobar cómo se abrió Tecnia Bot\. No cargué nada\. Probá de nuevo; si se repite, cerrá Tecnia Bot y abrilo desde el ícono\./)
+    assert.doesNotMatch(r.resultado, /acceso directo/, "no repite la instrucción falsa del H5")
+    // El motivo viaja entero en el resultado de la tool, para diagnosticar después.
+    assert.deepEqual(r.lecturaDeProcesos, falla)
+  }
+})
+
+test("H5: con la foto ilegible, la marca falsa o ausente se rechaza como antes, y la configuración de la carpeta sigue mandando", () => {
+  // Marca con otro valor: el rechazo es por la marca, no por la foto (aunque la foto falle).
+  const otra = porQueNoSePuedeCargar(ctx, herramientas({ marca: "1", procesos: null }))
+  assert.equal(otra?.codigo, "SIN_LANZADOR")
+  assert.match(otra.resultado, /OpenCode no se abrió con el acceso directo de Tecnia Bot, o la revisión de la carpeta no dio limpio/)
+  assert.equal(otra.lecturaDeProcesos, undefined)
+  // Sin marca: ni siquiera se saca la foto.
+  const espia = { veces: 0 }
+  const sin = porQueNoSePuedeCargar(ctx, herramientas({ marca: undefined, procesos: null, espia }))
+  assert.equal(sin?.codigo, "SIN_LANZADOR")
+  assert.equal(espia.veces, 0)
+  // Una configuración en la carpeta que podría aprobar sola: ese texto tiene prioridad, igual que antes.
+  const carpeta = mkdtempSync(join(os.tmpdir(), "tecniabot-carga-windows-h5-"))
+  writeFileSync(join(carpeta, "opencode.json"), "{}")
+  assert.equal(porQueNoSePuedeCargar({ directory: carpeta, agent: "tecnia-bot" }, herramientas({ procesos: null, carpeta }))?.codigo, "CONFIGURACION_DE_PROYECTO")
 })
 
 // ── La línea de comando de OpenCode ───────────────────────────────────────────────────────
@@ -393,6 +445,66 @@ test("la consulta: PowerShell por su ruta entera, no por el PATH, y lo que no sa
     null,
     "no arrancó",
   )
+})
+
+test("H5: la lectura con motivo — ENOENT, EPERM, tiempo agotado, código de salida, respuesta ilegible — nunca da una foto", () => {
+  let t = 0
+  const reloj = () => (t += 5)
+  const casos = [
+    [{ status: null, stdout: "", error: { code: "ENOENT" } }, { etapa: "no-arranco", codigo: "ENOENT", status: null, senal: null }],
+    [{ status: null, stdout: "", error: { code: "EPERM" } }, { etapa: "no-arranco", codigo: "EPERM", status: null, senal: null }],
+    [{ status: null, stdout: JSON_BUENO, signal: "SIGTERM", error: { code: "ETIMEDOUT" } }, { etapa: "no-arranco", codigo: "ETIMEDOUT", status: null, senal: "SIGTERM" }],
+    [
+      { status: 1, stdout: JSON_BUENO, stderr: "Get-CimInstance : Access denied\r\nAt line:4 char:9\r\n+ tercera\r\n+ cuarta" },
+      { etapa: "salio-con-error", codigo: null, status: 1, senal: null, stderr: "Get-CimInstance : Access denied | At line:4 char:9 | + tercera" },
+    ],
+    [{ status: null, stdout: JSON_BUENO, signal: "SIGKILL" }, { etapa: "salio-con-error", codigo: null, status: null, senal: "SIGKILL" }],
+    [{ status: null, stdout: JSON_BUENO }, { etapa: "no-arranco", codigo: null, status: null, senal: null }],
+    [{ status: 0, stdout: "basura" }, { etapa: "respuesta-ilegible", codigo: null, status: 0, senal: null }],
+  ]
+  for (const [respuesta, esperado] of casos) {
+    t = 0
+    const l = W.leerProcesosDeWindowsConMotivo(() => respuesta, {}, reloj)
+    assert.equal(l.ok, false, JSON.stringify(respuesta))
+    assert.equal(l.procesos, undefined)
+    assert.deepEqual(l.falla, { stderr: "", ms: 5, ...esperado }, JSON.stringify(respuesta))
+  }
+  // Si `correr` mismo tira (spawn que no arranca), también: con el código si lo hay, y sin el mensaje (trae rutas).
+  t = 0
+  const tira = W.leerProcesosDeWindowsConMotivo(() => {
+    throw Object.assign(new Error(String.raw`spawn C:\Users\Juan Perez\algo EAGAIN`), { code: "EAGAIN" })
+  }, {}, reloj)
+  assert.deepEqual(tira, { ok: false, falla: { etapa: "no-arranco", codigo: "EAGAIN", status: null, senal: null, ms: 5, stderr: "" } })
+  // Un `code` que no tiene forma de código no se repite.
+  assert.equal(W.leerProcesosDeWindowsConMotivo(() => ({ status: null, stdout: "", error: { code: String.raw`C:\Users\Juan` } }), {}, reloj).falla.codigo, null)
+  // Y la que sale bien sale bien.
+  assert.equal(W.leerProcesosDeWindowsConMotivo(() => ({ status: 0, stdout: JSON_BUENO }), {}, reloj).procesos.length, 2)
+})
+
+test("H5: el motivo no lleva datos personales — ni el usuario, ni la carpeta personal, ni el nombre de la compu", () => {
+  const entorno = { USERNAME: "jperez", USERPROFILE: String.raw`C:\Users\jperez`, COMPUTERNAME: "AULA-07" }
+  const stderr = String.raw`No se encuentra C:\Users\jperez\AppData\x.ps1 en AULA-07 (usuario AULA-07\jperez); también D:\Users\OtraPersona\y y /home/alguien/z`
+  const r = W.recortarStderr(stderr, entorno, "/home/nadie")
+  for (const dato of ["jperez", "AULA-07", "OtraPersona", "alguien"]) assert.ok(!r.includes(dato), `${dato} quedó en «${r}»`)
+  assert.ok(r.includes("<carpeta-personal>") && r.includes("<pc>"), r)
+  // Recortado: tres líneas como mucho, cada una de 160 caracteres como mucho.
+  assert.equal(W.recortarStderr(["a".repeat(500), "b", "c", "d"].join("\n"), {}, "/home/nadie"), `${"a".repeat(160)}… | b | c`)
+  // Y la lectura lo aplica: el stderr que llega al motivo ya viene tapado.
+  const l = W.leerProcesosDeWindowsConMotivo(() => ({ status: 1, stdout: "", stderr }), entorno, () => 0)
+  assert.ok(!l.falla.stderr.includes("jperez"), l.falla.stderr)
+})
+
+test("H5: el texto del motivo nombra el código, la salida, la señal, el tiempo y lo que dijo PowerShell", () => {
+  assert.equal(W.describirFallaDeProcesos(FALLA_ENOENT), "PowerShell no arrancó o lo cortaron, ENOENT, a los 7 ms")
+  assert.equal(
+    W.describirFallaDeProcesos({ etapa: "salio-con-error", codigo: null, status: 1, senal: null, ms: 350, stderr: "Access denied" }),
+    "PowerShell terminó con error, código de salida 1, a los 350 ms; dijo: «Access denied»",
+  )
+  assert.equal(
+    W.describirFallaDeProcesos({ etapa: "no-arranco", codigo: "ETIMEDOUT", status: null, senal: "SIGTERM", ms: 20000, stderr: "" }),
+    "PowerShell no arrancó o lo cortaron, ETIMEDOUT, señal SIGTERM, a los 20000 ms",
+  )
+  assert.equal(W.describirFallaDeProcesos({ etapa: "respuesta-ilegible", codigo: null, status: 0, senal: null, ms: 400, stderr: "" }), "PowerShell contestó algo que no es la lista de procesos, a los 400 ms")
 })
 
 test("la consulta pide lo que se usa: pid, padre, nombre, ruta real, línea y fecha como texto", () => {
