@@ -14,7 +14,9 @@
 //   de prueba, el programa sale por el MISMO backend `pulso-eco` (el driver es el mismo texto);
 // - el HC-SR04 genera lo mismo byte a byte que en c30d705 (la punta de la que sale esta rama),
 //   salvo el hash del catálogo;
-// - el dibujo es el del HC-SR04 porque las patas están en el mismo orden; el nombre dice RCWL-1601.
+// - el dibujo es PROPIO (`pb-rcwl1601`): dice RCWL-1601 y tiene las patas VCC, TRIG, ECHO, GND de
+//   izquierda a derecha, como la foto 4007-07 de Adafruit, cada una con su nombre debajo;
+// - con el divisor puesto de más (Echo a 3,3 V en una lógica de 3,3 V) hay un AVISO que no bloquea.
 //
 // Lo que NO prueba: nada de esto se midió en una pieza real (E1-ECHO-01, FAME-DISPARO-01,
 // FAME-ECO-AUSENTE-01). Tampoco ve un cable que alguien ponga a mano en la protoboard.
@@ -24,6 +26,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
+import vm from "node:vm"
 import { REPO } from "./phase2-helpers.mjs"
 
 const { CONOCIMIENTO_ACTIVO: K } = await import(join(REPO, "opencode/conocimiento/conocimiento-activo.ts"))
@@ -151,12 +154,66 @@ test("NIV-2 ESP32: Echo directo al GPIO deja el proyecto LISTO, sin ningún bloq
   assert.equal(vcc.hasta.potencia.id, "3V3")
 })
 
-test("NIV-3 si alguien le pone el divisor igual, nada se rompe: sigue listo, la vista lo proyecta y (con revisión de prueba) genera", () => {
+test("NIV-3 si alguien le pone el divisor igual, no se bloquea: sigue listo, la vista lo proyecta y (con revisión de prueba) genera", () => {
   const p = proyecto(armado({ extras: ["resistencia", "resistencia"], fin: [conectar(["cmp-0", "echo"], ["cmp-3", "a"]), conectar(["cmp-3", "b"], ["cmp-4", "a"]), regla] }))
   assert.deepEqual(bloqueantes(p), [])
   assert.equal(listo(p), true)
   assert.ok(proyectarVista(p, K.catalogo).componentes.some((c) => c.id === "cmp-4"))
   assert.equal(generarPrograma(p, K, { revisiones: REVISION_DE_PRUEBA }).ok, true)
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════
+// El divisor de más: aviso que no bloquea
+// ════════════════════════════════════════════════════════════════════════════════════
+
+// Decisión del dueño del 2026-12-06, literal: «sí a la 2, que avise sin bloquear, pero que el aviso
+// diga claro que con el divisor puede no medir nada, no sólo medir mal». El número: Echo a 3,3 V
+// por el divisor 1 kΩ / 2 kΩ queda en 2,2 V; el ESP32 lee alto desde 0,75 × VDD = 2,475 V (ESP32
+// Series Datasheet v5.3, Tabla 5-3). El motor no hace esa cuenta: avisa porque el divisor sobra.
+const conDivisor = (opciones = {}) =>
+  armado({ ...opciones, extras: ["resistencia", "resistencia", ...(opciones.extras ?? [])], fin: [conectar(["cmp-0", "echo"], ["cmp-3", "a"]), conectar(["cmp-3", "b"], ["cmp-4", "a"]), regla] })
+const divisorDeMas = (p) => validarProyecto(p, K.catalogo).filter((m) => m.codigo === "ADAPTACION_DE_NIVEL_DE_MAS")
+
+test("AVI-1 RCWL-1601 con el divisor en Echo, en el ESP32: UN aviso (warning, no blocking) con las dos tensiones; el proyecto sigue listo", () => {
+  const p = proyecto(conDivisor())
+  const avisos = divisorDeMas(p)
+  assert.equal(avisos.length, 1)
+  const [m] = avisos
+  assert.equal(m.severidad, "warning", "avisa sin bloquear (decisión 2 del dueño)")
+  assert.equal(m.clasificacion, "representable")
+  assert.equal(m.categoria, "componente")
+  assert.equal(m.entidad.id, "cmp-0")
+  assert.deepEqual(m.datos, { componente: "rcwl1601", requisito: "adaptacion-nivel", terminal: "echo", esperado: "resistencia", cantidad: 2, placa: ESP32, tensionEntregada: 3.3, tensionLogica: 3.3 })
+  assert.equal(listo(p), true)
+})
+
+test("AVI-2 sin aviso cuando el divisor no está entero o no sobra: RCWL-1601 directo, RCWL-1601 con una sola resistencia, HC-SR04 con su divisor en el ESP32", () => {
+  assert.deepEqual(divisorDeMas(proyecto(armado({ fin: [regla] }))), [], "Echo directo: nada que avisar")
+  const una = proyecto(armado({ extras: ["resistencia"], fin: [conectar(["cmp-0", "echo"], ["cmp-3", "a"]), regla] }))
+  assert.deepEqual(divisorDeMas(una), [], "una resistencia sola no es el divisor")
+  const hc = proyecto(conDivisor({ tipo: "hcsr04" }))
+  assert.deepEqual(divisorDeMas(hc), [], "en el clásico el divisor hace falta: no sobra")
+  assert.deepEqual(bloqueantes(hc), [])
+})
+
+test("AVI-3 por dato, no por id: una pieza sintética con el mismo requisito y Echo al riel de 3,3 V avisa igual; con Echo al de 5 V, no (le hace falta)", () => {
+  const base = { ...RCWL1601, id: "eco-sintetico" }
+  const conVcc = (destino) => ({ ...base, terminales: base.terminales.map((t) => (t.id === "vcc" ? { ...t, destinoFijo: destino } : t)) })
+  for (const [destino, esperado] of [["V3", 1], ["V5", 0]]) {
+    const catalogo = construirCatalogo({ version: "9.9.9", componentes: [...COMPONENTES_CATALOGO_MINIMO, conVcc(destino)], placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex)
+    const p = proyecto(conDivisor({ tipo: "eco-sintetico" }), catalogo)
+    assert.equal(validarProyecto(p, catalogo).filter((m) => m.codigo === "ADAPTACION_DE_NIVEL_DE_MAS").length, esperado, destino)
+  }
+})
+
+test("AVI-4 el texto (PROPUESTO) dice que puede NO MEDIR NADA, no sólo medir mal, y qué hacer", () => {
+  const p = proyecto(conDivisor())
+  const m = proyectarVista(p, K.catalogo).motivos.find((x) => x.codigo === "ADAPTACION_DE_NIVEL_DE_MAS")
+  assert.equal(
+    m.explicacion,
+    "El Sensor ultrasónico RCWL-1601 (3,3 V) ya trabaja a 3,3 V y no lleva divisor en echo. Con el divisor, la señal puede quedar tan baja que la placa no la vea, y el sensor no mida nada. Sacá las dos resistencias y uní echo directo al pin.",
+  )
+  assert.match(m.explicacion, /no mida nada/)
 })
 
 // ════════════════════════════════════════════════════════════════════════════════════
@@ -277,17 +334,82 @@ test("REG-1 el HC-SR04 genera EXACTAMENTE lo que generaba en c30d705, salvo el h
 // Dibujo y palabras
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("VIS-1 el dibujo es el del HC-SR04 con las patas en el MISMO orden que la placa real (Vcc, Trig, Echo, Gnd); el nombre dice RCWL-1601 y 3,3 V", () => {
-  assert.equal(ELEMENTO_WOKWI_POR_TIPO.rcwl1601, "wokwi-hc-sr04")
+// Reescrito a propósito el 2026-12-06. Antes fijaba el dibujo prestado del HC-SR04 (`wokwi-hc-sr04`),
+// que dice «HC-SR04» y tiene el cristal del clásico. Decisión del dueño, literal: «Del RCWL-1601: (a)
+// en la 1, dibujo propio que diga RCWL-1601». El HC-SR04 sigue con el suyo.
+test("VIS-1 se dibuja con `pb-rcwl1601` (pieza propia, ya no el dibujo del HC-SR04), con un ancla VERIFICADA por pata; el HC-SR04 sigue con `wokwi-hc-sr04`", () => {
+  assert.equal(ELEMENTO_WOKWI_POR_TIPO.rcwl1601, "pb-rcwl1601")
+  assert.equal(ELEMENTO_WOKWI_POR_TIPO.hcsr04, "wokwi-hc-sr04", "el clásico no cambia de dibujo")
   const anclas = K.tipoComponente("rcwl1601").terminales.map((t) => TERMINAL_WOKWI_POR_TIPO.rcwl1601[t.id])
-  assert.deepEqual(anclas, PINES_VERIFICADOS_WOKWI["wokwi-hc-sr04"], "el orden de las patas del dibujo es el de la pieza")
+  assert.deepEqual(anclas, PINES_VERIFICADOS_WOKWI["pb-rcwl1601"], "el orden de las patas del dibujo es el de la pieza")
   assert.deepEqual(anclas, ["VCC", "TRIG", "ECHO", "GND"])
+  const r = K.representacionWokwi("componente", "rcwl1601")
+  assert.equal(r.elemento, "pb-rcwl1601")
+  assert.equal(r.assetId, "tecnia-piezas-propias")
+  assert.equal(K.representacionWokwi("componente", "hcsr04").elemento, "wokwi-hc-sr04")
   assert.equal(K.nombre("componente", "rcwl1601"), "Sensor ultrasónico RCWL-1601 (3,3 V)")
   assert.equal(K.etiquetaDeTerminal("rcwl1601", "vcc"), "VCC (3,3 V)")
   for (const t of ["trig", "echo", "gnd"]) assert.equal(K.etiquetaDeTerminal("rcwl1601", t), K.etiquetaDeTerminal("hcsr04", t))
   const c = proyectarVista(proyecto(armado()), K.catalogo).componentes.find((x) => x.id === "cmp-0")
   assert.equal(c.nombre, "Sensor ultrasónico RCWL-1601 (3,3 V)")
-  assert.equal(c.elementoWokwi, "wokwi-hc-sr04")
+  assert.equal(c.elementoWokwi, "pb-rcwl1601")
+})
+
+/** Corre piezas-tecnia.js con un customElements postizo y devuelve `pb-rcwl1601` dibujado. */
+function rcwlDibujado() {
+  const registro = new Map()
+  const contexto = { customElements: { get: (n) => registro.get(n), define: (n, c) => registro.set(n, c) }, HTMLElement: class {} }
+  vm.createContext(contexto)
+  vm.runInContext(readFileSync(join(REPO, "opencode/tecniabot-web/piezas-tecnia.js"), "utf8"), contexto, { filename: "piezas-tecnia.js" })
+  const Pieza = registro.get("pb-rcwl1601")
+  assert.ok(Pieza, "piezas-tecnia.js no define pb-rcwl1601")
+  const el = new Pieza()
+  el.style = {}
+  el.connectedCallback()
+  return el
+}
+
+// El orden de las patas es lo que un alumno copia. Fuente: foto de Adafruit 4007-07 («Top view», la
+// placa de frente con las patas abajo), serigrafía de izquierda a derecha «Vcc», «Trig», «Echo», «Gnd».
+// Lo que se mide es la x de cada ancla, no el orden de la lista: una lista en orden con las x cruzadas
+// dibujaría las patas cambiadas.
+test("VIS-1b de izquierda a derecha, las anclas de `pb-rcwl1601` son VCC, TRIG, ECHO, GND (foto 4007-07), cada una sobre la punta de una pata y con su nombre escrito debajo; el rótulo dice RCWL-1601", () => {
+  const el = rcwlDibujado()
+  const pines = Array.from(el.pinInfo)
+  const porX = [...pines].sort((a, b) => a.x - b.x).map((p) => p.name)
+  assert.deepEqual(porX, ["VCC", "TRIG", "ECHO", "GND"], "el orden de las patas en el dibujo no es el de la placa real")
+  assert.deepEqual(pines.map((p) => p.name), PINES_VERIFICADOS_WOKWI["pb-rcwl1601"])
+  const svg = el.innerHTML
+  assert.match(svg, /<svg width="140" height="112" viewBox="0 0 140 112"/, "SVG 1:1: pinInfo en píxeles desde el borde")
+  const textos = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
+  for (const p of pines) {
+    assert.match(svg, new RegExp(`<circle cx="${p.x}" cy="${p.y}" r="3"`), `el pin ${p.name} no es la punta de una pata dibujada`)
+    // La etiqueta visible: un <text> con el nombre de la pata, a la misma x y DEBAJO de la punta.
+    const rotulo = textos.filter((m) => m[3] === p.name)
+    assert.equal(rotulo.length, 1, `la pata ${p.name} no tiene su nombre escrito una vez en el dibujo`)
+    assert.equal(Number(rotulo[0][1]), p.x, `el nombre ${p.name} no está debajo de su pata`)
+    assert.ok(Number(rotulo[0][2]) > p.y, `el nombre ${p.name} no está debajo de la punta`)
+  }
+  // El rótulo de la pieza: una sola vez, arriba de las patas y en letra más grande que sus nombres.
+  const rotuloPieza = textos.filter((m) => m[3] === "RCWL-1601")
+  assert.equal(rotuloPieza.length, 1, "el dibujo no dice RCWL-1601")
+  assert.ok(Number(rotuloPieza[0][2]) < Math.min(...pines.map((p) => p.y)), "el rótulo RCWL-1601 no está arriba")
+  assert.match(rotuloPieza[0][0], /font-size="9" font-weight="bold"/, "el rótulo RCWL-1601 no se destaca")
+  assert.doesNotMatch(svg, /HC-SR04/, "el dibujo propio no puede decir HC-SR04")
+})
+
+test("VIS-1c el pinInfo que leyó Chromium real (2026-12-06, dx = dy = 0) queda fijado acá y coincide con el archivo", () => {
+  // Leído con `chromium --headless=new --dump-dom` (Chromium 153.0.8010.52) contra una página que carga
+  // piezas-tecnia.js (sha256 del archivo = el de `procedencia.ts`) y vuelca `el.pinInfo`; el <svg>
+  // arranca en el borde del elemento (dx = dy = 0). Si el dibujo cambia, este literal se vuelve a leer
+  // en el navegador, no se edita a mano.
+  const leidoEnChromium = [
+    { name: "VCC", x: 31, y: 92, signals: [{ type: "power", signal: "VCC" }] },
+    { name: "TRIG", x: 57, y: 92, signals: [] },
+    { name: "ECHO", x: 83, y: 92, signals: [] },
+    { name: "GND", x: 109, y: 92, signals: [{ type: "power", signal: "GND" }] },
+  ]
+  assert.deepEqual(JSON.parse(JSON.stringify(rcwlDibujado().pinInfo)), leidoEnChromium)
 })
 
 test("ADM-1 admitido en todo menos en lo eléctrico: la única falta es la revisión humana; con la de prueba, entra", () => {
