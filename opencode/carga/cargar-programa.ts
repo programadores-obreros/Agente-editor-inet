@@ -36,7 +36,7 @@ import { compararHuellas, hashearArchivos, type HuellaDeArtefacto } from "./arte
 import { argvDeCargaCompilando, lanzarCarga } from "./ejecutar.ts"
 import { leerSalidaEsptool, TEXTO_CARGA_SIN_VERIFICAR, veredictoDeCarga } from "./esptool.ts"
 import { descubrir, elegirPuerto, hashDePlacaFisica, mismaIdentidad, type PlacaDetectada } from "./identidad.ts"
-import { consejoSegunElLanzador, leerProcesosDeWindows, porQueNoVieneDelLanzadorEnWindows, rutaDelLanzadorEnWindows, soloElPrograma, type ProcesoWindows } from "./procesos-windows.ts"
+import { consejoSegunElLanzador, describirFallaDeProcesos, leerProcesosDeWindowsConMotivo, MARCA_DEL_LANZADOR_EN_WINDOWS, porQueNoVieneDelLanzadorEnWindows, rutaDelLanzadorEnWindows, soloElPrograma, type FallaAlLeerProcesos, type LecturaDeProcesosDeWindows, type ProcesoWindows } from "./procesos-windows.ts"
 import { CODIGO_CANCELADO, CODIGO_NO_LANZADO, CODIGO_TIMEOUT, describirDuracion, ErrorDeCarga, recortarSalida, timeoutCarga, traducirError, type Run, type RunResult } from "./proceso.ts"
 import { reservarPuerto } from "./puertos.ts"
 import { guardarBanco, leerBanco, leerCargasGlobal, type Banco } from "./registro.ts"
@@ -81,8 +81,8 @@ export interface HerramientasDeCarga {
   readonly lanzador?: Lanzamiento
   /** En qué sistema corre. En producción, `process.platform`; los tests la inyectan. */
   readonly plataforma?: string
-  /** Sólo Windows: la foto de procesos (quién abrió a quién y con qué línea). En producción, `leerProcesosDeWindows`; los tests la inyectan. */
-  readonly procesosDeWindows?: () => readonly ProcesoWindows[] | null
+  /** Sólo Windows: la foto de procesos (quién abrió a quién y con qué línea), o por qué no se pudo sacar. En producción, `leerProcesosDeWindowsConMotivo`; los tests la inyectan. */
+  readonly procesosDeWindows?: () => LecturaDeProcesosDeWindows | Promise<LecturaDeProcesosDeWindows>
   /** Sólo Windows: de dónde se lee `TECNIA_SIN_MARCA`. En producción, `process.env`; los tests lo inyectan. */
   readonly entornoDelLanzador?: NodeJS.ProcessEnv
   /** Sólo Windows: dónde está el lanzador instalado. En producción, `rutaDelLanzadorEnWindows()`; los tests la inyectan. */
@@ -540,8 +540,12 @@ export function porQueNoVieneDelLanzador(l: Lanzamiento): string | null {
   return suya === l.marca ? null : "la marca del lanzador no corresponde a este OpenCode"
 }
 
-/** Pasos 1 y 2. `null` si se puede seguir. Va ANTES de abrir el proyecto. */
-export function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<HerramientasDeCarga, "agenteQueNoPuedeCargar" | "lineaDeComando" | "configuracion" | "lanzador" | "plataforma" | "procesosDeWindows" | "rutaDelLanzadorEnWindows" | "entornoDelLanzador">): ResultadoDeCarga | null {
+/**
+ * Pasos 1 y 2. `null` si se puede seguir. Va ANTES de abrir el proyecto. Es asincrónica por
+ * Windows: la foto de procesos sale de PowerShell con un `spawn` y un tope propio, no con
+ * `spawnSync` (oven-sh/bun#33932, ver `correr-con-tope.ts`).
+ */
+export async function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<HerramientasDeCarga, "agenteQueNoPuedeCargar" | "lineaDeComando" | "configuracion" | "lanzador" | "plataforma" | "procesosDeWindows" | "rutaDelLanzadorEnWindows" | "entornoDelLanzador">): Promise<ResultadoDeCarga | null> {
   // LA PLATAFORMA, ANTES QUE EL LANZADOR. Esta carga está habilitada en Linux y en Windows; el
   // lanzador `tecnia-bot` sólo lo instala install.sh. Mirando primero el lanzador, en Mac la
   // respuesta era siempre SIN_LANZADOR: «cerrá OpenCode y abrí Tecnia Bot escribiendo
@@ -568,9 +572,14 @@ export function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<Herramientas
   const lanzador = h.lanzador ?? LANZAMIENTO_REAL
   // En Windows las dos comprobaciones (lanzador y línea de comando) salen de UNA foto de procesos.
   let procesos: readonly ProcesoWindows[] | null = null
+  let fallaDeLaFoto: FallaAlLeerProcesos | null = null
   if (plataforma === "win32") {
     // La marca es barata y la foto no (arranca PowerShell): sin marca no hace falta sacarla.
-    if (lanzador.marca !== undefined) procesos = (h.procesosDeWindows ?? leerProcesosDeWindows)()
+    if (lanzador.marca !== undefined) {
+      const lectura = await (h.procesosDeWindows ?? leerProcesosDeWindowsConMotivo)()
+      if (lectura.ok) procesos = lectura.procesos
+      else fallaDeLaFoto = lectura.falla
+    }
     const sinLanzadorEnWindows = porQueNoVieneDelLanzadorEnWindows({ marca: lanzador.marca, pid: lanzador.pid, procesos, rutaDelLanzador: h.rutaDelLanzadorEnWindows ?? rutaDelLanzadorEnWindows(), entorno: h.entornoDelLanzador })
     if (sinLanzadorEnWindows) {
       // El lanzador de Windows abre igual cuando su revisión no da limpio (sin la marca). Si la
@@ -589,6 +598,18 @@ export function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<Herramientas
       // archivo de la revisión). Lo cuenta en `TECNIA_SIN_MARCA`; sólo cambia el consejo.
       const consejo = lanzador.marca === undefined ? consejoSegunElLanzador((h.entornoDelLanzador ?? process.env).TECNIA_SIN_MARCA) : null
       if (consejo) return no("SIN_LANZADOR", `NO SE CARGÓ — Tecnia Bot se abrió sin poder revisar la carpeta, y sin esa revisión no se carga a la placa. ${consejo} Todo lo demás (explicar, armar el proyecto, compilar) funciona igual.`)
+      // LO QUE FALLÓ FUE LEER LA LISTA DE PROCESOS, no la marca (que está y es la buena) ni el
+      // lanzador. H5, 2026-12-06: con el texto de abajo el docente leía «abrí desde el acceso
+      // directo», que es de donde lo había abierto. Acá se dice lo que pasó y por qué, y el
+      // motivo viaja en el resultado de la tool (`lecturaDeProcesos`) para diagnosticarlo.
+      if (fallaDeLaFoto && lanzador.marca === MARCA_DEL_LANZADOR_EN_WINDOWS) {
+        return no(
+          "PROCESOS_ILEGIBLES",
+          `NO SE CARGÓ — No pude leer la lista de procesos de Windows (motivo: ${describirFallaDeProcesos(fallaDeLaFoto)}), así que no puedo comprobar cómo se abrió Tecnia Bot. ` +
+            "No cargué nada. Probá de nuevo; si se repite, cerrá Tecnia Bot y abrilo desde el ícono. Todo lo demás (explicar, armar el proyecto, compilar) funciona igual.",
+          { lecturaDeProcesos: fallaDeLaFoto },
+        )
+      }
       return no(
         "SIN_LANZADOR",
         `NO SE CARGÓ — ${sinLanzadorEnWindows}. Para cargar a la placa, cerrá esta ventana y abrí Tecnia Bot desde su acceso directo (el ícono del escritorio o del menú inicio): ` +

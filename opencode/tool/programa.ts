@@ -330,7 +330,7 @@ export async function ejecutarPrograma(
     }
     // `cargar`, pasos 1 y 2 (agente y aprobación automática): antes de abrir nada.
     if (args.accion === "cargar") {
-      const noSePuede = porQueNoSePuedeCargar(ctx, herramientas)
+      const noSePuede = await porQueNoSePuedeCargar(ctx, herramientas)
       if (noSePuede) return comoCarga(noSePuede)
     }
     const idProyecto = args.idProyecto?.trim() || ID_PROYECTO_DEFAULT

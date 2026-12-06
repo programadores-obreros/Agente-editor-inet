@@ -59,9 +59,9 @@ function herramientas({ plataforma, conLanzador }) {
 const ctx = { directory: VACIA, agent: "tecnia-bot" }
 
 for (const [plataforma, nombre] of [["darwin", "macOS"]]) {
-  test(`${nombre}: dice que la carga del programa generado es sólo en Linux, y no manda a abrir con tecnia-bot`, () => {
+  test(`${nombre}: dice que la carga del programa generado es sólo en Linux, y no manda a abrir con tecnia-bot`, async () => {
     // En esas plataformas nunca hay lanzador: es el caso real.
-    const r = porQueNoSePuedeCargar(ctx, herramientas({ plataforma, conLanzador: false }))
+    const r = await porQueNoSePuedeCargar(ctx, herramientas({ plataforma, conLanzador: false }))
     assert.ok(r, "en una plataforma no habilitada tiene que rechazar")
     assert.equal(r.ok, false)
     assert.equal(r.codigo, "PLATAFORMA_NO_HABILITADA", `contestó ${r.codigo}: ${r.resultado}`)
@@ -78,20 +78,20 @@ for (const [plataforma, nombre] of [["darwin", "macOS"]]) {
   })
 }
 
-test("en Linux nada cambia: sin el lanzador sigue siendo SIN_LANZADOR, con la instrucción de abrir con tecnia-bot", () => {
-  const r = porQueNoSePuedeCargar(ctx, herramientas({ plataforma: "linux", conLanzador: false }))
+test("en Linux nada cambia: sin el lanzador sigue siendo SIN_LANZADOR, con la instrucción de abrir con tecnia-bot", async () => {
+  const r = await porQueNoSePuedeCargar(ctx, herramientas({ plataforma: "linux", conLanzador: false }))
   assert.equal(r?.codigo, "SIN_LANZADOR")
   assert.match(r.resultado, /escribiendo `tecnia-bot`/)
 })
 
-test("en Linux, abierto con el lanzador y sin nada raro, el gate deja seguir", () => {
-  assert.equal(porQueNoSePuedeCargar(ctx, herramientas({ plataforma: "linux", conLanzador: true })), null)
+test("en Linux, abierto con el lanzador y sin nada raro, el gate deja seguir", async () => {
+  assert.equal(await porQueNoSePuedeCargar(ctx, herramientas({ plataforma: "linux", conLanzador: true })), null)
 })
 
-test("sin inyectar la plataforma se usa la de la máquina", () => {
+test("sin inyectar la plataforma se usa la de la máquina", async () => {
   // Este test corre en Linux en el CI y en desarrollo: tiene que dar lo mismo que pedirlo explícito.
   const h = herramientas({ plataforma: "linux", conLanzador: false })
   delete h.plataforma
-  const r = porQueNoSePuedeCargar(ctx, h)
+  const r = await porQueNoSePuedeCargar(ctx, h)
   assert.equal(r?.codigo, process.platform === "linux" || process.platform === "win32" ? "SIN_LANZADOR" : "PLATAFORMA_NO_HABILITADA")
 })

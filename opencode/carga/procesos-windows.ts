@@ -32,9 +32,9 @@
 // padre muere; ese número puede tocarle después a un proceso cualquiera. Un "padre" que arrancó
 // DESPUÉS que su hijo no es su padre: ahí se corta la cadena (`ancestrosEnWindows`).
 //
-// Este módulo importa sólo `node:`.
+// Este módulo importa sólo `node:` y `correr-con-tope.ts` (que importa sólo `node:`).
 
-import { spawnSync } from "node:child_process"
+import { correrConTope, type ResultadoDeComando } from "./correr-con-tope.ts"
 import { homedir } from "node:os"
 import { win32 } from "node:path"
 
@@ -103,8 +103,11 @@ export function interpretarProcesos(texto: string): ProcesoWindows[] | null {
   return salida
 }
 
-/** Cómo se corre PowerShell. Inyectable para probar sin Windows. */
-export type CorrerPowerShell = (ejecutable: string, args: string[]) => { status: number | null; stdout: string }
+/** Lo que contesta `CorrerPowerShell`. `stderr`, `signal` y `error` son opcionales: sólo sirven para contar POR QUÉ falló (ver `FallaAlLeerProcesos`). */
+export type RespuestaDePowerShell = { status: number | null; stdout: string; stderr?: string; signal?: string | null; error?: { code?: unknown } | null }
+
+/** Cómo se corre PowerShell. Inyectable para probar sin Windows; puede contestar en el acto o con una promesa. */
+export type CorrerPowerShell = (ejecutable: string, args: string[]) => RespuestaDePowerShell | Promise<RespuestaDePowerShell>
 
 /** La carpeta de Windows según el entorno (`SystemRoot`), o `C:\Windows` si no es una ruta. */
 export function raizDeWindows(entorno: NodeJS.ProcessEnv = process.env): string {
@@ -126,25 +129,135 @@ export function rutaDePowerShell(entorno: NodeJS.ProcessEnv = process.env): stri
   return win32.join(raizDeWindows(entorno), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
-const correrDeVerdad: CorrerPowerShell = (ejecutable, args) => {
-  const r = spawnSync(ejecutable, args, { encoding: "utf8", timeout: 20_000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
-  return { status: r.status, stdout: typeof r.stdout === "string" ? r.stdout : "" }
+/** Cuánto se le da a PowerShell para sacar la foto. Medido: 287 ms para todos los procesos, más el arranque. */
+export const TOPE_DE_LA_FOTO_MS = 20_000
+
+/*
+ * NO ES `spawnSync`, A PROPÓSITO. Con `spawnSync` y `timeout: 20000` en OpenCode 1.18.18
+ * sobre Windows 10 (H5, 2026-12-06) sólo andaba la primera carga de cada sesión: las siguientes
+ * daban `status` null en 8 ms, y la misma consulta por SSH tardaba 287 ms. Causa probable (de
+ * nuevo: INFERIDA del síntoma): el bug de Bun 1.3.2–1.3.14 en Windows
+ * https://github.com/oven-sh/bun/issues/33932 (arreglado en Bun 1.4.0), en el que el timer del
+ * `timeout` de `spawnSync` vence en el acto si desde el `spawnSync` anterior pasó más tiempo que
+ * ese `timeout`. El detalle, en `correr-con-tope.ts`. No volver a `spawnSync`.
+ */
+const correrDeVerdad: CorrerPowerShell = (ejecutable, args): Promise<ResultadoDeComando> =>
+  correrConTope(ejecutable, args, { topeMs: TOPE_DE_LA_FOTO_MS, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
+
+/*
+ * POR QUÉ SE GUARDA EL MOTIVO (H5, prueba en placa del 2026-12-06, Windows 10). En la misma
+ * sesión de OpenCode la primera carga anduvo y, unos 20 minutos después, dos intentos dieron
+ * «no pude comprobar cómo se abrió OpenCode» en 7 ms: la foto de procesos falló al instante,
+ * con `status` null. Corrida por fuera, la misma consulta tardó 379 ms y dio bien. La causa no
+ * se pudo saber porque esta función devolvía `null` sin decir por qué; y el texto al docente le
+ * decía «abrí desde el acceso directo», que es de donde lo había abierto: una instrucción falsa.
+ * Ahora la falla trae lo que Node y PowerShell dijeron, para diagnosticar la próxima vez.
+ */
+
+/** Por qué no se pudo sacar la foto. Sin datos personales: ni la línea de comando ni rutas con el usuario. */
+export interface FallaAlLeerProcesos {
+  /** `no-arranco`: el proceso no se pudo lanzar o lo cortó Node; `salio-con-error`: terminó con código ≠ 0 o por una señal; `respuesta-ilegible`: terminó bien pero no contestó una lista de procesos. */
+  readonly etapa: "no-arranco" | "salio-con-error" | "respuesta-ilegible"
+  /** `error.code` de Node (ENOENT, EPERM, EAGAIN, ETIMEDOUT, ENOBUFS…), o `null`. */
+  readonly codigo: string | null
+  readonly status: number | null
+  readonly senal: string | null
+  /** Cuánto tardó, en milisegundos enteros. */
+  readonly ms: number
+  /** Las primeras líneas de stderr, recortadas y sin el usuario. Vacío si no dijo nada. */
+  readonly stderr: string
+}
+
+export type LecturaDeProcesosDeWindows = { readonly ok: true; readonly procesos: ProcesoWindows[] } | { readonly ok: false; readonly falla: FallaAlLeerProcesos }
+
+const MAX_LINEAS_DE_STDERR = 3
+const MAX_LARGO_DE_LINEA = 160
+
+const escaparRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+/**
+ * Las primeras líneas de stderr, sin datos personales. Se tapa el usuario en las rutas
+ * `X:\Users\<algo>` (y `/home/<algo>`), la carpeta personal, y los valores de `USERNAME`,
+ * `USERPROFILE` y `COMPUTERNAME`. Pura.
+ */
+export function recortarStderr(texto: string, entorno: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  let t = texto
+  const literales: [string | undefined, string][] = [
+    [entorno.USERPROFILE, "<carpeta-personal>"],
+    [home, "<carpeta-personal>"],
+    [entorno.USERNAME, "<u>"],
+    [entorno.COMPUTERNAME, "<pc>"],
+  ]
+  for (const [valor, tapa] of literales) {
+    if (typeof valor === "string" && valor.trim().length >= 2) t = t.replace(new RegExp(escaparRegExp(valor.trim()), "gi"), tapa)
+  }
+  t = t.replace(/([A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+)[^\\/\s"'<>]+/gi, "$1<u>").replace(/(\/home\/)[^/\s"'<>]+/g, "$1<u>")
+  return t
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "")
+    .slice(0, MAX_LINEAS_DE_STDERR)
+    .map((l) => (l.length > MAX_LARGO_DE_LINEA ? `${l.slice(0, MAX_LARGO_DE_LINEA)}…` : l))
+    .join(" | ")
+}
+
+/** `error.code` sólo si tiene forma de código (`ENOENT`); cualquier otra cosa no se repite. */
+const codigoDeError = (e: unknown): string | null => {
+  const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined
+  return typeof code === "string" && /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? code : null
+}
+
+/** La falla en una frase corta para el texto al docente (y para quien diagnostique). Pura. */
+export function describirFallaDeProcesos(f: FallaAlLeerProcesos): string {
+  const partes: string[] = []
+  if (f.etapa === "no-arranco") partes.push("PowerShell no arrancó o lo cortaron")
+  else if (f.etapa === "salio-con-error") partes.push("PowerShell terminó con error")
+  else partes.push("PowerShell contestó algo que no es la lista de procesos")
+  if (f.codigo) partes.push(f.codigo)
+  if (f.status !== null && f.status !== 0) partes.push(`código de salida ${f.status}`)
+  if (f.senal) partes.push(`señal ${f.senal}`)
+  partes.push(`a los ${f.ms} ms`)
+  let texto = partes.join(", ")
+  if (f.stderr) texto += `; dijo: «${f.stderr}»`
+  return texto
 }
 
 /**
- * Los procesos del sistema, ahora. `null` si no se pudo saber (PowerShell no arrancó, lo frenó
- * una política, tardó de más, contestó otra cosa): quien llama tiene que fallar cerrado.
- * La consulta va con `-EncodedCommand` para no depender de cómo cada shell trata las comillas.
+ * Los procesos del sistema, ahora, o POR QUÉ no se pudo saber (PowerShell no arrancó, lo frenó
+ * una política, tardó de más, contestó otra cosa): con `ok: false` quien llama tiene que fallar
+ * cerrado. La consulta va con `-EncodedCommand` para no depender de cómo cada shell trata las
+ * comillas.
  */
-export function leerProcesosDeWindows(correr: CorrerPowerShell = correrDeVerdad, entorno: NodeJS.ProcessEnv = process.env): ProcesoWindows[] | null {
+export async function leerProcesosDeWindowsConMotivo(
+  correr: CorrerPowerShell = correrDeVerdad,
+  entorno: NodeJS.ProcessEnv = process.env,
+  reloj: () => number = () => performance.now(),
+): Promise<LecturaDeProcesosDeWindows> {
+  const inicio = reloj()
+  const ms = () => Math.max(0, Math.round(reloj() - inicio))
+  const falla = (etapa: FallaAlLeerProcesos["etapa"], codigo: string | null, status: number | null, senal: string | null, stderr: unknown): LecturaDeProcesosDeWindows => ({
+    ok: false,
+    falla: { etapa, codigo, status, senal, ms: ms(), stderr: typeof stderr === "string" ? recortarStderr(stderr, entorno) : "" },
+  })
+  let r: RespuestaDePowerShell
   try {
     const codificada = Buffer.from(CONSULTA_DE_PROCESOS, "utf16le").toString("base64")
-    const r = correr(rutaDePowerShell(entorno), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificada])
-    if (r.status !== 0) return null
-    return interpretarProcesos(r.stdout)
-  } catch {
-    return null
+    r = await correr(rutaDePowerShell(entorno), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificada])
+  } catch (error) {
+    return falla("no-arranco", codigoDeError(error), null, null, "")
   }
+  const senal = typeof r.signal === "string" && r.signal !== "" ? r.signal : null
+  if (r.error) return falla("no-arranco", codigoDeError(r.error), r.status, senal, r.stderr)
+  if (r.status !== 0) return falla(r.status === null && senal === null ? "no-arranco" : "salio-con-error", null, r.status, senal, r.stderr)
+  const procesos = interpretarProcesos(r.stdout)
+  if (procesos === null) return falla("respuesta-ilegible", null, r.status, senal, r.stderr)
+  return { ok: true, procesos }
+}
+
+/** Lo mismo, sin el motivo: `null` si no se pudo saber. La usa el corte de cargas (`arbol.ts`). */
+export async function leerProcesosDeWindows(correr: CorrerPowerShell = correrDeVerdad, entorno: NodeJS.ProcessEnv = process.env): Promise<ProcesoWindows[] | null> {
+  const l = await leerProcesosDeWindowsConMotivo(correr, entorno)
+  return l.ok ? l.procesos : null
 }
 
 /**

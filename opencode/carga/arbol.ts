@@ -35,8 +35,12 @@
 //
 // En Linux la foto sale de `/proc/*/stat` (sin lanzar nada); en otros Unix de
 // `ps -A -o pid=,ppid=,stat=`; en Windows se usa `taskkill /PID <pid> /T /F`. Los comandos
-// auxiliares van con argv FIJO (sólo el pid, que es un número), por `spawnSync` de Node y
-// NUNCA por `run()`: no son una carga y no pasan por la guardia.
+// auxiliares van con argv FIJO (sólo el pid, que es un número) y NUNCA por `run()`: no son una
+// carga y no pasan por la guardia. `ps` (sólo otros Unix) va por `spawnSync`; en Windows,
+// `taskkill` y la foto van por `correrConTope` (`spawn` + `setTimeout` propio) y NO por
+// `spawnSync` con `timeout`: en Bun 1.3.2–1.3.14 sobre Windows ese timer puede vencer en el acto
+// después de un rato quieto (oven-sh/bun#33932; ver `correr-con-tope.ts`), y el corte de una
+// carga diría «no pude confirmar» sin haber esperado nada.
 //
 // LÍMITES QUE NO SE ESCONDEN.
 //   - Un zombi (`Z`) cuenta como muerto: ya no ejecuta nada.
@@ -51,15 +55,18 @@
 //     `esptool` hacen eso; cerrarlo del todo pide grupos de procesos o cgroups, que no se
 //     pueden probar acá. Por eso el mensaje dice lo que se comprobó, no "no quedó nada".
 //
-// Este módulo importa sólo `node:`.
+// Este módulo importa sólo `node:` y módulos de `carga/` que importan sólo `node:`.
 
 import { spawnSync } from "node:child_process"
+import { correrConTope } from "./correr-con-tope.ts"
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs"
 import { basename, isAbsolute, relative } from "node:path"
-import { leerProcesosDeWindows } from "./procesos-windows.ts"
+import { leerProcesosDeWindows, type ProcesoWindows } from "./procesos-windows.ts"
 
 /** Cuánto se espera después de SIGKILL antes de declarar que NO se pudo confirmar. */
 export const TOPE_KILL_MS = 2_000
+/** Sólo Windows: cuánto se espera a `taskkill /T /F` antes de declarar que no se pudo confirmar. */
+const TOPE_TASKKILL_MS = 10_000
 /** Cuántas veces se vuelve a enumerar el árbol congelado buscando el punto fijo. */
 const VUELTAS_PUNTO_FIJO = 5
 /** Cuántas veces se barre por la carpeta privada y la marca (matar y volver a mirar). */
@@ -98,15 +105,15 @@ export interface ConMarca {
 /** Lo que el algoritmo necesita del sistema. Inyectable para probar los caminos raros. */
 export interface Sistema {
   plataforma: NodeJS.Platform
-  /** Foto de los procesos del sistema; `null` si no se pudo sacar. */
-  foto(): Proceso[] | null
+  /** Foto de los procesos del sistema; `null` si no se pudo sacar. En Windows es una promesa (PowerShell, sin `spawnSync`). */
+  foto(): Proceso[] | null | Promise<Proceso[] | null>
   /** Procesos vivos (no zombis, no éste) con el cwd adentro de `carpeta` o que la nombran en su línea de comando; `null` si no se pudo mirar. */
   referencian(carpeta: string): number[] | null
   /** Procesos vivos (no zombis, ni éste ni sus ancestros) con `TECNIA_CARGA=<marca>` exacta en su entorno. */
   conMarca(marca: string, desde?: number): ConMarca | null
   senal(pid: number, senal: NodeJS.Signals): void
   /** Sólo Windows. `true` si `taskkill /T /F` terminó bien. */
-  taskkill(pid: number): boolean
+  taskkill(pid: number): boolean | Promise<boolean>
 }
 
 /** Linux: `/proc/<pid>/stat`. El nombre va entre paréntesis y puede tener espacios: se corta en el último `)`. */
@@ -148,8 +155,8 @@ function fotoDePs(): Proceso[] | null {
  * de `terminarArbol` no podía confirmar NUNCA que una carga cancelada había terminado: la foto
  * se pedía con `ps`, que en Windows no existe. Windows no tiene zombis.
  */
-export function fotoDeWindows(leer: () => ReturnType<typeof leerProcesosDeWindows> = leerProcesosDeWindows): Proceso[] | null {
-  const procesos = leer()
+export async function fotoDeWindows(leer: () => ProcesoWindows[] | null | Promise<ProcesoWindows[] | null> = leerProcesosDeWindows): Promise<Proceso[] | null> {
+  const procesos = await leer()
   return procesos === null ? null : procesos.map((p) => ({ pid: p.pid, ppid: p.ppid, zombi: false }))
 }
 
@@ -307,7 +314,8 @@ export function sistemaReal(plataforma: NodeJS.Platform = process.platform): Sis
         // ya no existe (ESRCH) o no es nuestro (EPERM): lo dirá la comprobación final
       }
     },
-    taskkill: (pid) => spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { timeout: 10_000 }).status === 0,
+    // Sin `spawnSync` con `timeout`: ver el encabezado y `correr-con-tope.ts` (oven-sh/bun#33932).
+    taskkill: async (pid) => (await correrConTope("taskkill", ["/PID", String(pid), "/T", "/F"], { topeMs: TOPE_TASKKILL_MS, windowsHide: true })).status === 0,
   }
 }
 
@@ -329,8 +337,8 @@ export function arbolDe(raiz: number, foto: readonly Proceso[]): number[] {
 }
 
 /** Los de `pids` que siguen vivos (presentes y no zombis), o `null` si no se pudo mirar. */
-function vivos(pids: ReadonlySet<number>, sis: Sistema): number[] | null {
-  const foto = sis.foto()
+async function vivos(pids: ReadonlySet<number>, sis: Sistema): Promise<number[] | null> {
+  const foto = await sis.foto()
   if (!foto) return null
   return foto.filter((p) => pids.has(p.pid) && !p.zombi).map((p) => p.pid)
 }
@@ -338,7 +346,7 @@ function vivos(pids: ReadonlySet<number>, sis: Sistema): number[] | null {
 async function esperarQueMueran(pids: ReadonlySet<number>, sis: Sistema, topeMs: number): Promise<number[] | null> {
   const fin = Date.now() + topeMs
   for (;;) {
-    const quedan = vivos(pids, sis)
+    const quedan = await vivos(pids, sis)
     if (quedan === null || quedan.length === 0 || Date.now() >= fin) return quedan
     await new Promise((listo) => setTimeout(listo, INTERVALO_MS))
   }
@@ -363,8 +371,8 @@ export async function terminarArbol(raiz: number, carpetaPrivada?: string, marca
   try {
     if (!Number.isSafeInteger(raiz) || raiz <= 0) return { confirmado: false, detalle: "no sé el pid del proceso de carga" }
     if (sis.plataforma === "win32") {
-      const ok = sis.taskkill(raiz)
-      const quedan = vivos(new Set([raiz]), sis)
+      const ok = await sis.taskkill(raiz)
+      const quedan = await vivos(new Set([raiz]), sis)
       return ok && quedan !== null && quedan.length === 0 ? { confirmado: true, detalle: "taskkill /T terminó el árbol" } : { confirmado: false, detalle: "taskkill no pudo confirmar que el árbol terminó" }
     }
     const conMarca = esMarcaDeCarga(marcaDeCarga)
@@ -372,7 +380,7 @@ export async function terminarArbol(raiz: number, carpetaPrivada?: string, marca
     const marcados = (): ConMarca | null => (conMarca ? sis.conMarca(marcaDeCarga, inicioDeLaCarga) : { pids: [], ilegibles: 0 })
 
     // 1-2. Foto, congelar, y volver a mirar hasta un punto fijo.
-    const primera = sis.foto()
+    const primera = await sis.foto()
     if (!primera) return { confirmado: false, detalle: "no pude ver los procesos del sistema" }
     const raizViva = primera.some((p) => p.pid === raiz && !p.zombi)
     // Una raíz que ya no está (o es zombi) no tiene árbol visible y su pid puede ser de otro:
@@ -382,7 +390,7 @@ export async function terminarArbol(raiz: number, carpetaPrivada?: string, marca
     for (const pid of arbol) sis.senal(pid, "SIGSTOP")
     let estable = arbol.size === 0
     for (let vuelta = 0; vuelta < VUELTAS_PUNTO_FIJO && !estable; vuelta++) {
-      const foto = sis.foto()
+      const foto = await sis.foto()
       if (!foto) break
       const nuevos = [...new Set([...[...arbol].flatMap((pid) => arbolDe(pid, foto)), ...(marcados()?.pids ?? [])])].filter((pid) => !arbol.has(pid))
       if (nuevos.length === 0) {
