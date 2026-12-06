@@ -4,6 +4,23 @@ Todas las versiones importantes de Tecnia Bot. Formato basado en [Keep a Changel
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-12-05
+
+**Arreglo: Tecnia Bot ya no da por terminado un LED conectado de más, ni lo dibuja sin su resistencia.**
+
+### Si ya tenés instalada una versión anterior
+
+Bajá este instalador y corrélo encima: no hace falta desinstalar. Se conserva todo.
+
+### Arreglado
+
+- **Un LED con una conexión de más ya no queda «listo».** Si al armar el circuito quedaba unida al LED la señal de otro pin (en el ánodo o en el cátodo), el LED unido consigo mismo, o la señal de otro pin en la pata libre de su resistencia, Tecnia Bot lo daba por terminado y generaba el programa. En el último caso, además, la ventana del circuito dibujaba el pin directo al LED, sin la resistencia: si lo armabas como estaba dibujado, el LED quedaba sin protección. Ahora no lo da por terminado y explica: «El LED tiene algo unido de más. Va así y nada más: el pin a su propia resistencia, la resistencia al LED, y ninguna otra conexión.» Lo encontró una revisión independiente el 5 de diciembre de 2026 y venía de versiones anteriores. Un LED bien armado sigue igual: el programa que genera es exactamente el mismo.
+
+### Qué se probó y qué no
+
+- Se probó con las pruebas automáticas y con un script que arma los cinco casos; cada parte del arreglo se rompió a propósito para comprobar que las pruebas lo detectan. No se probó en una notebook ni con una placa.
+- **Límite conocido:** dos resistencias seguidas entre el pin y el LED tampoco quedan «listas». Tecnia Bot nunca lo arma así solo, y la ventana del circuito no lo puede dibujar.
+
 ## [0.7.0] — 2026-12-05
 
 **Tecnia Bot ahora guarda las últimas 10 versiones de cada proyecto en tu cuenta: le preguntás «¿qué versiones tiene?» y volvés a la que quieras sin perder ninguna. Y al empezar a charlar te avisa si desde otra compu guardaste algo más nuevo.**
