@@ -223,6 +223,65 @@ export function dentroDeLosProgramasDerivados(ruta: string, entorno: NodeJS.Proc
   return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
 }
 
+/*
+ * UN PROYECTO FÍSICO NO SE CARGA CON ESTA TOOL.
+ *
+ * Sesión de placa del 2026-12-06 (0.7.0.1, evidencia en
+ * `tecnia-bot-docs/catalogo-30/evidencia-sesion-1/`): el espacio de trabajo tenía un proyecto
+ * físico (`.tecnia-vista-fisica/activo.json`, revisión 57, un servo) y el modelo, en vez de
+ * `programa` con `accion: "cargar"`, leyó el `platformio.ini` y el `src/main.cpp` de la RAÍZ
+ * (del 24/11, nada que ver con el proyecto) y los cargó con `platformio` `flash`
+ * (`opencode.log:6395-6396`, y el cartel «cambio d195e0» de esta tool en `:6414`). El prompt
+ * se lo prohíbe; lo desobedeció y la tool lo dejó pasar. Resultado: no se sabe qué programa
+ * quedó en la placa, el banco (`.banco.json`) siguió diciendo revisión 51 y la prueba no
+ * validó el código generado. Un «cargado» que no está atado a ninguna revisión es un OK falso.
+ *
+ * Por eso `flash` y `both` se niegan, ANTES de lanzar nada, si hay proyecto físico en la carpeta
+ * de la sesión o en la del proyecto pedido (con `project_path` a una subcarpeta el banco
+ * mentiría igual). `compile` sigue: no toca la placa. `monitor`, `diagnostico` y `reparar` no
+ * suben nada. Sin `activo.json`, todo como antes (proyectos INET, sketches sueltos).
+ *
+ * La ruta es la de `vista-fisica/ubicacion-proyecto.ts` (`directorioDeDatos` +
+ * `ID_PROYECTO_DEFAULT`); no se importa porque los tests copian este archivo solo. Un test
+ * compara las dos para que no se separen.
+ *
+ * Un `activo.json` vacío (o sin piezas, o ilegible) también frena: es un proyecto empezado, y
+ * cargar otra cosa encima dejaría el mismo banco mentiroso. Se dice aparte, para que el modelo
+ * no lo confunda con un proyecto listo para cargar.
+ */
+export const RUTA_PROYECTO_FISICO = [".tecnia-vista-fisica", "activo.json"] as const
+
+export function proyectoFisicoEnElEspacio(carpetas: readonly string[]): { ruta: string; sinPiezas: boolean } | null {
+  for (const carpeta of new Set(carpetas)) {
+    const ruta = join(carpeta, ...RUTA_PROYECTO_FISICO)
+    if (!existsSync(ruta)) continue
+    let sinPiezas = true
+    try {
+      const ir = JSON.parse(readFileSync(ruta, "utf-8"))
+      sinPiezas = !(Array.isArray(ir?.componentes) && ir.componentes.length > 0)
+    } catch {
+      sinPiezas = true
+    }
+    return { ruta, sinPiezas }
+  }
+  return null
+}
+
+export function rechazoPorProyectoFisico(p: { ruta: string; sinPiezas: boolean }): string {
+  return (
+    "NO SE CARGÓ — este espacio tiene un proyecto físico: el programa se carga con la tool `programa` " +
+    '(`accion: "cargar"`), que lo genera desde el proyecto y deja anotada la revisión.\n' +
+    `Proyecto: \`${p.ruta}\`. No se lanzó nada ni se tocó la placa. No reintentes con \`platformio\` ` +
+    "`flash`/`both`: cargar un platformio.ini o un main.cpp sueltos dejaría en la placa un programa " +
+    "que no es el del proyecto, y lo anotado diría otra cosa." +
+    (p.sinPiezas
+      ? "\nEl proyecto todavía no tiene piezas (o su archivo no se pudo leer): primero se arma con " +
+        "`proyecto-fisico`; hasta entonces no hay nada que cargar."
+      : "") +
+    "\nSi lo que hay que cargar no sale de un proyecto físico, se abre Tecnia Bot en otra carpeta que no tenga uno."
+  )
+}
+
 export function esCarpeta(ruta: string): boolean {
   try {
     return statSync(ruta, { throwIfNoEntry: false })?.isDirectory() ?? false
@@ -3249,6 +3308,13 @@ Pines y checklist: compile avisa de pines problematicos; en ESP32, un pin de la 
         "Esa carpeta es el programa DERIVADO de un proyecto físico: no se compila ni se carga desde acá.\n" +
         'Usá la tool `programa` (accion "compilar"), que lo regenera desde el proyecto y compila exactamente eso.'
       )
+    }
+
+    // Con un proyecto físico en el espacio, cargar es cosa de `programa` (ver «UN PROYECTO FÍSICO
+    // NO SE CARGA CON ESTA TOOL»). Antes de `pio --version`: no se lanza nada.
+    if (args.action === "flash" || args.action === "both") {
+      const fisico = proyectoFisicoEnElEspacio([ctx.directory, cwd])
+      if (fisico) return rechazoPorProyectoFisico(fisico)
     }
 
     // `diagnostico` informa que falta, y `reparar` existe PARA cuando falta: si
