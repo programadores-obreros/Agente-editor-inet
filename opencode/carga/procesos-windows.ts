@@ -32,9 +32,9 @@
 // padre muere; ese número puede tocarle después a un proceso cualquiera. Un "padre" que arrancó
 // DESPUÉS que su hijo no es su padre: ahí se corta la cadena (`ancestrosEnWindows`).
 //
-// Este módulo importa sólo `node:`.
+// Este módulo importa sólo `node:` y `correr-con-tope.ts` (que importa sólo `node:`).
 
-import { spawnSync } from "node:child_process"
+import { correrConTope, type ResultadoDeComando } from "./correr-con-tope.ts"
 import { homedir } from "node:os"
 import { win32 } from "node:path"
 
@@ -103,14 +103,11 @@ export function interpretarProcesos(texto: string): ProcesoWindows[] | null {
   return salida
 }
 
-/**
- * Cómo se corre PowerShell. Inyectable para probar sin Windows. `stderr`, `signal` y `error`
- * son opcionales: sólo sirven para contar POR QUÉ falló (ver `FallaAlLeerProcesos`).
- */
-export type CorrerPowerShell = (
-  ejecutable: string,
-  args: string[],
-) => { status: number | null; stdout: string; stderr?: string; signal?: string | null; error?: { code?: unknown } | null }
+/** Lo que contesta `CorrerPowerShell`. `stderr`, `signal` y `error` son opcionales: sólo sirven para contar POR QUÉ falló (ver `FallaAlLeerProcesos`). */
+export type RespuestaDePowerShell = { status: number | null; stdout: string; stderr?: string; signal?: string | null; error?: { code?: unknown } | null }
+
+/** Cómo se corre PowerShell. Inyectable para probar sin Windows; puede contestar en el acto o con una promesa. */
+export type CorrerPowerShell = (ejecutable: string, args: string[]) => RespuestaDePowerShell | Promise<RespuestaDePowerShell>
 
 /** La carpeta de Windows según el entorno (`SystemRoot`), o `C:\Windows` si no es una ruta. */
 export function raizDeWindows(entorno: NodeJS.ProcessEnv = process.env): string {
@@ -132,16 +129,20 @@ export function rutaDePowerShell(entorno: NodeJS.ProcessEnv = process.env): stri
   return win32.join(raizDeWindows(entorno), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 }
 
-const correrDeVerdad: CorrerPowerShell = (ejecutable, args) => {
-  const r = spawnSync(ejecutable, args, { encoding: "utf8", timeout: 20_000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
-  return {
-    status: r.status,
-    stdout: typeof r.stdout === "string" ? r.stdout : "",
-    stderr: typeof r.stderr === "string" ? r.stderr : "",
-    signal: r.signal,
-    error: r.error ? { code: (r.error as NodeJS.ErrnoException).code } : null,
-  }
-}
+/** Cuánto se le da a PowerShell para sacar la foto. Medido: 287 ms para todos los procesos, más el arranque. */
+export const TOPE_DE_LA_FOTO_MS = 20_000
+
+/*
+ * NO ES `spawnSync`, A PROPÓSITO. Con `spawnSync` y `timeout: 20000` en OpenCode 1.18.18
+ * sobre Windows 10 (H5, 2026-12-06) sólo andaba la primera carga de cada sesión: las siguientes
+ * daban `status` null en 8 ms, y la misma consulta por SSH tardaba 287 ms. Causa probable (de
+ * nuevo: INFERIDA del síntoma): el bug de Bun 1.3.2–1.3.14 en Windows
+ * https://github.com/oven-sh/bun/issues/33932 (arreglado en Bun 1.4.0), en el que el timer del
+ * `timeout` de `spawnSync` vence en el acto si desde el `spawnSync` anterior pasó más tiempo que
+ * ese `timeout`. El detalle, en `correr-con-tope.ts`. No volver a `spawnSync`.
+ */
+const correrDeVerdad: CorrerPowerShell = (ejecutable, args): Promise<ResultadoDeComando> =>
+  correrConTope(ejecutable, args, { topeMs: TOPE_DE_LA_FOTO_MS, windowsHide: true, maxBuffer: 32 * 1024 * 1024 })
 
 /*
  * POR QUÉ SE GUARDA EL MOTIVO (H5, prueba en placa del 2026-12-06, Windows 10). En la misma
@@ -227,21 +228,21 @@ export function describirFallaDeProcesos(f: FallaAlLeerProcesos): string {
  * cerrado. La consulta va con `-EncodedCommand` para no depender de cómo cada shell trata las
  * comillas.
  */
-export function leerProcesosDeWindowsConMotivo(
+export async function leerProcesosDeWindowsConMotivo(
   correr: CorrerPowerShell = correrDeVerdad,
   entorno: NodeJS.ProcessEnv = process.env,
   reloj: () => number = () => performance.now(),
-): LecturaDeProcesosDeWindows {
+): Promise<LecturaDeProcesosDeWindows> {
   const inicio = reloj()
   const ms = () => Math.max(0, Math.round(reloj() - inicio))
   const falla = (etapa: FallaAlLeerProcesos["etapa"], codigo: string | null, status: number | null, senal: string | null, stderr: unknown): LecturaDeProcesosDeWindows => ({
     ok: false,
     falla: { etapa, codigo, status, senal, ms: ms(), stderr: typeof stderr === "string" ? recortarStderr(stderr, entorno) : "" },
   })
-  let r: ReturnType<CorrerPowerShell>
+  let r: RespuestaDePowerShell
   try {
     const codificada = Buffer.from(CONSULTA_DE_PROCESOS, "utf16le").toString("base64")
-    r = correr(rutaDePowerShell(entorno), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificada])
+    r = await correr(rutaDePowerShell(entorno), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificada])
   } catch (error) {
     return falla("no-arranco", codigoDeError(error), null, null, "")
   }
@@ -254,8 +255,8 @@ export function leerProcesosDeWindowsConMotivo(
 }
 
 /** Lo mismo, sin el motivo: `null` si no se pudo saber. La usa el corte de cargas (`arbol.ts`). */
-export function leerProcesosDeWindows(correr: CorrerPowerShell = correrDeVerdad, entorno: NodeJS.ProcessEnv = process.env): ProcesoWindows[] | null {
-  const l = leerProcesosDeWindowsConMotivo(correr, entorno)
+export async function leerProcesosDeWindows(correr: CorrerPowerShell = correrDeVerdad, entorno: NodeJS.ProcessEnv = process.env): Promise<ProcesoWindows[] | null> {
+  const l = await leerProcesosDeWindowsConMotivo(correr, entorno)
   return l.ok ? l.procesos : null
 }
 
