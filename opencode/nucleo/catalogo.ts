@@ -503,14 +503,45 @@ export function evaluarRequisito(
       // entre el terminal y el pin, la segunda entre el pin y masa). Depende de la PLACA, no de
       // la pieza: en una placa cuya lógica trabaja a esa misma tensión el requisito no aplica.
       // Sin placa elegida no hay pin posible ni tensión que comparar: no se emite nada todavía.
+      //
+      // Familia E, fila E1 (RCWL-1601, 2026-12-06): la otra cara del mismo dato. Si en ESTA placa
+      // la adaptación NO hace falta (lo que el terminal entrega no supera la lógica) y aun así el
+      // divisor está puesto (las dos piezas en cadena), sobra: baja una señal que ya estaba bien.
+      // Con el RCWL-1601 en el ESP32 deja Echo en 3,3 × 2/3 = 2,2 V, debajo de los 2,475 V que la
+      // placa lee seguro como alto (0,75 × VDD, ESP32 Series Datasheet v5.3, Tabla 5-3): puede no
+      // ver el pulso y no medir nada. No daña nada, así que AVISA sin bloquear (decisión del dueño
+      // del 2026-12-06: «que avise sin bloquear»). Sale del requisito y de la placa, no del id.
+      // Límite: la placa no declara su umbral de alto, así que el motor no compara 2,2 contra 2,475;
+      // avisa siempre que el divisor sobra (también, por ejemplo, el HC-SR04 en el UNO).
       case "adaptacion-nivel": {
         if (req.enTerminal === undefined || contexto.placa === undefined) break
         const nivel = requiereAdaptacionDeNivel(catalogoComponente, req.enTerminal, contexto.placa)
-        if (!nivel.requiere) break
         if (typeof req.spec.tipoComponente !== "string") break // sin tipo declarado no hay qué buscar (la admisión lo marca)
         const tipoEsperado = req.spec.tipoComponente
         const cadena = contexto.cadenaPorTerminal?.[req.enTerminal] ?? []
-        if (cadena[0] !== tipoEsperado || cadena[1] !== tipoEsperado) {
+        const divisorPuesto = cadena[0] === tipoEsperado && cadena[1] === tipoEsperado
+        if (!nivel.requiere) {
+          if (divisorPuesto && nivel.entregada !== undefined && nivel.logica !== undefined) {
+            motivos.push({
+              codigo: "ADAPTACION_DE_NIVEL_DE_MAS",
+              categoria: "componente",
+              severidad: "warning",
+              clasificacion: "representable",
+              datos: {
+                componente: catalogoComponente.id,
+                requisito: req.tipo,
+                terminal: req.enTerminal,
+                esperado: tipoEsperado,
+                cantidad: 2,
+                placa: contexto.placa.id,
+                tensionEntregada: nivel.entregada,
+                tensionLogica: nivel.logica,
+              },
+            })
+          }
+          break
+        }
+        if (!divisorPuesto) {
           motivos.push({
             codigo: "REQUISITO_INSATISFECHO",
             categoria: "componente",

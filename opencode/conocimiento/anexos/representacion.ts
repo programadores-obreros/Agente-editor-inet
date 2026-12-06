@@ -142,13 +142,14 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // de la clase en el bundle vendorizado (sha256 4f860e90…a06d) el 2026-12-02: VCC, TRIG, ECHO,
   // GND (= docs/wokwi-pinout-dump.md:81). Dibuja el módulo clásico de cuatro patas.
   hcsr04: "wokwi-hc-sr04",
-  // Familia E, fila E1: no hay dibujo propio del RCWL-1601. Se usa el del HC-SR04 porque las cuatro
-  // patas están en el MISMO orden en las dos placas, mirándolas de frente: Vcc, Trig, Echo, Gnd
-  // (fotos de Adafruit 4007-07, sha256 f7de36ce…c49c2, y del HC-SR04 clásico, f210f9a8…c2149) y
-  // `pinInfo` del bundle (VCC, TRIG, ECHO, GND, de izquierda a derecha). El dibujo trae la
-  // serigrafía «HC-SR04» y el cristal del clásico: lo que lo distingue en pantalla es el nombre
-  // «Sensor ultrasónico RCWL-1601 (3,3 V)» (anexo de pedagogía), que va pegado a la pieza.
-  rcwl1601: "wokwi-hc-sr04",
+  // Familia E, fila E1: primero se prestó el dibujo del HC-SR04 (`wokwi-hc-sr04`), que trae la
+  // serigrafía «HC-SR04» y el cristal del clásico, justo lo que distingue a una pieza de la otra.
+  // Decisión del dueño del 2026-12-06, literal: «Del RCWL-1601: (a) en la 1, dibujo propio que diga
+  // RCWL-1601». Ahora es pieza PROPIA (`pb-rcwl1601`, en `tecniabot-web/piezas-tecnia.js`, asset
+  // `tecnia-piezas-propias`): la placa con los dos transductores, «RCWL-1601» arriba y las cuatro
+  // patas de izquierda a derecha VCC, TRIG, ECHO, GND, con su nombre debajo (serigrafía de la foto
+  // de Adafruit 4007-07, sha256 f7de36ce…c49c2). El HC-SR04 sigue con `wokwi-hc-sr04`.
+  rcwl1601: "pb-rcwl1601",
 }
 
 /**
@@ -158,6 +159,8 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
  */
 export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-dht11": "tecnia-piezas-propias",
+  // RCWL-1601 (2026-12-06): mismo archivo, mismo asset.
+  "pb-rcwl1601": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -195,7 +198,8 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   dht11: { vcc: "VCC", senal: "DATA", gnd: "GND" },
   // CK-HCSR04: las cuatro patas del modelo van a las cuatro de la pieza, con el mismo nombre.
   hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
-  // Familia E, fila E1: mismo orden de patas que el clásico (ver `ELEMENTO_WOKWI_POR_TIPO`).
+  // Familia E, fila E1: cada pata del modelo a la de `pb-rcwl1601` con el mismo nombre (ver
+  // `ELEMENTO_WOKWI_POR_TIPO`).
   rcwl1601: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
 }
 
