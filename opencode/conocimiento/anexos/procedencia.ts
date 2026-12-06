@@ -37,16 +37,21 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // CK-CG2: piezas dibujadas por Tecnia Bot (SVG propio, estilo Wokwi) para lo que el bundle no
   // trae. El sha256 es el del archivo tal como se commitea: cambiar el dibujo obliga a actualizar
   // este registro a propósito (igual que el bundle). Licencia: la del repo (package.json).
+  //
+  // LM35 (2026-12-05): el archivo suma `pb-lm35` (TO-92 de frente, patas en el orden de TI
+  // SNIS159H p. 3), por decisión del dueño: el módulo NTC prestado tenía las patas en otro orden.
+  // 2026-12-06: el dueño vio el dibujo (commit a32f993) y lo aprobó, literal: «El dibujo del LM35
+  // está bien». `revisadoPor` lo suma; el sha256 no cambia porque el archivo no cambió.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12)",
-      sha256: "95803cbcab5dd979caa873d27d1c4553617c53ca79bf0e09096c98afdd9528d7",
+      version: "CK-CG2 (2026-10-12) + LM35 TO-92 (2026-12-05)",
+      sha256: "cbe0912b819fe3c395a8a0e6944c09273bfdb28fb2076b033dbb0d870447c3bf",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
-    revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12)",
+    revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12); pb-lm35: dibujo aprobado por el dueño el 2026-12-06",
   },
 ]
 

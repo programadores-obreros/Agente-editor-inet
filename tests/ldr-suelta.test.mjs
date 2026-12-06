@@ -44,7 +44,8 @@ const { crearConocimiento } = await import(join(REPO, "opencode/conocimiento/con
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
-const { construirCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { construirCatalogo, proyeccionSemanticaCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
@@ -166,17 +167,24 @@ test("DAT-2 pide UNA fija de 4,7 kΩ hacia GND (no 10 kΩ, decisión del dueño)
   assert.equal(c.compatibilidades.placas.includes(ESP32), true)
 })
 
-test("DAT-3 identidad: el activo es la 2.12.0 fijada; sin la LDR da EXACTO la 2.11.0; el requisito, su riel y su valor son semántica", () => {
-  assert.equal(VERSION_CATALOGO_MINIMO, "2.12.0")
+// REESCRITO A PROPÓSITO con el LM35 (catálogo 2.13.0, 2026-12-05): decía «el activo es la 2.12.0» y
+// sacaba sólo la LDR. La 2.13.0 sumó el LM35 y una forma al registro de curvas (que entra al hash):
+// para llegar a la 2.11.0 hay que sacar también eso. Lo que se fija de la LDR no cambia.
+test("DAT-3 identidad: el activo es el fijado; sin el LM35, su curva y la LDR da EXACTO la 2.11.0; el requisito, su riel y su valor son semántica", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
-  assert.deepEqual(CATALOGO_FIJADO.anterior, IDENTIDAD_2110)
+  assert.equal(CATALOGO_FIJADO.anterior.version, "2.12.0")
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(LDR))
   // REESCRITO A PROPÓSITO con la firma de CK-FAMILIA-D (2026-12-05): decía `false`, «sin revisión
   // eléctrica no es oficial». Con el par firmado es oficial; el hash no cambió por eso.
   assert.equal(CATALOGO_FIJADO.oficiales.includes(LDR), true, "con la revisión firmada es oficial")
-  const hashDe = (componentes) => construirCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }, sha256Hex).hash
-  assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== LDR)), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
+  const hashAntesDelLm35 = (componentes) => {
+    const p = proyeccionSemanticaCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: componentes.filter((c) => c.id !== "lm35"), placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
+    const { "lineal-en-tension": _forma, ...curvas } = p.curvasAnalogicas
+    return sha256Hex(canonicalizar({ ...p, curvasAnalogicas: curvas }))
+  }
+  assert.equal(hashAntesDelLm35(COMPONENTES_CATALOGO_MINIMO), CATALOGO_FIJADO.anterior.hash, "control: sin el LM35 ni su curva, la 2.12.0")
+  assert.equal(hashAntesDelLm35(COMPONENTES_CATALOGO_MINIMO.filter((c) => c.id !== LDR)), IDENTIDAD_2110.hash, "la 2.12.0 sólo sumó la LDR")
   const conSpec = (spec) => (c) => ({ ...c, requisitos: [{ ...c.requisitos[0], spec: { ...c.requisitos[0].spec, ...spec } }] })
   assert.notEqual(conocimientoCon(conSpec({ hacia: "VLOGICA" })).catalogo.hash, K.catalogo.hash, "el riel entra al hash")
   assert.notEqual(conocimientoCon(conSpec({ valor: { valor: 10000, unidad: "ohm", magnitud: "resistencia" } })).catalogo.hash, K.catalogo.hash, "el valor entra al hash")

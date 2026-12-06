@@ -78,4 +78,59 @@
     { name: 'VCC', x: 45, y: 95, signals: [ALIM('VCC')] },
     { name: 'GND', x: 63, y: 95, signals: [ALIM('GND')] },
   ]);
+
+  // --- LM35 suelto, encapsulado TO-92 (LP), tres patas -----------------------
+  // Decisión del dueño del 2026-12-05: «el LM35 no va a la sesión de placa con
+  // un dibujo que tenga las patas en otro orden: o el dibujo muestra el orden
+  // real con el nombre de cada pata, o el LM35 espera». Antes se prestaba el
+  // módulo NTC del bundle (GND, VCC, OUT), que NO tiene el orden del LM35.
+  //
+  // Fuente (EXTRAÍDO): TI SNIS159H (rev. diciembre de 2017), p. 3, §5 «Pin
+  // Configuration and Functions», figura «LP Package 3-Pin TO-92 (Bottom
+  // View)»: la figura tiene la cara plana ARRIBA (el borde recto del
+  // semicírculo) y, de izquierda a derecha, 1 = +VS, 2 = VOUT, 3 = GND. La tabla
+  // «Pin Functions» de la misma página dice lo mismo (TO92: VOUT 2, GND 3, +VS 1).
+  // sha256 del PDF: 889c0c94b03d4fb31ea9c6a0a9656594568d472c3f6898c31ae552118d23cbf1.
+  //
+  // De la vista inferior a la de frente (CALCULADO, geometría): parado el LM35
+  // con las patas abajo y la cara plana hacia vos, llamá «derecha» a tu derecha.
+  // Inclinalo alejando la punta de arriba, girando alrededor del eje
+  // izquierda-derecha, hasta que las patas te apunten: ahora ves la vista
+  // inferior. Ese giro no mueve la izquierda ni la derecha, y la cara plana, que
+  // te miraba, queda arriba. O sea: la vista inferior CON LA CARA PLANA ARRIBA
+  // (la de TI) tiene el mismo orden izquierda→derecha que la vista de frente con
+  // la cara plana hacia vos. No se invierte. (Se invertiría si se girara
+  // alrededor del eje vertical, porque entonces la cara plana quedaría abajo en
+  // la vista inferior; no es el caso de la figura de TI.) Con la cuenta: mirando
+  // de frente, adelante = +y, arriba = +z, derecha = adelante × arriba = +x;
+  // mirando de abajo con la cara plana (−y) arriba de la imagen, adelante = +z,
+  // arriba = −y, derecha = (+z) × (−y) = +x. La misma derecha.
+  //
+  // Dibujo: el cuerpo negro visto de FRENTE, la cara plana con «LM35» hacia el
+  // que mira, las tres patas abajo (las de los costados abiertas, como vienen de
+  // fábrica) y el nombre de cada pata debajo de su punta: +VS, VOUT, GND. Las
+  // tres patas son del mismo metal: la función la dice el rótulo, no el color.
+  // Esquemático, no a escala. La pieza real del aula no se comparó con esto.
+  definir('pb-lm35', () => `
+    <svg width="80" height="112" viewBox="0 0 80 112" xmlns="http://www.w3.org/2000/svg">
+      <path d="M14 10 L20 4 L60 4 L66 10 L66 56 L14 56 Z" fill="#2b2b2b"/>
+      <rect x="19" y="12" width="42" height="40" rx="2" fill="#3a3a3a"/>
+      <text x="40" y="32" font-size="10" font-weight="bold" fill="#eee" text-anchor="middle" font-family="sans-serif">LM35</text>
+      <text x="40" y="44" font-size="6" fill="#bbb" text-anchor="middle" font-family="sans-serif">cara plana</text>
+      <polyline points="30,56 30,64 16,76 16,89" fill="none" stroke="#9e9e9e" stroke-width="2"/>
+      <polyline points="40,56 40,89" fill="none" stroke="#9e9e9e" stroke-width="2"/>
+      <polyline points="50,56 50,64 64,76 64,89" fill="none" stroke="#9e9e9e" stroke-width="2"/>
+      <circle cx="16" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="40" cy="92" r="3" fill="#9e9e9e"/>
+      <circle cx="64" cy="92" r="3" fill="#9e9e9e"/>
+      <text x="16" y="106" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">+VS</text>
+      <text x="40" y="106" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">VOUT</text>
+      <text x="64" y="106" font-size="8" fill="#333" text-anchor="middle" font-family="sans-serif">GND</text>
+    </svg>`, [
+    // La punta de cada pata: el <circle cy="92"> de x = 16 / 40 / 64, con su
+    // nombre debajo (<text> +VS / VOUT / GND). Izquierda→derecha = TI p. 3.
+    { name: '+VS', x: 16, y: 92, signals: [ALIM('VCC')] },
+    { name: 'VOUT', x: 40, y: 92, signals: [] },
+    { name: 'GND', x: 64, y: 92, signals: [ALIM('GND')] },
+  ]);
 })();

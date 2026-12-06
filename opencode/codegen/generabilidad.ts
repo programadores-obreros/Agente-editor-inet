@@ -114,9 +114,11 @@ export function generabilidad(conocimiento: ComponentKnowledge, opciones: Opcion
       // escritura. Se resuelve PARA CADA placa donde el tipo está admitido; si en ninguna, por qué no
       // en la primera (o, sin ninguna placa admitida, sin placa).
       const contexto = { tipo: componente.id, capacidad: capacidad.id }
-      const porPlacaAdmitida = admitidoEn.map((id) => ({ placa: id, c: resolverConversor(conocimiento.placa(id), contexto, opciones.conversores) }))
+      // LM35: el conversor depende también de la curva (escala o tensión) y del rango (la atenuación).
+      const lectura = { curva: r.valor.curva, rango: capacidad.rango }
+      const porPlacaAdmitida = admitidoEn.map((id) => ({ placa: id, c: resolverConversor(conocimiento.placa(id), contexto, opciones.conversores, lectura) }))
       const generableEn = porPlacaAdmitida.filter((x) => x.c.ok).map((x) => x.placa)
-      const referencia = porPlacaAdmitida.find((x) => x.c.ok)?.c ?? porPlacaAdmitida[0]?.c ?? resolverConversor(undefined, contexto, opciones.conversores)
+      const referencia = porPlacaAdmitida.find((x) => x.c.ok)?.c ?? porPlacaAdmitida[0]?.c ?? resolverConversor(undefined, contexto, opciones.conversores, lectura)
       const soporte: SoporteDelBackend = referencia.ok ? soportada() : { soportada: false, codigo: referencia.falla.codigo, datos: referencia.falla.datos }
       return { capacidad: capacidad.id, lectura: { ...soporte, mecanismo: "analogica" as const, protocolo: null }, generableEn }
     })

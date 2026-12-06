@@ -17,7 +17,7 @@ export function ejecutar(mainCpp) {
     .join("\n")
     .replace(/static const uint(?:8|16|32)_t /g, "const ")
     .replace(/static uint32_t (\w+) = /g, "let $1 = ")
-    .replace(/static (?:void|uint32_t|float) (\w+)\(([^)]*)\) \{/g, (_, nombre, parametros) => `function ${nombre}(${parametros.replace(/\b(?:u?int(?:8|16|32|64)_t|bool) /g, "")}) {`)
+    .replace(/static (?:void|uint32_t|float) (\w+)\(([^)]*)\) \{/g, (_, nombre, parametros) => `function ${nombre}(${parametros.replace(/\b(?:u?int(?:8|16|32|64)_t|bool|adc_attenuation_t) /g, "")}) {`)
     .replace(/\buint32_t suma = /g, "let suma = ")
     .replace(/for \((?:uint16_t|int32_t) /g, "for (let ")
     .replace(/void (setup|loop)\(\)/g, "function $1()")
@@ -34,10 +34,14 @@ export function ejecutar(mainCpp) {
     LOW: 0,
     OUTPUT: "OUTPUT",
     ADC_11db: "ADC_11db",
+    ADC_2_5db: "ADC_2_5db",
     pinMode: (pin, modo) => placa.llamadas.push(["pinMode", pin, modo]),
     digitalWrite: (pin, nivel) => placa.salidas.set(pin, nivel),
     millis: () => placa.ahora,
     analogRead: (pin) => placa.conversion(pin, placa.conversiones++),
+    // LM35 (2026-12-05): en milivoltios es la MISMA placa de mentira: `conversion` devuelve lo que el
+    // test diga, sea una cuenta o un milivoltio. Lo que se prueba es el programa, no la calibración.
+    analogReadMilliVolts: (pin) => placa.conversion(pin, placa.conversiones++),
     analogReadResolution: (bits) => placa.llamadas.push(["analogReadResolution", bits]),
     analogSetPinAttenuation: (pin, atenuacion) => placa.llamadas.push(["analogSetPinAttenuation", pin, atenuacion]),
     Serial: {
