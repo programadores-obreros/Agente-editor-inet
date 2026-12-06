@@ -368,6 +368,23 @@ test("D1 el período SALE de Component Knowledge (0,1 s): un intento por períod
   assert.equal(correr(lento, { cm: 10 }, 1000).sensor.disparos.length, 2)
 })
 
+// D4 — antes, con espera 0 se emitía `… : ahora >= ESPERA_MS_CMP_0_ECHO` y `ESPERA_MS_…` vale 0:
+// un uint32_t comparado contra 0 siempre da verdadero, y `-Wall -Wextra` lo marca
+// (-Wtype-limits) en el programa que lee el alumno. Ningún test lo veía: el simulador corre el
+// programa en JS (sin tipos) y los demás asserts miraban los valores, no la guarda. MUTACIÓN QUE
+// MATA: volver a emitir la comparación cuando la espera es 0 en `programa.ts` → rojo acá.
+test("D4 sin espera tras el encendido no se emite la comparación trivial `ahora >= ESPERA_MS_…` (siempre verdadera con 0); con espera, sí", () => {
+  const cpp = mainDe([MENOS_DE_20])
+  assert.match(cpp, /static const uint32_t ESPERA_MS_CMP_0_ECHO = 0;/, "la constante sigue declarada: documenta lo que dice Component Knowledge")
+  assert.doesNotMatch(cpp, /ahora >= ESPERA_MS_/, "con espera 0 la guarda es una comparación que siempre da verdadero")
+  assert.doesNotMatch(cpp, /ahora >= 0\b/)
+  assert.match(cpp, /^ {2}if \(!intentada_cmp_0_echo \|\| ahora - ultimo_intento_cmp_0_echo >= PERIODO_MS_CMP_0_ECHO\) \{$/m)
+  // Con una espera declarada distinta de 0, la guarda sigue siendo la de siempre.
+  const k = conLectura("hcsr04", (l) => ({ ...l, esperaTrasEncendido: { valor: 1, unidad: "segundo", magnitud: "tiempo" } }))
+  assert.match(mainDe([MENOS_DE_20], k), /^ {2}if \(intentada_cmp_0_echo \? ahora - ultimo_intento_cmp_0_echo >= PERIODO_MS_CMP_0_ECHO : ahora >= ESPERA_MS_CMP_0_ECHO\) \{$/m)
+})
+// (D4 va antes de D2 a propósito: es la otra cara de D1, el caso sin espera.)
+
 test("D2 si Component Knowledge SÍ declara una espera tras el encendido, se respeta (lo opcional no la anula)", () => {
   const k = conLectura("hcsr04", (l) => ({ ...l, esperaTrasEncendido: { valor: 1, unidad: "segundo", magnitud: "tiempo" } }))
   const cpp = mainDe([MENOS_DE_20], k)
