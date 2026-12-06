@@ -18,7 +18,8 @@
 //   PIN  sólo GPIO34/35/36/39 en el ESP32; GPIO32/33 bloquean; sin conversor no entra
 //   MON  el montaje correcto queda listo; cada error del montaje da su propio motivo con su texto
 //   ADM  la curva que contradice `hacia` no se admite y con eso no hay programa, ni con revisión
-//   VIS  el dibujo: el módulo prestado, la fija colgada de la señal con su valor y su otra pata a GND
+//   VIS  el dibujo: la pieza propia `pb-ldr` (dos patas, cada una con el nombre de su terminal, nunca
+//        el módulo prestado), la fija colgada de la señal con su valor y su otra pata a GND
 //   GEN  con el anexo REAL (par firmado el 2026-12-05, CK-FAMILIA-D) hay programa: «luz < 20 %» es
 //        «suma <= 52415», el monitor dice «LDR: luz 19,9 %» con el LED prendido y «20,0 %» apagado;
 //        sin el par de la LDR, o sin el de la resistencia, no hay
@@ -35,6 +36,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { join } from "node:path"
+import vm from "node:vm"
+import { readFileSync } from "node:fs"
 import { REPO } from "./phase2-helpers.mjs"
 import { ejecutar } from "./fixtures/placa-analogica.mjs"
 import { huellasDeLaLecturaAnalogica } from "./fixtures/programas-de-regresion.mjs"
@@ -298,19 +301,86 @@ test("ADM-1 la LDR real pasa todo, con su revisión firmada; con la curva dada v
 // El dibujo
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("VIS-1 se dibuja con el módulo prestado wokwi-photoresistor-sensor (no hay LDR suelta en el bundle), con un ancla VERIFICADA por pata", () => {
-  assert.deepEqual(PINES_VERIFICADOS_WOKWI["wokwi-photoresistor-sensor"], ["VCC", "GND", "DO", "AO"])
+// Reescrito a propósito el 2026-12-06. Antes fijaba el módulo prestado `wokwi-photoresistor-sensor`
+// (VCC, GND, DO, AO), con GND y DO dibujados sin cable: verde con un dibujo que le mostraba al alumno
+// dos patas de más. Regla del dueño (sesión de placa del 2026-12-06, fijada con el LM35): «o el dibujo
+// muestra el orden real con el nombre de cada pata, o […] espera». Ahora es `pb-ldr`, pieza propia.
+test("VIS-1 se dibuja con `pb-ldr` (pieza propia, nunca el módulo prestado), con un ancla VERIFICADA por pata", () => {
+  assert.equal(PINES_VERIFICADOS_WOKWI["wokwi-photoresistor-sensor"], undefined, "el módulo de luz ya no respalda a nadie")
+  assert.deepEqual(PINES_VERIFICADOS_WOKWI["pb-ldr"], ["alimentación", "señal"])
   const r = K.representacionWokwi("componente", LDR)
-  assert.equal(r.elemento, "wokwi-photoresistor-sensor")
-  assert.deepEqual({ ...r.terminales }, { alimentacion: "VCC", senal: "AO" })
+  assert.equal(r.elemento, "pb-ldr")
+  assert.notEqual(r.elemento, "wokwi-photoresistor-sensor")
+  assert.equal(r.assetId, "tecnia-piezas-propias")
+  assert.deepEqual({ ...r.terminales }, { alimentacion: "alimentación", senal: "señal" })
   const pieza = proyectarVista(proyecto(ejemplo()), K.catalogo).componentes.find((c) => c.id === "cmp-0")
   assert.equal(pieza.nombre, "LDR")
-  assert.equal(pieza.elementoWokwi, "wokwi-photoresistor-sensor")
+  assert.equal(pieza.elementoWokwi, "pb-ldr")
   assert.equal(pieza.zona, "entrada")
   assert.deepEqual(Object.fromEntries(Object.entries(pieza.terminales).map(([id, t]) => [id, [t.estado, t.nombreWokwiPieza, t.etiqueta]])), {
-    alimentacion: ["rielFijo", "VCC", "pata a (+)"],
-    senal: ["asignado", "AO", "pata a la señal"],
+    alimentacion: ["rielFijo", "alimentación", "pata a (+)"],
+    senal: ["asignado", "señal", "pata a la señal"],
   })
+})
+
+/** Corre piezas-tecnia.js con un customElements postizo y devuelve `pb-ldr` dibujado. */
+function ldrDibujada() {
+  const registro = new Map()
+  const contexto = { customElements: { get: (n) => registro.get(n), define: (n, c) => registro.set(n, c) }, HTMLElement: class {} }
+  vm.createContext(contexto)
+  vm.runInContext(readFileSync(join(REPO, "opencode/tecniabot-web/piezas-tecnia.js"), "utf8"), contexto, { filename: "piezas-tecnia.js" })
+  const Pieza = registro.get("pb-ldr")
+  assert.ok(Pieza, "piezas-tecnia.js no define pb-ldr")
+  const el = new Pieza()
+  el.style = {}
+  el.connectedCallback()
+  return el
+}
+
+// Lo que el dueño pidió cuidar: que el alumno no copie una pata que no existe ni una pata sin nombre.
+// La firma de la familia D (fila D2: «GL5528, Ø5 mm, dos patas, sin plaquita») no distingue polaridad,
+// así que cada pata se nombra con el terminal del catálogo que se le conecta (`alimentacion`,
+// `senal`), escrito con su tilde. Se mide en el SVG: cada pata termina en un <circle r="3">; tiene que
+// haber exactamente una por terminal, cada una con un ancla encima y su nombre escrito DEBAJO.
+test("VIS-1b `pb-ldr` dibuja tantas patas como terminales declara el catálogo, cada una con su ancla y el nombre de su terminal escrito debajo", () => {
+  const el = ldrDibujada()
+  const pines = Array.from(el.pinInfo)
+  const svg = el.innerHTML
+  const terminales = K.terminales(LDR)
+  assert.deepEqual(terminales.map((t) => t.id), ["alimentacion", "senal"])
+  assert.equal(pines.length, terminales.length, `${pines.length} anclas para ${terminales.length} terminales`)
+  assert.deepEqual(pines.map((p) => p.name), PINES_VERIFICADOS_WOKWI["pb-ldr"])
+  assert.match(svg, /<svg width="100" height="112" viewBox="0 0 100 112"/, "SVG 1:1: pinInfo en píxeles desde el borde")
+  const puntas = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="3"/g)].map((m) => [Number(m[1]), Number(m[2])])
+  assert.equal(puntas.length, terminales.length, `hay ${puntas.length} patas dibujadas y ${terminales.length} terminales (una pata sin conectar o una de menos)`)
+  const r = K.representacionWokwi("componente", LDR)
+  const textos = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
+  const sinTilde = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "")
+  for (const t of terminales) {
+    const p = pines.find((q) => q.name === r.terminales[t.id])
+    assert.ok(p, `${t.id}: su ancla ${r.terminales[t.id]} no está en el pinInfo`)
+    assert.ok(puntas.some(([x, y]) => x === p.x && y === p.y), `${t.id}: el ancla no es la punta de una pata dibujada`)
+    // `.length`, no deepEqual: el array viene del contexto de vm (otro realm, otro Array.prototype).
+    assert.equal(p.signals.length, 0, `${t.id}: el pinInfo no declara riel (lo dice el catálogo)`)
+    const rotulo = textos.find((m) => Number(m[1]) === p.x && Number(m[2]) > p.y)
+    assert.ok(rotulo, `${t.id}: la pata no tiene nada escrito debajo`)
+    assert.equal(rotulo[3], p.name, `${t.id}: debajo de la pata dice «${rotulo[3]}» y el ancla se llama «${p.name}»`)
+    assert.equal(sinTilde(rotulo[3]), t.id, `${t.id}: la pata no lleva el nombre de su terminal del catálogo`)
+  }
+  // Nada del módulo prestado: ni sus cuatro nombres de pata ni un VCC.
+  assert.doesNotMatch(svg, />(VCC|GND|DO|AO)</)
+  assert.match(svg, /<path d="M37 18 H63 V24 H32 V30 H70 V36 H30 V42 H68 V48 H37"/, "la serpentina de la celda")
+})
+
+test("VIS-1c el pinInfo que leyó Chromium real (2026-12-06, dx = dy = 0) queda fijado acá y coincide con el archivo", () => {
+  // Leído con `chromium --headless=new --dump-dom` contra una página que carga piezas-tecnia.js (sha256
+  // del archivo = el de `procedencia.ts`) y vuelca `el.pinInfo`; el <svg> arranca en el borde del
+  // elemento (dx = dy = 0). Si el dibujo cambia, este literal se vuelve a leer en el navegador.
+  const leidoEnChromium = [
+    { name: "alimentación", x: 24, y: 92, signals: [] },
+    { name: "señal", x: 76, y: 92, signals: [] },
+  ]
+  assert.deepEqual(JSON.parse(JSON.stringify(ldrDibujada().pinInfo)), leidoEnChromium)
 })
 
 test("VIS-2 la fija se dibuja colgada de la señal, con 4700 Ω, junto a la LDR, y su otra pata va a GND porque lo dice `hacia` (no un riel escrito en la vista)", () => {
