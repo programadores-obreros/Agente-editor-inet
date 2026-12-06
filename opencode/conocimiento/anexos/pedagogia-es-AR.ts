@@ -329,13 +329,16 @@ export const TEXTO_DE_AVISO_DE_COMPONENTE: Readonly<Record<string, string>> = {
   // su propio texto. PROPUESTO, pendiente del dueño.
   "montaje-invertido-no-detectable":
     "Tapá la {pieza} con la mano: el número de luz del monitor tiene que bajar. Si sube, la {pieza} y su resistencia están cambiadas de lugar.",
-  // LM35 (2026-12-05): pedido literal del dueño, «que el bot avise que el LM35 tiene un margen de
-  // unos 3 °C y recomiende el DHT22 para reglas precisas». ±3 °C es el ±30 mV del conversor con
-  // 2,5 dB (Datasheet v5.3, Tabla 4-4); el DHT22 está en el catálogo y genera programa en ESP32. Hoy
-  // lo declara sólo el LM35, así que nombra al LM35 y al DHT22 sin `{pieza}`. PROPUESTO, pendiente del
-  // dueño (el texto lo propuso quien encargó el corte).
+  // LM35: pedido del dueño del 2026-12-05, «que el bot avise que el LM35 tiene un margen de unos
+  // 3 °C y recomiende el DHT22 para reglas precisas». Texto aprobado por el dueño el 2026-12-06
+  // (DECISIONES-HUMANAS-2026-12-04.md, «LM35: las tres previas a la firma», opción (b)): unos 4 °C,
+  // porque al ±30 mV del conversor con 2,5 dB (±3 °C, Datasheet v5.3, Tabla 4-4) se suma el ±1,5 °C
+  // del LM35DZ a 25 °C (TI SNIS159H); 28 ± 4 da 24 y 32. El DHT22 está en el catálogo y genera
+  // programa en ESP32. Hoy lo declara sólo el LM35, así que nombra al LM35 y al DHT22 sin `{pieza}`.
+  // Límite conocido, también decidido el 2026-12-06: con un umbral entre 2 y 10 °C (debajo de la zona
+  // de 2,5 dB) el bot genera sin otro aviso, por ahora.
   "exactitud-limitada":
-    "El LM35 mide con un margen de unos 3 °C: una regla de 28 °C puede activarse entre 25 y 31 °C. Si la regla tiene que ser precisa, usá el DHT22.",
+    "El LM35 mide con un margen de unos 4 °C: una regla de 28 °C puede activarse entre 24 y 32 °C. Si la regla tiene que ser precisa, usá el DHT22.",
 }
 
 export function textoDeAvisoDeComponente(aviso: string): string | undefined {

@@ -40,7 +40,8 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   //
   // LM35 (2026-12-05): el archivo suma `pb-lm35` (TO-92 de frente, patas en el orden de TI
   // SNIS159H p. 3), por decisión del dueño: el módulo NTC prestado tenía las patas en otro orden.
-  // `revisadoPor` NO se amplió: el dueño no vio este dibujo; queda pendiente de su mirada.
+  // 2026-12-06: el dueño vio el dibujo (commit a32f993) y lo aprobó, literal: «El dibujo del LM35
+  // está bien». `revisadoPor` lo suma; el sha256 no cambia porque el archivo no cambió.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
@@ -50,7 +51,7 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
       sha256: "cbe0912b819fe3c395a8a0e6944c09273bfdb28fb2076b033dbb0d870447c3bf",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
-    revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12)",
+    revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12); pb-lm35: dibujo aprobado por el dueño el 2026-12-06",
   },
 ]
 

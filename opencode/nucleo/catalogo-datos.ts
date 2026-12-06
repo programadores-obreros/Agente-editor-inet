@@ -555,7 +555,9 @@ export const LDR: ComponenteDatos = {
 // tanda 3. Revisión: catalogo-30/revisiones/REVISION-LM35-ESP32.md (PROPUESTA, sin firmar), con la
 // hoja de Texas Instruments SNIS159H (sha256 889c0c94…cbf1). Decisiones del dueño del 2026-12-05:
 // D4 milivoltios calibrados; atenuación de 2,5 dB sólo para el LM35; 2 kΩ en serie entre la salida
-// y el pin; se aprueban LM35DZ, CZ y CAZ de TI; y el aviso de su margen (unos 3 °C).
+// y el pin; se aprueban LM35DZ, CZ y CAZ de TI; y el aviso de su margen. Del 2026-12-06: un LM35
+// sin logo de TI no está aprobado; el texto del aviso dice unos 4 °C (pedagogia-es-AR.ts); y entre
+// 2 y 10 °C (debajo de la zona de 2,5 dB) se genera sin aviso, por ahora: límite conocido.
 // - No es un divisor ni una pieza pasiva: es un circuito integrado que entrega en `senal` una
 //   tensión ABSOLUTA, 10 mV/°C (TI, ec. (1)), que no depende de con cuánto se lo alimenta. Por eso
 //   su curva es `lineal-en-tension` (0 V = 0 °C, 1 V = 100 °C) y no `proporcional`.

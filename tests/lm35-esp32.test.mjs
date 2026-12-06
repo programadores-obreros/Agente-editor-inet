@@ -8,7 +8,9 @@
 //   - 2,5 dB de atenuación sólo para el LM35, por lectura; el potenciómetro y la LDR siguen en 11 dB.
 //   - 2 kΩ en serie entre la salida del LM35 y el pin: pieza suelta, requisito de la pieza.
 //   - Modelos aprobados: TI LM35DZ, CZ y CAZ.
-//   - Que el bot avise el margen de unos 3 °C y recomiende el DHT22 para reglas precisas (no bloquea).
+//   - Que el bot avise el margen y recomiende el DHT22 para reglas precisas (no bloquea). Texto del
+//     aviso aprobado por el dueño el 2026-12-06: «unos 4 °C», de 24 a 32 °C para una regla de 28 °C.
+//     El dibujo `pb-lm35`, aprobado por el dueño el mismo día (queda en la procedencia del asset).
 //
 // QUÉ PROTEGE, y con qué se rompe cada cosa:
 //   DAT  el dato: tres patas (VIN, salida a un pin de sólo entrada, GND), la curva `lineal-en-tension`
@@ -18,7 +20,7 @@
 //        el rango de la pieza; y el de cuentas sigue igual (11 dB)
 //   PIN  sólo GPIO34/35/36/39; GPIO32 da PIN_CON_SALIDA
 //   MON  el montaje: con los 2 kΩ queda listo con el aviso; sin ellos, o puenteados, bloquea
-//   AVI  el texto del aviso (PROPUESTO) y que el DHT22 que recomienda existe y genera en el ESP32
+//   AVI  el texto del aviso (aprobado el 2026-12-06; con el de unos 3 °C, rojo) y que el DHT22 que recomienda existe y genera en el ESP32
 //   ADM  la admisión acepta la curva real y rechaza una curva en tensión rota, de a una cosa
 //   VIS  el dibujo propio TO-92 (`pb-lm35`): patas +VS, VOUT, GND de izquierda a derecha, con su
 //        nombre debajo, nunca el módulo NTC prestado; la resistencia en el medio del cable al pin
@@ -49,6 +51,7 @@ const { crearConocimiento } = await import(join(REPO, "opencode/conocimiento/con
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
+const { procedenciaDe } = await import(join(REPO, "opencode/conocimiento/anexos/procedencia.ts"))
 const { construirCatalogo, proyeccionSemanticaCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
 const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
 const { CURVAS_ANALOGICAS, AVISOS_DE_COMPONENTE } = await import(join(REPO, "opencode/nucleo/registros/vocabulario.ts"))
@@ -69,7 +72,9 @@ const LM35 = "lm35"
 const C = (valor) => ({ valor, unidad: "celsius", magnitud: "temperatura" })
 const V = (valor) => ({ valor, unidad: "volt", magnitud: "tension" })
 const IDENTIDAD_2120 = Object.freeze({ version: "2.12.0", hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f" })
-const TEXTO_DEL_AVISO = "El LM35 mide con un margen de unos 3 °C: una regla de 28 °C puede activarse entre 25 y 31 °C. Si la regla tiene que ser precisa, usá el DHT22."
+// Texto aprobado por el dueño el 2026-12-06, literal (DECISIONES-HUMANAS-2026-12-04.md). El anterior,
+// «unos 3 °C … entre 25 y 31 °C», contaba sólo el conversor; con él este test se pone rojo.
+const TEXTO_DEL_AVISO = "El LM35 mide con un margen de unos 4 °C: una regla de 28 °C puede activarse entre 24 y 32 °C. Si la regla tiene que ser precisa, usá el DHT22."
 
 /** Revisión de PRUEBA del par (lm35, `placa`), encima del anexo real. No la firmó nadie. */
 const conRevisionDePrueba = (placa = ESP32) => ({
@@ -245,7 +250,7 @@ test("MON-1 con los 2 kΩ entre la salida y el pin queda LISTO, con el aviso de 
 // El aviso
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("AVI-1 el aviso (no bloquea) dice el margen de unos 3 °C y recomienda el DHT22, que existe en el catálogo y genera programa en el ESP32 con el anexo REAL", () => {
+test("AVI-1 el aviso (no bloquea) dice, con el texto aprobado, el margen de unos 4 °C y recomienda el DHT22, que existe en el catálogo y genera programa en el ESP32 con el anexo REAL", () => {
   const p = proyecto(ejemplo())
   const avisos = motivos(p).filter((m) => m.codigo === "AVISO_DE_COMPONENTE")
   assert.deepEqual(explicarMotivos(avisos, p, K.catalogo).map((m) => m.explicacion), [TEXTO_DEL_AVISO])
@@ -311,6 +316,8 @@ test("VIS-1 se dibuja con `pb-lm35` (pieza propia, nunca el módulo NTC prestado
   assert.equal(r.elemento, "pb-lm35")
   assert.notEqual(r.elemento, "wokwi-ntc-temperature-sensor")
   assert.equal(r.assetId, "tecnia-piezas-propias")
+  // El dueño vio el dibujo (a32f993) y lo aprobó el 2026-12-06: la procedencia del asset lo registra.
+  assert.match(procedenciaDe(r.assetId).revisadoPor, /pb-lm35: dibujo aprobado por el dueño el 2026-12-06/)
   assert.deepEqual({ ...r.terminales }, { vcc: "+VS", senal: "VOUT", gnd: "GND" })
   const pieza = proyectarVista(proyecto(ejemplo()), K.catalogo).componentes.find((c) => c.id === "cmp-0")
   assert.equal(pieza.nombre, "Sensor de temperatura LM35")
