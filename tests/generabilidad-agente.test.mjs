@@ -74,6 +74,16 @@ function proyectoListo(tipoSensor, placa) {
   }
   // La resistencia en serie primero: sin ella el LED tiene un motivo bloqueante en cualquier pin.
   p = aplicar(p, "Conectar", { desde: { componente: "cmp-2", terminal: "a" }, hasta: { componente: "cmp-1", terminal: "anodo" } })
+  // LM35 (2026-12-05): el primer sensor de temperatura que pide una pieza propia en su señal (2 kΩ en
+  // serie). Sin ella bloquea en cualquier pin y el arnés tiraba «sin pin válido» aunque el gate de
+  // generación no tuviera nada que ver. Las piezas que pide salen de sus requisitos (datos), una por
+  // requisito, colgada del terminal que lo pide.
+  for (const req of K.catalogo.obtenerComponente(tipoSensor).requisitos ?? []) {
+    if (!req.spec?.tipoComponente) continue
+    p = aplicar(p, "AgregarComponente", { tipo: req.spec.tipoComponente })
+    const nueva = p.componentes.at(-1).id
+    p = aplicar(p, "Conectar", { desde: { componente: nueva, terminal: K.terminales(req.spec.tipoComponente)[0].id }, hasta: { componente: "cmp-0", terminal: req.enTerminal } })
+  }
   const pinSensor = elegir("cmp-0", senal)
   elegir("cmp-1", "anodo", pinSensor)
   p = aplicar(p, "SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad: "temperatura", comparador: ">", umbral: { valor: 30, unidad: "celsius", magnitud: "temperatura" } }, entonces: { actuador: "cmp-1", accion: "encender" } } })

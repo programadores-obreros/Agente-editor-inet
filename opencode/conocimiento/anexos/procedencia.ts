@@ -50,17 +50,27 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // fila C7 no cubre, y la vista no carga ese archivo). Es el dibujo propio mínimo que el diseño
   // preveía para L6 (DISENO-LLAVE-TRANSISTOR.md §6: «`pb-motor` verificado o `pb-ventilador`»).
   // `revisadoPor` NO se amplió: el dueño no aprobó ni vio este dibujo; queda pendiente de su mirada.
+  //
+  // LM35 (2026-12-05): el archivo suma `pb-lm35` (TO-92 de frente, patas en el orden de TI
+  // SNIS159H p. 3), por decisión del dueño: el módulo NTC prestado tenía las patas en otro orden.
+  // 2026-12-06: el dueño vio el dibujo (commit a32f993) y lo aprobó, literal: «El dibujo del LM35
+  // está bien». `revisadoPor` lo suma; el sha256 no cambia porque el archivo no cambió.
+  //
+  // Integración del LM35 en la rama de la sesión de prueba (2026-12-06): el archivo es la unión de
+  // las dos puntas (los cinco dibujos, sin cambiar un byte de ninguno), así que su sha256 es uno
+  // nuevo, recalculado sobre el archivo tal como se commitea. `revisadoPor` une las dos: la
+  // aprobación del LM35 entra y el ventilador sigue sin aprobación.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05) + ventilador L6 (2026-12-05)",
-      sha256: "639aa83a49f2caeb0ef2eeeaf2b69a32abc23cc57c8ec4c489a1a7159c8e0e64",
+      version: "CK-CG2 (2026-10-12) + llave con transistor L2 (2026-12-05) + ventilador L6 (2026-12-05) + LM35 TO-92 (2026-12-05)",
+      sha256: "08426ca4b5f7120c510b4a4291fab4cc15ee3c257dfe47a8952ba4a08b593581",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
     revisadoPor:
-      "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12; llave con transistor, opción A: transistor y diodo como piezas propias, 2026-12-05)",
+      "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12; llave con transistor, opción A: transistor y diodo como piezas propias, 2026-12-05); pb-lm35: dibujo aprobado por el dueño el 2026-12-06",
   },
 ]
 

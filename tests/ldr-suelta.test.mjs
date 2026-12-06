@@ -44,7 +44,8 @@ const { crearConocimiento } = await import(join(REPO, "opencode/conocimiento/con
 const { admitirComponente, REVISIONES_DEL_ANEXO } = await import(join(REPO, "opencode/conocimiento/admision.ts"))
 const { REVISIONES_DE_COMPONENTE } = await import(join(REPO, "opencode/conocimiento/anexos/revision-electrica.ts"))
 const { PINES_VERIFICADOS_WOKWI } = await import(join(REPO, "opencode/conocimiento/anexos/golden-wokwi.ts"))
-const { construirCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { construirCatalogo, proyeccionSemanticaCatalogo } = await import(join(REPO, "opencode/nucleo/catalogo.ts"))
+const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts"))
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { crearProyecto } = await import(join(REPO, "opencode/nucleo/cargador.ts"))
 const { ejecutarOperacion } = await import(join(REPO, "opencode/nucleo/operaciones.ts"))
@@ -171,7 +172,10 @@ test("DAT-2 pide UNA fija de 4,7 kΩ hacia GND (no 10 kΩ, decisión del dueño)
 // la 2.12.0» y que `anterior` era la 2.11.0 de esta cadena. En la integración el activo es la 2.13.0
 // (con la cadena de la llave) y `anterior` es la 2.5.0 de main. Lo que protege sigue igual, un paso
 // más abajo: sin lo de la llave da EXACTO la 2.12.0 analógica, y sin la LDR además, su 2.11.0.
-test("DAT-3 identidad: el activo es el fijado; sin lo de la llave es la 2.12.0 analógica y sin la LDR además da EXACTO la 2.11.0; el requisito, su riel y su valor son semántica", () => {
+// La rama del LM35 lo reescribió por su lado (sacaba a mano el LM35 y su forma de curva, con
+// `anterior` = 2.12.0). Con la integración del LM35 (catálogo 2.15.0, 2026-12-06) esa cuenta la hace
+// `puntasDeCadena.analogica`, que ahora quita también el LM35 y su forma: queda esta forma.
+test("DAT-3 identidad: el activo es el fijado; sin lo de la llave ni el LM35 es la 2.12.0 analógica y sin la LDR además da EXACTO la 2.11.0; el requisito, su riel y su valor son semántica", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)

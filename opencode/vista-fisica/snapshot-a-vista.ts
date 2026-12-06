@@ -1009,7 +1009,7 @@ function componentesConZona(componentes: readonly ComponenteVista[], auxiliares:
     const relacion = fusion ? { anclaId: fusion.anclaId, requisito: fusion.requisito } : requisitoQueCumple(c.id, proyecto, catalogo)
     const ancla = relacion ? porId.get(relacion.anclaId) : undefined
     if (!relacion || !ancla) return c
-    return { ...c, zona: ancla.zona, explicacion: explicacionDeRequisito(relacion.requisito, ancla.nombre) ?? null }
+    return { ...c, zona: ancla.zona, explicacion: explicacionDeRequisito(relacion.requisito, ancla.nombre, ancla.tipo) ?? null }
   })
 }
 

@@ -15,16 +15,25 @@ const { canonicalizar } = await import(join(REPO, "opencode/nucleo/canonico.ts")
 const { COMPONENTES_CATALOGO_MINIMO, PLACAS_CATALOGO_MINIMO, CONVERSIONES_UNIDAD_MINIMAS, VERSION_CATALOGO_MINIMO } = await import(join(REPO, "opencode/nucleo/catalogo-datos.ts"))
 const { sha256Hex } = await import(join(REPO, "opencode/nucleo/adaptadores/hash-catalogo.node.ts"))
 
-/** Hash de los datos del catálogo activo sin esas piezas, esas restricciones de pin y esas claves
- * de la proyección semántica (registros que entran al hash). Sin nada que quitar, es el activo. */
-export function hashDelCatalogoSin({ componentes = [], restricciones = [], registros = [] } = {}) {
+/** Hash de los datos del catálogo activo sin esas piezas, esas restricciones de pin, esas claves
+ * de la proyección semántica (registros que entran al hash) y esas formas sueltas del registro de
+ * curvas analógicas. Sin nada que quitar, es el activo.
+ *
+ * Integración del LM35 (catálogo 2.15.0, 2026-12-06): suma `formasDeCurva`. La rama del LM35 le
+ * agregó al registro `curvasAnalogicas` la forma `lineal-en-tension`; la punta analógica tiene el
+ * registro pero sin esa forma, así que sacar el registro entero no la reconstruye. Es la misma
+ * cuenta que hacían los tests de identidad de esa rama (`{ "lineal-en-tension": _, ...curvas }`). */
+export function hashDelCatalogoSin({ componentes = [], restricciones = [], registros = [], formasDeCurva = [] } = {}) {
   const placas = PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !restricciones.includes(r)) })) }))
   const proyeccion = proyeccionSemanticaCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes: COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
   for (const r of registros) delete proyeccion[r]
+  if (formasDeCurva.length > 0 && proyeccion.curvasAnalogicas) {
+    proyeccion.curvasAnalogicas = Object.fromEntries(Object.entries(proyeccion.curvasAnalogicas).filter(([forma]) => !formasDeCurva.includes(forma)))
+  }
   return sha256Hex(canonicalizar(proyeccion))
 }
 
-/** Hash de la punta de la cadena `cadena` («llave» o «analogica»), y además sin lo que diga `ademas`. */
+/** Hash de la punta de la cadena `cadena` («llave», «analogica» o «lm35»), y además sin lo que diga `ademas`. */
 export function hashDeLaPunta(cadena, ademas = {}) {
   const punta = CATALOGO_FIJADO.puntasDeCadena[cadena]
   if (!punta) throw new Error(`no hay punta de cadena «${cadena}»`)
@@ -33,5 +42,6 @@ export function hashDeLaPunta(cadena, ademas = {}) {
     componentes: [...quitar.componentes, ...(ademas.componentes ?? [])],
     restricciones: [...quitar.restricciones, ...(ademas.restricciones ?? [])],
     registros: [...quitar.registros, ...(ademas.registros ?? [])],
+    formasDeCurva: [...(quitar.formasDeCurva ?? []), ...(ademas.formasDeCurva ?? [])],
   })
 }

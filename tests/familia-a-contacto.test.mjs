@@ -151,12 +151,17 @@ test("CAT-1 las cuatro piezas están en el catálogo con la forma EXACTA del int
 // registro de curvas, la 2.10.0 (la LDR también saca su lectura analógica, así que hay que sacarla
 // antes de quitar el registro).
 //
+// Y con el LM35 (su rama, catálogo 2.13.0, 2026-12-05): `anterior` pasó a ser la 2.12.0 analógica, y
+// cada eslabón se calculaba sin el LM35 y sin la forma de curva que trajo.
+//
 // INTEGRACIÓN de las dos cadenas (catálogo 2.13.0, rama integracion/sesion-placa, 2026-12-05): los
 // dos párrafos de arriba son de cadenas distintas que numeraron cada una su 2.11.0 y su 2.12.0. La
 // 2.13.0 las une y `anterior` pasó a ser la 2.5.0 de main; `sumaSobreAnterior` ya no existe (ver
 // `catalogo-fijado.mjs`). El test sigue bajando escalón por escalón, ahora por las DOS escaleras:
 // quitando lo que dice `CATALOGO_FIJADO.puntasDeCadena` da EXACTO la punta de cada cadena, y desde
 // ahí cada una baja con sus propios literales hasta la MISMA 2.10.0; después, la 2.9.0 y la 2.8.0.
+// Con la integración del LM35 (catálogo 2.15.0, 2026-12-06) hay una tercera escalera: la punta del
+// LM35 baja a la punta analógica sacando el LM35 y su forma de curva (`formasDeCurva`).
 const LLAVE_2110 = Object.freeze({ version: "2.11.0", hash: "48f2cca3500b19de22c22cb6cf5b57973ce37dd91a868cdc01564d7be047aa03" })
 const SUMADO_EN_LLAVE_2110 = Object.freeze({ restricciones: ["altoAlArrancar"], componentes: ["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v"] })
 const ANALOGICA_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
@@ -169,17 +174,23 @@ test("ID-1 el catálogo activo es el fijado; quitando lo de cada cadena da EXACT
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   const sinRestricciones = (quitar) => PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, pines: p.pines.map((pin) => ({ ...pin, restricciones: pin.restricciones.filter((r) => !quitar.includes(r)) })) }))
   const datos = (componentes, placas) => ({ version: VERSION_CATALOGO_MINIMO, componentes, placas, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } })
-  /** Hash de la proyección semántica sin las piezas, restricciones y registros que se le digan. */
-  const hashSin = ({ componentes = [], restricciones = [], registros = [] } = {}) => {
+  /** Hash de la proyección semántica sin las piezas, restricciones, registros y formas de curva que se le digan. */
+  const hashSin = ({ componentes = [], restricciones = [], registros = [], formasDeCurva = [] } = {}) => {
     const proyeccion = proyeccionSemanticaCatalogo(datos(COMPONENTES_CATALOGO_MINIMO.filter((c) => !componentes.includes(c.id)), sinRestricciones(restricciones)))
     for (const r of registros) delete proyeccion[r]
+    if (proyeccion.curvasAnalogicas) proyeccion.curvasAnalogicas = Object.fromEntries(Object.entries(proyeccion.curvasAnalogicas).filter(([forma]) => !formasDeCurva.includes(forma)))
     return sha256Hex(canonicalizar(proyeccion))
   }
   const hashDe = (componentes, placas = PLACAS_CATALOGO_MINIMO) => sha256Hex(canonicalizarCatalogo(datos(componentes, placas)))
-  const unir = (...quitas) => ({ componentes: quitas.flatMap((q) => q.componentes ?? []), restricciones: quitas.flatMap((q) => q.restricciones ?? []), registros: quitas.flatMap((q) => q.registros ?? []) })
+  const unir = (...quitas) => ({ componentes: quitas.flatMap((q) => q.componentes ?? []), restricciones: quitas.flatMap((q) => q.restricciones ?? []), registros: quitas.flatMap((q) => q.registros ?? []), formasDeCurva: quitas.flatMap((q) => q.formasDeCurva ?? []) })
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin tocar nada da el hash activo")
   assert.equal(hashSin(), K.catalogo.hash, "control: la proyección sin quitar nada da el hash activo")
-  const { llave, analogica } = CATALOGO_FIJADO.puntasDeCadena
+  const { llave, analogica, lm35 } = CATALOGO_FIJADO.puntasDeCadena
+  // Escalera del LM35 (integración del LM35, catálogo 2.15.0, 2026-12-06): su punta (2.13.0) → sin el
+  // LM35 ni su forma de curva, la punta analógica (2.12.0). Es la cuenta que hacía este test en la rama
+  // del LM35 (`hashPrevioAlLm35`), ahora desde la punta de su cadena.
+  assert.equal(hashSin(lm35.quitar), lm35.hash, "la 2.15.0 sólo le sumó a la punta del LM35 lo de la cadena de la llave")
+  assert.equal(hashSin(unir(lm35.quitar, { componentes: ["lm35"], formasDeCurva: ["lineal-en-tension"] })), analogica.hash, "la 2.13.0 del LM35 sólo sumó el LM35 y su forma de curva")
   // Escalera de la llave: punta (2.12.0) → sin el ventilador, su 2.11.0 → sin lo de su 2.11.0, la 2.10.0.
   assert.equal(hashSin(llave.quitar), llave.hash, "la 2.13.0 sólo le sumó a la punta de la llave lo de la cadena analógica")
   const llave2110 = unir(llave.quitar, { componentes: ["ventilador-5v"] })

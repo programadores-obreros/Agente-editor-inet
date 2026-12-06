@@ -658,9 +658,66 @@ export const LDR: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
+// Sensor de temperatura LM35 SUELTO (TO-92, tres patas, sin plaquita), lectura analógica de la
+// tanda 3. Revisión: catalogo-30/revisiones/REVISION-LM35-ESP32.md (PROPUESTA, sin firmar), con la
+// hoja de Texas Instruments SNIS159H (sha256 889c0c94…cbf1). Decisiones del dueño del 2026-12-05:
+// D4 milivoltios calibrados; atenuación de 2,5 dB sólo para el LM35; 2 kΩ en serie entre la salida
+// y el pin; se aprueban LM35DZ, CZ y CAZ de TI; y el aviso de su margen. Del 2026-12-06: un LM35
+// sin logo de TI no está aprobado; el texto del aviso dice unos 4 °C (pedagogia-es-AR.ts); y entre
+// 2 y 10 °C (debajo de la zona de 2,5 dB) se genera sin aviso, por ahora: límite conocido.
+// - No es un divisor ni una pieza pasiva: es un circuito integrado que entrega en `senal` una
+//   tensión ABSOLUTA, 10 mV/°C (TI, ec. (1)), que no depende de con cuánto se lo alimenta. Por eso
+//   su curva es `lineal-en-tension` (0 V = 0 °C, 1 V = 100 °C) y no `proporcional`.
+// - `vcc` a `V5` (VIN en el ESP32): la hoja pide de 4 a 30 V (TI §6.3); a 3,3 V no garantiza nada.
+//   Su salida no es la tensión de la alimentación (sale de una etapa interna: 1,0 V a 100 °C), así
+//   que NO declara `nivelDeSalida`: no pide adaptar el nivel.
+// - La señal sólo a un pin sin salida (`requierePinSinSalida`, igual que el potenciómetro): en el
+//   ESP32, GPIO34, 35, 36 y 39.
+// - Requisito `resistencia-serie` de 2 kΩ en la señal (decisión del dueño): la resistencia de
+//   aislamiento de la hoja (TI Fig. 12) y, si la pieza quedó dada vuelta, un límite a la corriente
+//   hacia el pin. No hace segura una tensión mayor a 3,6 V: eso lo ataja medir la salida antes de
+//   conectarla (texto base de la revisión). El núcleo verifica que esté y sea propia, no su valor.
+// - Capacidad `temperatura` en `celsius` (la misma del DHT22: cambiar uno por el otro conserva la
+//   regla), con rango 2-100 °C: el piso del circuito básico (TI Fig. 14) y el techo del LM35DZ.
+// - Avisa `exactitud-limitada`: con 2,5 dB el conversor del ESP32 se corre hasta ±30 mV, unos
+//   ±3 °C (Datasheet v5.3, Tabla 4-4), más lo del sensor. El texto recomienda el DHT22.
+// - Sólo ESP32: el UNO no tiene un conversor que entregue tensión (y no tiene revisión).
+export const LM35: ComponenteDatos = {
+  id: "lm35",
+  clase: "entrada",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "senal", rol: "senal", electrica: "analogica", direccion: "entrada", requierePinSinSalida: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [
+    {
+      id: "temperatura",
+      magnitud: "temperatura",
+      unidad: "celsius",
+      rango: { min: { valor: 2, unidad: "celsius", magnitud: "temperatura" }, max: { valor: 100, unidad: "celsius", magnitud: "temperatura" } },
+      lectura: {
+        terminal: "senal",
+        mecanismo: "analogica",
+        curva: {
+          forma: "lineal-en-tension",
+          puntos: [
+            { tension: { valor: 0, unidad: "volt", magnitud: "tension" }, valor: { valor: 0, unidad: "celsius", magnitud: "temperatura" } },
+            { tension: { valor: 1, unidad: "volt", magnitud: "tension" }, valor: { valor: 100, unidad: "celsius", magnitud: "temperatura" } },
+          ],
+        },
+      },
+    },
+  ],
+  requisitos: [{ tipo: "resistencia-serie", enTerminal: "senal", spec: { tipoComponente: "resistencia", valor: { valor: 2000, unidad: "ohm", magnitud: "resistencia" } } }],
+  avisos: ["exactitud-limitada"],
+  compatibilidades: { placas: ["esp32-devkit-v1"] },
+}
+
 // Rama de integración para la prueba en placa (2026-12-05): primero las piezas de la cadena de la
-// llave, después las de la cadena analógica, cada grupo en el orden que tenía en su rama.
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V, POTENCIOMETRO, LDR]
+// llave, después las de la cadena analógica, cada grupo en el orden que tenía en su rama. El LM35
+// (2026-12-06) va al final, donde lo puso su rama.
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90, SENSOR_INCLINACION, FINAL_DE_CARRERA, REED, BOYA, TRANSISTOR_PN2222A, DIODO_1N4007, BUZZER_ACTIVO_5V, VENTILADOR_5V, POTENCIOMETRO, LDR, LM35]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -781,4 +838,22 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // se suman tipos sin cambiar el significado de los existentes. Los proyectos de cualquier versión
 // anterior (la 2.5.0 publicada en main, o las 2.11.0/2.12.0 de cada cadena) lo ven con
 // `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.13.0"
+// La rama del LM35 (feat/analogica-lm35) salió de la punta analógica (su 2.12.0) y numeró su propia
+// 2.13.0, con otro hash que la 2.13.0 de arriba:
+// 2.13.0 — Lectura analógica, LM35 suelto (decisiones del dueño del 2026-12-05: D4 milivoltios
+// calibrados, 2,5 dB, 2 kΩ en serie, LM35DZ/CZ/CAZ de TI): el registro `CURVAS_ANALOGICAS` suma la
+// forma `lineal-en-tension` (tensión absoluta en volts) y se agrega `lm35`, con el aviso nuevo
+// `exactitud-limitada`. Cambio MENOR, mismo criterio que 2.4.0 y 2.11.0: se suma un tipo sin cambiar
+// el significado de los existentes (ninguna pieza anterior usa la forma nueva); el hash cambia para
+// todos porque el registro de curvas entra al hash, así que sin el LM35 el hash ya no da la 2.12.0:
+// da la 2.12.0 sólo si además se saca la forma nueva del registro (lo fija `lm35-esp32.test.mjs`).
+// Sin revisión eléctrica firmada el LM35 no es oficial ni genera programa. Los proyectos 2.12.0 lo
+// ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+// 2.15.0 — Integración del LM35 en la rama de la sesión de prueba (2026-12-06): la 2.13.0 de la
+// integración más la 2.13.0 del LM35, sin cambiar ninguna pieza. Ninguna de las dos 2.13.0 es
+// anterior a la otra, así que la unión es una versión nueva; la 2.14.0 ya la usa otra rama sin
+// mergear (RCWL-1601), así que salta a la 2.15.0. Cambio MENOR, mismo criterio que la 2.13.0 de la
+// integración: se suman tipos y una forma de curva sin cambiar el significado de los existentes. Los
+// proyectos de cualquier versión anterior (la 2.5.0 publicada en main, o las de cada cadena) lo ven
+// con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.15.0"

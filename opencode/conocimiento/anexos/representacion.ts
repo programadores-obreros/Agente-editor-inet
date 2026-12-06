@@ -176,6 +176,15 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // el pulsador: la LDR se dibuja con ese módulo y la fija aparte, colgada de la señal. El nombre de
   // la pieza en la vista dice que es la suelta. Dibujo propio de dos patas: pendiente.
   ldr: "wokwi-photoresistor-sensor",
+  // LM35 suelto (2026-12-05): el bundle vendorizado (sha256 4f860e90…a06d) no trae ningún sensor de
+  // temperatura TO-92. Primero se prestó el módulo NTC (`wokwi-ntc-temperature-sensor`: GND, VCC,
+  // OUT), cuyo orden NO es el del LM35. Decisión del dueño, el mismo día: «el LM35 no va a la sesión
+  // de placa con un dibujo que tenga las patas en otro orden: o el dibujo muestra el orden real con
+  // el nombre de cada pata, o el LM35 espera». Ahora es pieza PROPIA (`pb-lm35`, en
+  // `tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`): TO-92 de frente, cara plana
+  // hacia el que mira, de izquierda a derecha +VS, VOUT, GND (TI SNIS159H p. 3; la cuenta de la
+  // vista inferior a la frontal está en el comentario de la pieza).
+  lm35: "pb-lm35",
 }
 
 /**
@@ -190,6 +199,8 @@ export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-diodo": "tecnia-piezas-propias",
   // Ventilador (L6): mismo archivo, mismo asset.
   "pb-ventilador": "tecnia-piezas-propias",
+  // LM35 (2026-12-05): mismo archivo, mismo asset.
+  "pb-lm35": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -251,6 +262,8 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   // salida analógica). `GND` y `DO` quedan sin conectar: en la suelta, la pata a GND es la de la
   // fija, que se dibuja aparte (presentación, no una regla eléctrica).
   ldr: { alimentacion: "VCC", senal: "AO" },
+  // LM35: cada pata del modelo a la de `pb-lm35` con el nombre de la hoja de TI.
+  lm35: { vcc: "+VS", senal: "VOUT", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`

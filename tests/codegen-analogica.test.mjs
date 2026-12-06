@@ -119,16 +119,23 @@ const comparacionDe = (cpp) => {
 // El dato y el driver
 // ════════════════════════════════════════════════════════════════════════════════════
 
-test("DAT-1 el conversor es dato de la placa, fuera del hash: el ESP32 declara uno, el UNO ninguno, y el catálogo sigue siendo el fijado", () => {
-  assert.deepEqual(K.placa(ESP32).backends.platformio.conversores, ["adc-esp-arduino-2"])
+// REESCRITO A PROPÓSITO con el LM35 (2026-12-05): decía que el ESP32 declara UN conversor. Con la D4
+// del dueño (milivoltios calibrados para el LM35) declara dos: el de cuentas, que siguen usando el
+// potenciómetro y la LDR, y el de milivoltios. Lo que se fija sigue siendo que es dato de la placa y
+// que no entra al hash.
+test("DAT-1 el conversor es dato de la placa, fuera del hash: el ESP32 declara el de cuentas y el de milivoltios, el UNO ninguno, y el catálogo sigue siendo el fijado", () => {
+  assert.deepEqual(K.placa(ESP32).backends.platformio.conversores, ["adc-esp-arduino-2", "adc-mv-esp-arduino-2"])
   assert.equal(K.placa(UNO).backends.platformio.conversores, undefined)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash, "el corte 2 no cambia la identidad del catálogo")
   const sinConversor = conocimientoCon({ placas: PLACAS_CATALOGO_MINIMO.map((p) => ({ ...p, backends: { ...p.backends, platformio: { ...p.backends.platformio, conversores: undefined } } })) })
   assert.equal(sinConversor.catalogo.hash, K.catalogo.hash, "`conversores` no entra al hash, igual que `temporizadores`")
 })
 
+// REESCRITO A PROPÓSITO con el LM35 (2026-12-05): fijaba que había UN backend. Ahora hay dos; éste
+// sigue fijando, línea por línea, el de cuentas (el que leen el potenciómetro y la LDR), que no
+// cambió. El de milivoltios lo fija `lm35-esp32.test.mjs`.
 test("DAT-2 el driver del conversor, fijado línea por línea: 64 muestras, la atenuación de 11 dB y la resolución que le pasa el programa", () => {
-  assert.equal(BACKENDS_DE_CONVERSOR.length, 1)
+  assert.deepEqual(BACKENDS_DE_CONVERSOR.map((x) => [x.conversor, x.entrada]), [["adc-esp-arduino-2", "escala"], ["adc-mv-esp-arduino-2", "tension"]])
   const [b] = BACKENDS_DE_CONVERSOR
   assert.deepEqual({ conversor: b.conversor, muestras: b.muestras, terminal: { ...b.terminal }, iniciar: b.iniciar, preparar: b.preparar, sumar: b.sumar }, {
     conversor: "adc-esp-arduino-2",
@@ -614,7 +621,13 @@ test("MON-6 los textos de la pedagogía, pasados a ASCII: sin acentos ni eñe, y
   assert.equal(paraElMonitor("Potenciómetro", "potenciometro"), "Potenciometro")
   assert.equal(paraElMonitor("posición", "posicion"), "posicion")
   assert.equal(paraElMonitor("Año Ünico", "x"), "Ano Unico")
-  assert.equal(paraElMonitor("°C", "celsius"), "celsius")
+  // REESCRITO A PROPÓSITO con el LM35 (2026-12-05): decía que «°C» salía como el id «celsius». El
+  // dueño pidió «C» o «grados» en el monitor: el «°» pegado a una letra se saca. Un «°» suelto (sin
+  // letra que lo nombre) sigue saliendo como el id, y lo demás que no es ASCII también.
+  assert.equal(paraElMonitor("°C", "celsius"), "C")
+  assert.equal(paraElMonitor("°F", "fahrenheit"), "F")
+  assert.equal(paraElMonitor("°", "grado"), "grado")
+  assert.equal(paraElMonitor("µs", "microsegundo"), "microsegundo")
   assert.equal(paraElMonitor('dice "hola"', "x"), "x")
   assert.equal(paraElMonitor("barra \\ suelta", "x"), "x")
   assert.equal(paraElMonitor("tri??grafo", "x"), "x")

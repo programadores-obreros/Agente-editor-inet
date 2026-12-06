@@ -18,7 +18,7 @@
 //
 // Sólo lee: el catálogo (vía `ComponentKnowledge`) y los anexos. No muta nada.
 
-import type { Cantidad, ComponenteCatalogo, LecturaAnalogica, PuntoDeCurva, Requisito } from "../nucleo/catalogo.ts"
+import type { Cantidad, ComponenteCatalogo, LecturaAnalogica, PuntoDeCurva, PuntoEnTension, Requisito } from "../nucleo/catalogo.ts"
 import { DEFINICIONES_ACCION, RIELES_DE_PULL, TIPOS_DE_REQUISITO_CON_EVALUADOR, complementoDeAccion, piezaDeBase } from "../nucleo/catalogo.ts"
 import type { Placa } from "../nucleo/placas.ts"
 import { AVISOS_DE_COMPONENTE, CLASES, CURVAS_ANALOGICAS, ELECTRICAS, MECANISMOS_DE_ESCRITURA, MECANISMOS_DE_LECTURA, NIVELES_LOGICOS, PROTOCOLOS_DE_ESCRITURA, PROTOCOLOS_DE_LECTURA, ROLES_DE_TERMINAL, unidadesDeMagnitud } from "../nucleo/registros/vocabulario.ts"
@@ -294,7 +294,13 @@ function problemasDeResistenciaPull(componente: ComponenteCatalogo, requisito: R
   for (const capacidad of componente.capacidades) {
     const lectura = capacidad.lectura
     if (lectura?.mecanismo !== "analogica" || lectura.terminal !== terminal.id) continue
-    const [a, b] = lectura.curva?.puntos ?? []
+    // Un divisor sólo se lee en la escala de la placa: una curva en tensión absoluta con una fija
+    // no arma un divisor que esta regla sepa mirar (la marca la lectura analógica, abajo).
+    if (lectura.curva?.forma !== "proporcional") {
+      problemas.push(`capacidad "${capacidad.id}": un divisor con una fija se lee en la escala de la placa, no con una curva "${String(lectura.curva?.forma)}"`)
+      continue
+    }
+    const [a, b] = lectura.curva.puntos ?? []
     if (a === undefined || b === undefined || a.escala === b.escala) continue // una curva rota ya la marca la lectura analógica
     const sube = (b.valor.valor - a.valor.valor) / (b.escala - a.escala) > 0
     if (sube !== (hacia === "GND")) problemas.push(`capacidad "${capacidad.id}": la curva ${sube ? "sube" : "baja"} y la fija va a ${hacia}: con ese montaje tiene que ${hacia === "GND" ? "subir" : "bajar"}`)
@@ -312,7 +318,11 @@ function problemasDeResistenciaPull(componente: ComponenteCatalogo, requisito: R
  * - la curva es de una forma registrada (`CURVAS_ANALOGICAS`) y, para `proporcional`, trae dos
  *   puntos con la escala entre 0 y 1, en escalas distintas y con valores distintos (si no, no es
  *   una recta: no se puede decir qué escala corresponde a un umbral), y cada valor está en la
- *   magnitud y la unidad de la capacidad (la curva entrega ESA capacidad, no otra).
+ *   magnitud y la unidad de la capacidad (la curva entrega ESA capacidad, no otra);
+ * - para `lineal-en-tension` (LM35, 2026-12-05), lo mismo con la tensión en lugar de la escala: dos
+ *   puntos con una tensión finita (magnitud `tension`, en una unidad registrada de esa magnitud), en
+ *   tensiones distintas y con valores distintos. No se acota la tensión: lo que el pin aguanta es de
+ *   la revisión eléctrica, y lo que el conversor alcanza lo decide el generador por placa.
  */
 function problemasDeLecturaAnalogica(capacidad: ComponenteCatalogo["capacidades"][number], lectura: LecturaAnalogica, terminal: ComponenteCatalogo["terminales"][number] | undefined): readonly string[] {
   const problemas: string[] = []
@@ -329,6 +339,22 @@ function problemasDeLecturaAnalogica(capacidad: ComponenteCatalogo["capacidades"
   }
   const puntos: unknown = (curva as { puntos?: unknown }).puntos
   const lista: readonly unknown[] = Array.isArray(puntos) ? puntos : []
+  const valorDeLaCapacidad = (valor: unknown) => esCantidadValida(valor) && (valor as Cantidad).magnitud === capacidad.magnitud && (valor as Cantidad).unidad === capacidad.unidad
+  if (forma === "lineal-en-tension") {
+    const enTension = (p: unknown): p is PuntoEnTension => {
+      if (typeof p !== "object" || p === null) return false
+      const { tension, valor } = p as { tension?: unknown; valor?: unknown }
+      return esCantidadValida(tension) && (tension as Cantidad).magnitud === "tension" && valorDeLaCapacidad(valor)
+    }
+    if (lista.length !== 2 || !lista.every(enTension)) {
+      problemas.push("la curva lineal en tensión no trae dos puntos con una tensión y el valor en la magnitud y la unidad de la capacidad")
+      return problemas
+    }
+    const [a, b] = lista as readonly PuntoEnTension[]
+    if (a!.tension.unidad !== b!.tension.unidad || a!.tension.valor === b!.tension.valor || a!.valor.valor === b!.valor.valor)
+      problemas.push("la curva lineal en tensión no es una recta: sus dos puntos tienen la misma tensión, el mismo valor o la tensión en unidades distintas")
+    return problemas
+  }
   const puntoValido = (p: unknown): p is PuntoDeCurva => {
     if (typeof p !== "object" || p === null) return false
     const { escala, valor } = p as { escala?: unknown; valor?: unknown }

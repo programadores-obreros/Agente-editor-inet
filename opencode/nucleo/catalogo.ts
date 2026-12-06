@@ -182,7 +182,7 @@ export interface LecturaAnalogica {
   readonly curva: CurvaAnalogica
 }
 
-export type CurvaAnalogica = CurvaProporcional
+export type CurvaAnalogica = CurvaProporcional | CurvaLinealEnTension
 
 /**
  * Un punto de una curva sobre la escala del conversor: en la escala `escala` (fracción del tope,
@@ -200,6 +200,26 @@ export interface PuntoDeCurva {
 export interface CurvaProporcional {
   readonly forma: Extract<keyof typeof CURVAS_ANALOGICAS, "proporcional">
   readonly puntos: readonly [PuntoDeCurva, PuntoDeCurva]
+}
+
+/**
+ * Un punto de una curva sobre la tensión absoluta: con `tension` (magnitud `tension`) en el terminal,
+ * la capacidad vale `valor` (en la magnitud y la unidad de la capacidad).
+ */
+export interface PuntoEnTension {
+  readonly tension: Cantidad
+  readonly valor: Cantidad
+}
+
+/**
+ * `lineal-en-tension` (`CURVAS_ANALOGICAS`, LM35, 2026-12-05): la capacidad es lineal en la tensión
+ * absoluta del terminal, por los dos puntos. Mismo criterio que `proporcional`: fuera del tramo, la
+ * recta sigue. La placa tiene que medir volts, no una escala: sin un conversor que entregue
+ * tensión, el generador falla cerrado.
+ */
+export interface CurvaLinealEnTension {
+  readonly forma: Extract<keyof typeof CURVAS_ANALOGICAS, "lineal-en-tension">
+  readonly puntos: readonly [PuntoEnTension, PuntoEnTension]
 }
 
 export interface Capacidad {

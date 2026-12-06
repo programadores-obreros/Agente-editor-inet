@@ -136,12 +136,14 @@ test("CAT-1 el ventilador está con la forma exacta: 5 V fijo (cable rojo), cabl
 // es la 2.13.0 (con la cadena analógica), `anterior` es la 2.5.0 de main y `sumaSobreAnterior` no
 // existe. Lo que protege sigue igual, un paso más abajo: quitando lo analógico da EXACTO la 2.12.0
 // de esta cadena, y desde ahí el ventilador es lo único que sumó (sin él, exacto la 2.11.0).
+// REESCRITO OTRA VEZ en la integración del LM35 (catálogo 2.15.0, 2026-12-06): «lo analógico» suma el
+// LM35, y cada `quitar` suma `formasDeCurva` (vacía para la llave: saca el registro de curvas entero).
 const HASH_2120_LLAVE = "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef"
 test("CAT-2 identidad: el catálogo es el fijado; sin lo analógico es la 2.12.0 de la llave, el ventilador es lo único que esa versión sumó y sin él da exacto el hash de la 2.11.0", () => {
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
   assert.ok(CATALOGO_FIJADO.componentesShippeados.includes(VENTILADOR))
-  assert.deepEqual(JSON.parse(JSON.stringify(CATALOGO_FIJADO.puntasDeCadena.llave)), { version: "2.12.0", hash: HASH_2120_LLAVE, quitar: { componentes: ["potenciometro", "ldr"], restricciones: [], registros: ["curvasAnalogicas"] } })
+  assert.deepEqual(JSON.parse(JSON.stringify(CATALOGO_FIJADO.puntasDeCadena.llave)), { version: "2.12.0", hash: HASH_2120_LLAVE, quitar: { componentes: ["potenciometro", "ldr", "lm35"], restricciones: [], registros: ["curvasAnalogicas"], formasDeCurva: [] } })
   const hashDe = (componentes) => sha256Hex(canonicalizarCatalogo({ version: VERSION_CATALOGO_MINIMO, componentes, placas: PLACAS_CATALOGO_MINIMO, unidades: { conversiones: CONVERSIONES_UNIDAD_MINIMAS } }))
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
   assert.equal(hashDeLaPunta("llave"), HASH_2120_LLAVE)

@@ -170,24 +170,64 @@
 // con lo que dice `puntasDeCadena` quitado dio exactamente 15967e9e…87ef (llave) y 2bf7d17a…e39f
 // (analógica); no se copió de un test en rojo.
 
+// La rama del LM35 (feat/analogica-lm35) salió de la punta analógica (su 2.12.0) y numeró su propia
+// 2.13.0, con otro hash que la 2.13.0 de arriba (c6cc38df…b493 contra cf45eee9…8d54):
+//
+// 2.13.0 — LM35 suelto en ESP32 (decisiones del dueño del 2026-12-05: milivoltios calibrados, 2,5
+// dB sólo para él, 2 kΩ en serie entre la salida y el pin, TI LM35DZ/CZ/CAZ): el registro
+// `CURVAS_ANALOGICAS` suma la forma `lineal-en-tension` (entra al hash, así que el hash cambia para
+// todo el catálogo, no sólo por la pieza nueva) y se agrega `lm35`, con el aviso nuevo
+// `exactitud-limitada`. `componentesShippeados` suma el LM35; `oficiales` NO cambia a propósito:
+// no tiene revisión eléctrica humana firmada. `anterior` pasa a ser 2.12.0. El hash se calculó con
+// `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta sin el LM35 y sin la
+// forma nueva del registro dio exactamente el hash fijado de la 2.12.0; no se copió de un test en
+// rojo (`tests/lm35-esp32.test.mjs`, DAT-2).
+//
+// CK-LM35, corte L4 (2026-12-06): el dueño firmó la revisión eléctrica HUMANA de (lm35,
+// esp32-devkit-v1) («firmo el LM35», FIRMA-LM35-ESP32.md). `lm35` entra a `oficiales` como resultado
+// DERIVADO de la admisión, como anunciaba el párrafo de arriba (que queda como historia de la 2.13.0).
+// La revisión no es identidad semántica: versión y hash NO cambian (siguen en 2.13.0).
+
+// 2.15.0 — Integración del LM35 en la rama de la sesión de prueba (2026-12-06): la 2.13.0 de la
+// integración más la 2.13.0 del LM35, sin cambiar ninguna pieza. Ninguna de las dos 2.13.0 es
+// anterior a la otra, así que la unión es una versión nueva; la 2.14.0 ya la usa otra rama sin
+// mergear (RCWL-1601), así que salta a la 2.15.0. Las dos listas son la unión (el LM35 es oficial
+// por su revisión firmada en su rama).
+// - `anterior` sigue siendo la 2.5.0 (9a2746a6…41a9) de main, la última publicada, con el mismo
+//   criterio que la 2.13.0 de la integración.
+// - `puntasDeCadena` suma la punta del LM35 (su 2.13.0) y cada `quitar` suma `formasDeCurva`: la
+//   rama del LM35 agregó una FORMA al registro `curvasAnalogicas` (que entra al hash), y para volver
+//   a la punta analógica no alcanza con sacar piezas, hay que sacar esa forma. La llave saca el
+//   registro entero, así que no necesita sacar formas sueltas.
+// El hash se calculó con `sha256Hex(canonicalizarCatalogo(...))` sobre los datos, y la misma cuenta
+// con lo que dice `puntasDeCadena` quitado dio exactamente 15967e9e…87ef (llave), 2bf7d17a…e39f
+// (analógica) y c6cc38df…b493 (LM35); sin el LM35 ni su forma de curva, cf45eee9…8d54 (la 2.13.0 de
+// la integración). No se copió de un test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.13.0",
-  hash: "cf45eee9e54f092d74b466c0cf8438b02c50b0fa67702f0bdec05832ffa28d54",
-  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
-  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
+  version: "2.15.0",
+  hash: "f396b673a8816fc7ed487ad7e0c235f6eb9fcbb2def05ba03b30baebddc98c5b",
+  componentesShippeados: Object.freeze(["boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "ntc", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
+  oficiales: Object.freeze(["arduino-uno", "boya", "buzzer-activo-5v", "dht11", "dht22", "diodo-1n4007", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "ldr", "led", "lm35", "potenciometro", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90", "transistor-pn2222a", "ventilador-5v"]),
   anterior: Object.freeze({ version: "2.5.0", hash: "9a2746a60d1a0b74215b60b7062a2c3d92cb1004419560a650ef6ca54c3541a9" }),
-  // Qué quitarle a los datos de la 2.13.0 para volver exacto a la punta de cada cadena: componentes,
-  // restricciones de pin y claves de la proyección semántica (registros que entran al hash).
+  // Qué quitarle a los datos de la 2.15.0 para volver exacto a la punta de cada cadena: componentes,
+  // restricciones de pin, claves de la proyección semántica (registros que entran al hash) y formas
+  // sueltas del registro de curvas analógicas.
   puntasDeCadena: Object.freeze({
     llave: Object.freeze({
       version: "2.12.0",
       hash: "15967e9e4f8b7c2979ef8f2e6e0bf6b1cc8dfb906cd9e52007129b1a741887ef",
-      quitar: Object.freeze({ componentes: Object.freeze(["potenciometro", "ldr"]), restricciones: Object.freeze([]), registros: Object.freeze(["curvasAnalogicas"]) }),
+      quitar: Object.freeze({ componentes: Object.freeze(["potenciometro", "ldr", "lm35"]), restricciones: Object.freeze([]), registros: Object.freeze(["curvasAnalogicas"]), formasDeCurva: Object.freeze([]) }),
     }),
     analogica: Object.freeze({
       version: "2.12.0",
       hash: "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f",
-      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]) }),
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v", "lm35"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze(["lineal-en-tension"]) }),
+    }),
+    lm35: Object.freeze({
+      version: "2.13.0",
+      hash: "c6cc38dfeecf8cd6a1e95782c715e90b5d561fd624fb2abc32d218c933aeb493",
+      quitar: Object.freeze({ componentes: Object.freeze(["transistor-pn2222a", "diodo-1n4007", "buzzer-activo-5v", "ventilador-5v"]), restricciones: Object.freeze(["altoAlArrancar"]), registros: Object.freeze([]), formasDeCurva: Object.freeze([]) }),
     }),
   }),
 })

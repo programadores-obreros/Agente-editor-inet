@@ -400,7 +400,9 @@ test("6. `generabilidad` las lista en ESP32 y no en el UNO («No cubre el Arduin
 // dos cadenas juntas), que tampoco suben las revisiones. Lo que protege sigue igual, y el literal no
 // se pierde: quitando lo de la cadena de la llave, el catálogo es EXACTO la 2.12.0 analógica con la
 // que se firmaron estos dos pares.
-test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, sin lo de la llave es exacto la 2.12.0 analógica, y las dos piezas son oficiales", () => {
+// La rama del LM35 movió el literal a «2.13.0» (la suya). En la integración del LM35 (2.15.0,
+// 2026-12-06) queda esta forma: la punta analógica ahora quita también el LM35 y su forma de curva.
+test("6b. las revisiones no tocan la identidad del catálogo: es la fijada, sin lo de la llave ni el LM35 es exacto la 2.12.0 analógica, y las dos piezas son oficiales", () => {
   assert.equal(hashDeLaPunta("analogica"), "2bf7d17ace9b16c525a89c0633668d0413d0484660179553eea7808d439ae39f")
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)

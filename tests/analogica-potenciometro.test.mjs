@@ -109,8 +109,9 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
   assert.deepEqual(c.terminales.map((t) => [t.id, t.requierePinSinSalida ?? false]), [["vcc", false], ["senal", true], ["gnd", false]], "sólo el cursor pide un pin sin salida")
   // REESCRITO A PROPÓSITO en el corte 2 (LDR suelta, 2026-12-05): decía «sólo el potenciómetro». La
   // LDR declara lo mismo por la misma razón (decisión del dueño del 2026-12-05); lo que se fija sigue
-  // siendo que ninguna pieza ANTERIOR a la lectura analógica lo declara.
-  assert.deepEqual(K.catalogo.componentes.filter((x) => x.terminales.some((t) => t.requierePinSinSalida)).map((x) => x.id), [POTE, "ldr"], "ninguna pieza anterior lo declara")
+  // siendo que ninguna pieza ANTERIOR a la lectura analógica lo declara. Con el LM35 (2026-12-05) pasa
+  // lo mismo: su salida también va a un pin de sólo entrada.
+  assert.deepEqual(K.catalogo.componentes.filter((x) => x.terminales.some((t) => t.requierePinSinSalida)).map((x) => x.id), [POTE, "ldr", "lm35"], "ninguna pieza anterior lo declara")
   assert.deepEqual(c.requisitos, [], "es su propio divisor: no pide ninguna pieza más")
   assert.deepEqual(c.capacidades, [
     {
@@ -123,9 +124,11 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
   ])
   assert.deepEqual(K.lecturaDeCapacidad(POTE, "posicion"), c.capacidades[0].lectura)
   assert.deepEqual([...MECANISMOS_DE_LECTURA], ["protocolo", "analogica"])
-  assert.deepEqual(Object.keys(CURVAS_ANALOGICAS), ["proporcional"])
+  // REESCRITO A PROPÓSITO con el LM35 (2026-12-05): decía sólo `proporcional` y sólo el pote y la LDR.
+  // El LM35 trae la forma `lineal-en-tension` y su temperatura; el pote sigue con la proporcional.
+  assert.deepEqual(Object.keys(CURVAS_ANALOGICAS), ["proporcional", "lineal-en-tension"])
   const analogicas = K.catalogo.componentes.flatMap((x) => x.capacidades.filter((k) => k.lectura?.mecanismo === "analogica").map((k) => [x.id, k.id]))
-  assert.deepEqual(analogicas, [[POTE, "posicion"], ["ldr", "luz"]]) // el corte 2 suma la LDR (ver arriba)
+  assert.deepEqual(analogicas, [[POTE, "posicion"], ["ldr", "luz"], ["lm35", "temperatura"]]) // el corte 2 suma la LDR (ver arriba)
   assert.equal(K.lecturaDeCapacidad("ntc", "temperatura"), undefined, "el NTC sigue sin lectura declarada (es otro corte)")
 })
 
@@ -139,7 +142,13 @@ test("DAT-1 el potenciómetro es suelto, de tres patas, con la posición en porc
 // igual, desde su punta: sin lo de la llave es la 2.12.0 analógica, sin la LDR además su 2.11.0, y
 // sin la LDR, el potenciómetro y el registro, la 2.10.0.
 const IDENTIDAD_2110 = Object.freeze({ version: "2.11.0", hash: "134aa46f400eb61c67a8046a74b753a6e935e45e2d8c7b83dec3676c234980e0" })
-test("ID-1 el catálogo activo es el fijado; sin lo de la llave es la 2.12.0 analógica; sin la LDR además da EXACTO la 2.11.0; sin ella, el potenciómetro y el registro de curvas, la 2.10.0; la curva y el registro son semántica", () => {
+//
+// La rama del LM35 lo REESCRIBIÓ por su lado (su 2.13.0, 2026-12-05): sacaba el LM35 y la forma de
+// curva `lineal-en-tension` a mano y comparaba `anterior` con la 2.12.0 analógica. En la integración
+// (catálogo 2.15.0, 2026-12-06) esa cuenta es la de `puntasDeCadena.analogica`, que ahora quita
+// también el LM35 y su forma (`formasDeCurva`): queda la forma de la integración, y la escalera
+// desde la punta sigue con los mismos literales.
+test("ID-1 el catálogo activo es el fijado; sin lo de la llave ni el LM35 es la 2.12.0 analógica; sin la LDR además da EXACTO la 2.11.0; sin ella, el potenciómetro y el registro de curvas, la 2.10.0; la curva y el registro son semántica", () => {
   assert.equal(VERSION_CATALOGO_MINIMO, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.version, CATALOGO_FIJADO.version)
   assert.equal(K.catalogo.hash, CATALOGO_FIJADO.hash)
@@ -257,7 +266,7 @@ test("PIN-4 el cursor en GPIO32 o GPIO33 (con conversor, pero pueden ser salida)
     assert.deepEqual(bloqueantes.map((m) => [m.codigo, m.datos?.pin, m.datos?.terminal, m.clasificacion]), [["PIN_CON_SALIDA", pin, "senal", "representable"]], pin)
     assert.equal(listo(p), false, pin)
     const [{ explicacion: texto }] = explicarMotivos(bloqueantes, p, K.catalogo)
-    assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida con la perilla en un extremo, podría pasar corriente de más. Elegí un pin de sólo lectura.`)
+    assert.equal(texto, `El Potenciómetro va en un pin que sólo puede leer, y ${pin} también puede ser salida: si el programa lo usara como salida, la pieza le podría hacer pasar corriente de más. Elegí un pin de sólo lectura.`)
   }
   // Con el par firmado tampoco hay programa: el gate de readiness lo frena antes.
   const r = generarPrograma(poteYLed({ pin: "GPIO32" }), K)

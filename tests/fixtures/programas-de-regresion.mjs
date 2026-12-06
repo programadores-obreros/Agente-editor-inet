@@ -126,6 +126,74 @@ export async function huellasDeLaLecturaAnalogica(repo) {
 }
 
 /**
+ * LM35 (2026-12-05): las huellas de los programas de la LDR (con el anexo REAL de `repo`, donde su par
+ * con el ESP32 está firmado desde CK-FAMILIA-D) y de un programa con el potenciómetro y la LDR
+ * juntos (dos lecturas por el mismo conversor; el potenciómetro con la revisión inyectada de arriba,
+ * por si el anexo de `repo` no la tiene). Se calcularon contra una copia de 36c2e50 (`git archive`),
+ * el commit anterior al LM35, y el test las compara con el árbol actual: el LM35 tocó el render de
+ * las lecturas analógicas y no podía mover ni un byte de éstas.
+ */
+export async function huellasDeLaLdr(repo) {
+  const { CONOCIMIENTO_ACTIVO: K } = await import(join(repo, "opencode/conocimiento/conocimiento-activo.ts"))
+  const { REVISIONES_DEL_ANEXO } = await import(join(repo, "opencode/conocimiento/admision.ts"))
+  const { crearProyecto } = await import(join(repo, "opencode/nucleo/cargador.ts"))
+  const { ejecutarOperacion } = await import(join(repo, "opencode/nucleo/operaciones.ts"))
+  const { generarPrograma } = await import(join(repo, "opencode/codegen/programa.ts"))
+  const revisiones = { placas: REVISIONES_DEL_ANEXO.placas, componentes: [...REVISIONES_DEL_ANEXO.componentes, { tipo: "potenciometro", placa: ESP32, revisadoPor: "revisión de prueba de regresión", evidencia: "inyectada, no firmada" }] }
+  const PCT = (valor) => ({ valor, unidad: "porcentaje", magnitud: "porcentaje" })
+  /** LDR (cmp-0) en `pin` con su fija (cmp-1), LED (cmp-2) en GPIO4 con su resistencia (cmp-3). */
+  const ldrYLed = (pin, comparador, valor) => [
+    ["SetPlaca", { placa: ESP32 }],
+    ["AgregarComponente", { tipo: "ldr" }],
+    ["AgregarComponente", { tipo: "resistencia" }],
+    ["AgregarComponente", { tipo: "led" }],
+    ["AgregarComponente", { tipo: "resistencia" }],
+    ["AsignarPin", { componente: "cmp-0", terminal: "senal", pin }],
+    conectar(["cmp-1", "a"], ["cmp-0", "senal"]),
+    ["AsignarPin", { componente: "cmp-2", terminal: "anodo", pin: "GPIO4" }],
+    conectar(["cmp-3", "a"], ["cmp-2", "anodo"]),
+    regla("cmp-0", { capacidad: "luz", comparador, umbral: PCT(valor) }, "cmp-2", "encender"),
+  ]
+  const casos = {
+    ...Object.fromEntries(
+      [
+        ["<", 20, "GPIO35"],
+        [">", 62.5, "GPIO34"],
+        [">=", 12.25, "GPIO36"],
+        ["<=", 0.3, "GPIO39"],
+      ].map(([comparador, valor, pin]) => [`ldr-${comparador}-${valor}`, ldrYLed(pin, comparador, valor)]),
+    ),
+    // Las dos lecturas en escala en el mismo programa: un solo conversor, dos pines.
+    // Las piezas se agregan primero, así los ids son cmp-0..cmp-6 en el orden de abajo.
+    "potenciometro-y-ldr": [
+      ...ldrYLed("GPIO35", "<", 20).slice(0, 5),
+      ["AgregarComponente", { tipo: "potenciometro" }],
+      ["AgregarComponente", { tipo: "led" }],
+      ["AgregarComponente", { tipo: "resistencia" }],
+      ...ldrYLed("GPIO35", "<", 20).slice(5),
+      ["AsignarPin", { componente: "cmp-4", terminal: "senal", pin: "GPIO34" }],
+      ["AsignarPin", { componente: "cmp-5", terminal: "anodo", pin: "GPIO5" }],
+      conectar(["cmp-6", "a"], ["cmp-5", "anodo"]),
+      regla("cmp-4", { capacidad: "posicion", comparador: ">", umbral: PCT(50) }, "cmp-5", "encender"),
+    ],
+  }
+  const huellas = {}
+  for (const [nombre, ops] of Object.entries(casos)) {
+    let p = crearProyecto({ catalogoVersion: K.catalogo.version, catalogoHash: K.catalogo.hash, generadorId: () => `regresion-${nombre}`, ahora: () => "2026-01-01T00:00:00.000Z" })
+    for (const [i, [tipo, payload]] of ops.entries()) {
+      const r = ejecutarOperacion(p, { idOperacion: `op-${i}`, actor: "agente", baseRevision: p.revision, tipo, payload }, K.catalogo)
+      if (!r.ok) throw new Error(`${nombre}, ${tipo}: ${JSON.stringify(r.motivos)}`)
+      p = r.proyecto
+    }
+    const g = generarPrograma(p, K, { revisiones })
+    huellas[nombre] = g.ok
+      ? createHash("sha256").update(`${g.archivos["src/main.cpp"]}\u0000${g.archivos["platformio.ini"]}`.replaceAll(K.catalogo.hash, "<catalogo>")).digest("hex")
+      : `error: ${g.error.codigo}`
+  }
+  return huellas
+}
+
+/**
  * `{ nombre: sha256(main.cpp + "\0" + platformio.ini) }` de cada proyecto, generado con el código y
  * el anexo REAL de `repo`. Las huellas no llevan el hash del catálogo: el corte 1 lo cambió a
  * propósito y el encabezado del programa lo nombra. Un proyecto que no genera deja su error.
