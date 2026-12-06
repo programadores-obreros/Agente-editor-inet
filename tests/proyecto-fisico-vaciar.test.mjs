@@ -258,7 +258,12 @@ test("si no se puede guardar (carpeta de sólo lectura), se cuenta ESE motivo y 
   // placa 2026-12-06) ya no hay lote ni avisos de reglas quitadas: validar un proyecto vacío no
   // da ningún motivo (medido) y el único que vuelve es el de no poder guardar. Esa precondición
   // ya no se puede armar por esta puerta, así que se sacó en vez de dejarla siempre roja o
-  // falsearla. Elegir el que bloquea (`motivoDelRechazo`) queda como cinturón sin test acá.
+  // falsearla. Elegir el que bloquea lo prueba el test siguiente, directo sobre
+  // `motivoDelRechazo`. Por qué no se puede armar por `vaciar`: lo que se valida es el proyecto
+  // NUEVO, que sólo tiene placa, y el único chequeo que mira sólo la placa
+  // (`validar-tecnico.ts:47`) ya bloquea; `aplicar` no sirve de camino porque no usa esta
+  // función (elige `motivos[0]`). El `deepEqual` de abajo deja esa afirmación medida: si un día
+  // el rechazo trae más motivos, se pone rojo y hay que volver a probar la elección acá.
   const c = await armado()
   const dir = directorioDeDatos(c.dir)
   const antes = readFileSync(join(dir, `${c.idProyecto}.json`), "utf8")
@@ -274,8 +279,23 @@ test("si no se puede guardar (carpeta de sólo lectura), se cuenta ESE motivo y 
   const bloqueante = r.motivos.find((m) => m.severidad === "blocking")
   assert.ok(bloqueante, "tiene que haber un motivo que bloquea")
   assert.equal(bloqueante.codigo, "PERSIST_FAILED", "el rechazo tiene que ser el de no poder guardar, no otro")
+  assert.deepEqual(r.motivos.map((m) => m.codigo), ["PERSIST_FAILED"], "por esta puerta el rechazo trae un solo motivo")
   assert.ok(r.resultado.includes(bloqueante.explicacion ?? bloqueante.codigo), r.resultado)
   assert.equal(readFileSync(join(dir, `${c.idProyecto}.json`), "utf8"), antes)
+})
+
+test("el motivo que se cuenta de un rechazo es el que BLOQUEA, aunque antes venga un aviso", async () => {
+  // Cubre lo que el test anterior ya no puede armar por `vaciar` (ver su comentario). Los
+  // motivos son los de un rechazo real de la 0.7.1: el aviso de una regla quitada y después el
+  // de no poder guardar.
+  const { motivoDelRechazo } = await import(join(REPO, "opencode/tool/proyecto-fisico.ts"))
+  const aviso = { codigo: "COMPORTAMIENTO_QUITADO", severidad: "info", explicacion: "Se quitó la regla." }
+  const bloquea = { codigo: "PERSIST_FAILED", severidad: "blocking", explicacion: null }
+  assert.equal(motivoDelRechazo([aviso, bloquea]), "PERSIST_FAILED")
+  assert.equal(motivoDelRechazo([aviso, { ...bloquea, explicacion: "No pude guardar." }]), "No pude guardar.")
+  // Sin ninguno que bloquee, el primero; sin motivos, nunca un rechazo mudo.
+  assert.equal(motivoDelRechazo([aviso]), "Se quitó la regla.")
+  assert.equal(motivoDelRechazo([]), "rechazado por el Project Engine")
 })
 
 test("una baseRevision que no es un entero se rechaza: no se reemplaza por la revisión vigente", async () => {

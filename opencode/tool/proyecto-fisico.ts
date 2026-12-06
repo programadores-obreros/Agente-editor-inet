@@ -378,8 +378,13 @@ function avisoDeProyectoArmado(componentes: readonly { readonly nombre: string }
 
 /** Por qué el Engine rechazó el vaciado, en palabras si las hay y si no con su código: nunca un
  * "rechazado" mudo (el prompt le pide al agente que cuente el motivo). Se mira primero lo que
- * bloquea: junto al rechazo pueden venir avisos informativos de la validación. */
-function motivoDelRechazo(motivos: readonly { readonly severidad?: string; readonly explicacion?: string | null; readonly codigo: string }[]): string {
+ * bloquea: junto al rechazo pueden venir avisos informativos de la validación.
+ *
+ * Se exporta sólo para probarla directo (`tests/proyecto-fisico-vaciar.test.mjs`): desde que
+ * `vaciar` va por `reemplazar`, la tool ya no puede armar un rechazo con un aviso ANTES del que
+ * bloquea, y sin esto la elección quedaba sin test. Mismo criterio que las funciones exportadas
+ * de `tool/programa.ts`. */
+export function motivoDelRechazo(motivos: readonly { readonly severidad?: string; readonly explicacion?: string | null; readonly codigo: string }[]): string {
   const principal = motivos.find((m) => m.severidad === "blocking") ?? motivos[0]
   return principal?.explicacion ?? principal?.codigo ?? "rechazado por el Project Engine"
 }
