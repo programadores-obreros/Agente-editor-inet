@@ -37,13 +37,18 @@ export const PROCEDENCIA: readonly RegistroProcedencia[] = [
   // CK-CG2: piezas dibujadas por Tecnia Bot (SVG propio, estilo Wokwi) para lo que el bundle no
   // trae. El sha256 es el del archivo tal como se commitea: cambiar el dibujo obliga a actualizar
   // este registro a propósito (igual que el bundle). Licencia: la del repo (package.json).
+  //
+  // Familia A (2026-12-06): el archivo suma `pb-sw520d`, `pb-final-de-carrera`, `pb-reed` y
+  // `pb-boya` (dos patas con su nombre), por la regla del dueño: antes se prestaban el módulo de
+  // inclinación de tres patas y el pulsador. `revisadoPor` NO se amplió: el dueño no vio estos
+  // dibujos; quedan pendientes de su mirada.
   {
     assetId: "tecnia-piezas-propias",
     kind: "svg",
     fuente: {
       nombre: "piezas propias de Tecnia Bot (opencode/tecniabot-web/piezas-tecnia.js)",
-      version: "CK-CG2 (2026-10-12)",
-      sha256: "95803cbcab5dd979caa873d27d1c4553617c53ca79bf0e09096c98afdd9528d7",
+      version: "CK-CG2 (2026-10-12) + familia A (2026-12-06)",
+      sha256: "2a600ba894a631e0f987878e558bc3a26e0be10b61552e3282184fa16ec711d3",
     },
     licencia: { spdx: "GPL-3.0-or-later", atribucion: "LICENSE (raíz del repo)" },
     revisadoPor: "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12)",

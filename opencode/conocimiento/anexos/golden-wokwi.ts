@@ -33,10 +33,15 @@ export const PINES_VERIFICADOS_WOKWI: Readonly<Record<string, readonly string[]>
   // CK-SERVO: el `pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-03
   // (`this.pinInfo=[{name:"GND"…},{name:"V+"…},{name:"PWM"…}]`) = docs/wokwi-pinout-dump.md:80.
   "wokwi-servo": ["GND", "V+", "PWM"],
-  // Familia A: el `pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-04
-  // (`this.pinInfo=[{name:"GND"…},{name:"VCC"…},{name:"OUT"…}]`, justo antes de
-  // `d("wokwi-tilt-switch")`). No está en docs/wokwi-pinout-dump.md.
-  "wokwi-tilt-switch": ["GND", "VCC", "OUT"],
+  // Familia A (2026-12-06): piezas PROPIAS de `piezas-tecnia.js` (antes se prestaban el módulo de
+  // inclinación de tres patas y el pulsador; la entrada de `wokwi-tilt-switch` se sacó porque ya
+  // nadie la usa). `el.pinInfo` leído en Chromium headless (`chromium --headless=new --dump-dom`,
+  // dx = dy = 0) contra el archivo del worktree el 2026-12-06, con el sha256 que registra
+  // `procedencia.ts`. Lo fija `familia-a-contacto` (VIS-1c).
+  "pb-sw520d": ["GND", "señal"],
+  "pb-final-de-carrera": ["señal", "GND"],
+  "pb-reed": ["señal", "GND"],
+  "pb-boya": ["señal", "GND"],
   // CK-CG2: pieza PROPIA (`tecniabot-web/piezas-tecnia.js`, asset `tecnia-piezas-propias`), no
   // del bundle. `el.pinInfo` leído en Chromium headless contra el archivo del repo el
   // 2026-10-12 (evidencia: ~/tecnia-bot-docs/component-knowledge-ck-cg2-dht11/renderer/).

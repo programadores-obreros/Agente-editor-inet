@@ -145,18 +145,19 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
   // CK-SERVO: `wokwi-servo`, ya definido en el mismo bundle (sin asset nuevo). `pinInfo` leído de
   // la clase en el bundle vendorizado el 2026-12-03: GND, V+, PWM (= docs/wokwi-pinout-dump.md:80).
   "servo-sg90": "wokwi-servo",
-  // Familia A (contacto seco), sin asset nuevo:
-  // - `sensor-inclinacion` → `wokwi-tilt-switch`, ya definido en el bundle. OJO: dibuja el MÓDULO
-  //   de tres patas (`pinInfo` de la clase en el bundle vendorizado, leído el 2026-12-04: GND, VCC,
-  //   OUT), no el SW-520D suelto de dos. Se usan OUT y GND; VCC queda sin conectar (presentación).
-  // - `final-de-carrera`, `reed` y `boya` no tienen dibujo propio en el bundle (01-LISTA-CANDIDATA
-  //   §1.5) y uno nuevo es más que dato. Se PRESTA el del pulsador (`wokwi-pushbutton`): es un
-  //   contacto normalmente abierto que se cierra mientras algo lo acciona, que es lo que las tres
-  //   modelan. El nombre de la pieza en la vista dice cuál es. Dibujo propio: pendiente.
-  "sensor-inclinacion": "wokwi-tilt-switch",
-  "final-de-carrera": "wokwi-pushbutton",
-  reed: "wokwi-pushbutton",
-  boya: "wokwi-pushbutton",
+  // Familia A (contacto seco). Primero se prestaron dibujos del bundle: el módulo de inclinación de
+  // TRES patas (`wokwi-tilt-switch`: GND, VCC, OUT, con VCC sin cable) para el SW-520D suelto de
+  // dos, y el pulsador de cuatro (`wokwi-pushbutton`) para el final de carrera, el reed y la boya,
+  // que se veían como pulsadores. Regla del dueño (sesión de placa del 2026-12-06, fijada con el
+  // LM35): «o el dibujo muestra el orden real con el nombre de cada pata, o […] espera». Ahora cada
+  // una es pieza PROPIA en `tecniabot-web/piezas-tecnia.js` (asset `tecnia-piezas-propias`), con
+  // sus dos patas y el nombre de cada una debajo («señal», «GND»). Las cuatro son un contacto sin
+  // polaridad: qué pata se rotula «señal» es elección del dibujo. Fuente de cada forma: el
+  // comentario de cada pieza.
+  "sensor-inclinacion": "pb-sw520d",
+  "final-de-carrera": "pb-final-de-carrera",
+  reed: "pb-reed",
+  boya: "pb-boya",
 }
 
 /**
@@ -166,6 +167,11 @@ export const ELEMENTO_WOKWI_POR_TIPO: Readonly<Record<string, string>> = {
  */
 export const ASSET_POR_ELEMENTO: Readonly<Record<string, string>> = {
   "pb-dht11": "tecnia-piezas-propias",
+  // Familia A (2026-12-06): mismo archivo, mismo asset.
+  "pb-sw520d": "tecnia-piezas-propias",
+  "pb-final-de-carrera": "tecnia-piezas-propias",
+  "pb-reed": "tecnia-piezas-propias",
+  "pb-boya": "tecnia-piezas-propias",
 }
 
 // docs/wokwi-pinout-dump.md:79 (`wokwi-led | A C`, confirmado contra el bundle real)
@@ -205,12 +211,11 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
   hcsr04: { vcc: "VCC", trig: "TRIG", echo: "ECHO", gnd: "GND" },
   // CK-SERVO: los tres cables del modelo van a las tres patas de la pieza.
   "servo-sg90": { vcc: "V+", senal: "PWM", gnd: "GND" },
-  // Familia A: el sensor de inclinación usa OUT y GND del módulo dibujado (VCC sin conectar); las
-  // otras tres, el mismo mapeo que el pulsador (un contacto a cada lado).
-  "sensor-inclinacion": { senal: "OUT", gnd: "GND" },
-  "final-de-carrera": { senal: "1.l", gnd: "2.l" },
-  reed: { senal: "1.l", gnd: "2.l" },
-  boya: { senal: "1.l", gnd: "2.l" },
+  // Familia A: cada terminal del modelo a la pata de la pieza propia rotulada con su nombre.
+  "sensor-inclinacion": { senal: "señal", gnd: "GND" },
+  "final-de-carrera": { senal: "señal", gnd: "GND" },
+  reed: { senal: "señal", gnd: "GND" },
+  boya: { senal: "señal", gnd: "GND" },
 }
 
 // circuito.ts:949-975 (`COMPONENTES.led`, color por índice `[red,yellow,green][i%3]`
@@ -235,10 +240,7 @@ export const TERMINAL_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<st
  */
 export const ANCLAS_EQUIVALENTES_WOKWI_POR_TIPO: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   pulsador: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
-  // Familia A: las tres que prestan el dibujo del pulsador tienen sus mismos puntos unidos.
-  "final-de-carrera": { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
-  reed: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
-  boya: { senal: ["1.l", "1.r"], gnd: ["2.l", "2.r"] },
+  // Familia A: ya no prestan el pulsador; cada pata de sus piezas propias es un punto solo.
 }
 
 export const ATRIBUTOS_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
