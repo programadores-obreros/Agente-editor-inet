@@ -3,6 +3,10 @@
 //   LDR en GPIO35 con su fija de 4,7 kΩ · buzzer por llave en GPIO25 · ventilador por llave en GPIO26
 //   pote en GPIO34 · SW-520D en GPIO18 · LED en GPIO4 con su resistencia
 //   reglas: SW-520D derecho → buzzer; pote > 50 % → ventilador; luz < 20 % → LED
+// Integración del LM35 (2026-12-06, segunda sesión): se suma el LM35 en GPIO36 con sus 2 kΩ entre
+// VOUT y el pin, y un segundo LED en GPIO27 con su resistencia; regla: más de 28 °C → ese LED. Los
+// pines de sólo entrada del ESP32 que lee una pieza analógica son cuatro (GPIO34, 35, 36 y 39): con
+// pote, LDR y LM35 alcanzan y queda libre el 39.
 //
 // POR QUÉ EXISTE. Cada cadena probó sus piezas por separado. Juntas aparecen cosas que ningún test
 // de una cadena podía ver: cuatro resistencias en el mismo proyecto (la fija de la LDR, dos de base,
@@ -65,9 +69,12 @@ const GRUPOS = [
   { piezas: { pote: "potenciometro" }, pines: [["pote", "senal", "GPIO34"]], uniones: [] },
   { piezas: { inclinacion: "sensor-inclinacion" }, pines: [["inclinacion", "senal", "GPIO18"]], uniones: [] },
   { piezas: { led: "led", rLed: "resistencia" }, pines: [["led", "anodo", "GPIO4"]], uniones: [["rLed", "a", "led", "anodo"]] },
+  // Integración del LM35 (2026-12-06): el LM35 en GPIO36 con sus 2 kΩ entre VOUT y el pin, y un LED
+  // propio en GPIO27 para su regla (cada actuador, una regla).
+  { piezas: { lm35: "lm35", rLm35: "resistencia", ledCalor: "led", rLedCalor: "resistencia" }, pines: [["lm35", "senal", "GPIO36"], ["ledCalor", "anodo", "GPIO27"]], uniones: [["rLm35", "a", "lm35", "senal"], ["rLedCalor", "a", "ledCalor", "anodo"]] },
 ]
 /** Quién es dueño de cada pieza auxiliar, por nombre local. */
-const DUENA = { fija: "ldr", tBuzzer: "buzzer", rBuzzer: "buzzer", dBuzzer: "buzzer", tVentilador: "ventilador", rVentilador: "ventilador", dVentilador: "ventilador", rLed: "led" }
+const DUENA = { fija: "ldr", tBuzzer: "buzzer", rBuzzer: "buzzer", dBuzzer: "buzzer", tVentilador: "ventilador", rVentilador: "ventilador", dVentilador: "ventilador", rLed: "led", rLm35: "lm35", rLedCalor: "ledCalor" }
 
 /** Arma el proyecto con los grupos en ese orden. Devuelve el proyecto y `id`: nombre local → id real. */
 function armar(grupos) {
@@ -78,6 +85,7 @@ function armar(grupos) {
     { sensor: "inclinacion", cuando: verdadero("sensor-inclinacion"), actuador: "buzzer" },
     { sensor: "pote", cuando: { capacidad: "posicion", comparador: ">", umbral: PCT(50) }, actuador: "ventilador" },
     { sensor: "ldr", cuando: { capacidad: "luz", comparador: "<", umbral: PCT(20) }, actuador: "led" },
+    { sensor: "lm35", cuando: { capacidad: "temperatura", comparador: ">", umbral: { valor: 28, unidad: "celsius", magnitud: "temperatura" } }, actuador: "ledCalor" },
   ]
   const ops = [
     ["SetPlaca", { placa: ESP32 }],
@@ -102,18 +110,23 @@ test("TODO-1 todo junto en ESP32: listo, sin nada que bloquee (sólo los avisos 
   for (const { p, id } of [DIRECTO, INVERSO]) {
     const motivos = validarProyecto(p, K.catalogo)
     assert.deepEqual(motivos.filter((m) => m.severidad === "blocking"), [])
-    assert.deepEqual(motivos.map((m) => [m.codigo, m.datos?.aviso]).sort(), [["AVISO_DE_COMPONENTE", "montaje-invertido-no-detectable"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"]])
+    // Con el LM35 (2026-12-06) se suma su aviso de pieza, `exactitud-limitada`: tampoco bloquea.
+    assert.deepEqual(motivos.map((m) => [m.codigo, m.datos?.aviso]).sort(), [["AVISO_DE_COMPONENTE", "exactitud-limitada"], ["AVISO_DE_COMPONENTE", "montaje-invertido-no-detectable"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"], ["AVISO_DE_COMPONENTE", "patas-segun-modelo"]])
     assert.equal(derivarReadiness(p, motivos).listo, true)
     const g = generarPrograma(p, K)
     assert.equal(g.ok, true, JSON.stringify(g.error ?? null))
     const main = g.archivos["src/main.cpp"]
-    for (const [nombre, terminal, numero] of [["ldr", "senal", 35], ["buzzer", "llave", 25], ["ventilador", "llave", 26], ["pote", "senal", 34], ["inclinacion", "senal", 18], ["led", "anodo", 4]]) {
+    for (const [nombre, terminal, numero] of [["ldr", "senal", 35], ["buzzer", "llave", 25], ["ventilador", "llave", 26], ["pote", "senal", 34], ["inclinacion", "senal", 18], ["led", "anodo", 4], ["lm35", "senal", 36], ["ledCalor", "anodo", 27]]) {
       const constante = `PIN_${id[nombre].toUpperCase().replace("-", "_")}_${terminal.toUpperCase()}`
       assert.match(main, new RegExp(`static const uint8_t ${constante} = ${numero};`), `${nombre}: ${constante}`)
-      assert.match(main, new RegExp(`digitalWrite\\(${constante}|conversor_sumar\\(${constante}|digitalRead\\(${constante}`), `${nombre}: el programa usa su pin`)
+      assert.match(main, new RegExp(`digitalWrite\\(${constante}|conversor_sumar\\(${constante}|conversor_mv_sumar\\(${constante}|digitalRead\\(${constante}`), `${nombre}: el programa usa su pin`)
     }
-    // Tres reglas, tres salidas: cada actuador se escribe en el loop.
-    assert.equal(main.match(/digitalWrite\(PIN_[A-Z0-9_]+, beh_\d+ \? HIGH : LOW\);/g)?.length, 3)
+    // El LM35 se lee en milivoltios con 2,5 dB en SU pin, y sólo él.
+    const pinLm35 = `PIN_${id.lm35.toUpperCase().replace("-", "_")}_SENAL`
+    assert.match(main, new RegExp(`conversor_mv_preparar\\(${pinLm35}, ADC_2_5db\\);`))
+    assert.equal(main.match(/conversor_mv_preparar\([A-Z]/g)?.length, 1, "una sola llamada: sólo el LM35")
+    // Cuatro reglas, cuatro salidas: cada actuador se escribe en el loop.
+    assert.equal(main.match(/digitalWrite\(PIN_[A-Z0-9_]+, beh_\d+ \? HIGH : LOW\);/g)?.length, 4)
   }
 })
 
@@ -126,7 +139,7 @@ test("VIS-1 cada pieza auxiliar va agrupada con SU dueña, y cada pin llega a do
     const v = proyectarVista(p, K.catalogo)
     const agrupado = Object.fromEntries(v.componentes.map((c) => [c.id, c.agrupadoCon ?? null]))
     for (const [aux, duena] of Object.entries(DUENA)) assert.equal(agrupado[id[aux]], id[duena], `${aux} agrupada con ${duena}`)
-    for (const n of ["ldr", "buzzer", "ventilador", "pote", "inclinacion", "led"]) assert.equal(agrupado[id[n]], null, `${n} no es auxiliar de nadie`)
+    for (const n of ["ldr", "buzzer", "ventilador", "pote", "inclinacion", "led", "lm35", "ledCalor"]) assert.equal(agrupado[id[n]], null, `${n} no es auxiliar de nadie`)
     // Cada auxiliar queda justo antes de su dueña o de otra auxiliar de la misma dueña (adyacencia).
     const orden = v.componentes.map((c) => c.id)
     for (const [aux, duena] of Object.entries(DUENA)) {
@@ -143,11 +156,16 @@ test("VIS-1 cada pieza auxiliar va agrupada con SU dueña, y cada pin llega a do
     assert.deepEqual(delPin("GPIO35"), [`${id.ldr}.senal`], "LDR: el pin va al punto medio del divisor")
     assert.deepEqual(delPin("GPIO34"), [`${id.pote}.senal`])
     assert.deepEqual(delPin("GPIO18"), [`${id.inclinacion}.senal`])
-    // Ningún pin a un terminal de carga, ni a la pata de una resistencia que no es libre.
+    assert.deepEqual(delPin("GPIO36"), [`${id.rLm35}.b`], "LM35: el pin va a la pata libre de SUS 2 kΩ, no a VOUT")
+    assert.deepEqual(delPin("GPIO27"), [`${id.rLedCalor}.b`], "LED del LM35: el pin va a la pata libre de SU resistencia")
+    // Ningún pin a un terminal de carga, a VOUT, ni a la pata de una resistencia que no es libre.
     const tieneCable = (x, y) => cables.some(([a, b]) => (a === x && b === y) || (a === y && b === x))
-    for (const gpio of ["GPIO4", "GPIO18", "GPIO25", "GPIO26", "GPIO34", "GPIO35"]) {
-      for (const destino of delPin(gpio)) assert.ok(![`${id.buzzer}.llave`, `${id.ventilador}.llave`, `${id.led}.anodo`].includes(destino), `${gpio} directo a una carga: ${destino}`)
+    for (const gpio of ["GPIO4", "GPIO18", "GPIO25", "GPIO26", "GPIO27", "GPIO34", "GPIO35", "GPIO36"]) {
+      for (const destino of delPin(gpio)) assert.ok(![`${id.buzzer}.llave`, `${id.ventilador}.llave`, `${id.led}.anodo`, `${id.ledCalor}.anodo`, `${id.lm35}.senal`].includes(destino), `${gpio} directo a una carga o a VOUT: ${destino}`)
     }
+    // Los 2 kΩ del LM35: una pata en VOUT, la otra al pin; nunca a GND.
+    assert.ok(tieneCable(`${id.rLm35}.a`, `${id.lm35}.senal`))
+    for (const pata of ["a", "b"]) assert.ok(!tieneCable(`${id.rLm35}.${pata}`, "riel:GND"), `${id.rLm35}.${pata} no va a GND`)
     // La fija de la LDR: una pata en el punto medio, la otra a GND; nunca a una base.
     assert.ok(tieneCable(`${id.fija}.a`, `${id.ldr}.senal`))
     assert.ok(tieneCable(`${id.fija}.b`, "riel:GND"))
@@ -166,6 +184,7 @@ test("VIS-1 cada pieza auxiliar va agrupada con SU dueña, y cada pin llega a do
     assert.equal(valor[id.fija], "4700")
     assert.equal(valor[id.rBuzzer], "330")
     assert.equal(valor[id.rVentilador], "330")
+    assert.equal(valor[id.rLm35], "2000")
   }
 })
 

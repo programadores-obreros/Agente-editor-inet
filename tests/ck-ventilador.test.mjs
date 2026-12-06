@@ -49,6 +49,7 @@ const { generarPrograma } = await import(join(REPO, "opencode/codegen/programa.t
 const { proyectarVista } = await import(join(REPO, "opencode/vista-fisica/snapshot-a-vista.ts"))
 const { CATALOGO_FIJADO } = await import(join(REPO, "tests/fixtures/catalogo-fijado.mjs"))
 const { hashDeLaPunta } = await import(join(REPO, "tests/fixtures/puntas-de-cadena.mjs"))
+const { procedenciaDe } = await import(join(REPO, "opencode/conocimiento/anexos/procedencia.ts"))
 
 const ESP32 = "esp32-devkit-v1"
 const VENTILADOR = "ventilador-5v"
@@ -148,6 +149,20 @@ test("CAT-2 identidad: el catálogo es el fijado; sin lo analógico es la 2.12.0
   assert.equal(hashDe(COMPONENTES_CATALOGO_MINIMO), K.catalogo.hash, "control: sin quitar nada da el hash activo")
   assert.equal(hashDeLaPunta("llave"), HASH_2120_LLAVE)
   assert.equal(hashDeLaPunta("llave", { componentes: [VENTILADOR] }), HASH_2110)
+})
+
+// HUECO ENCONTRADO POR MUTACIÓN en la integración del LM35 (2026-12-06): al unir el `revisadoPor` de
+// `tecnia-piezas-propias` (el del LM35 suma «pb-lm35: dibujo aprobado por el dueño»), sumarle también
+// una aprobación del ventilador dejaba TODA la suite en verde. El dueño no aprobó ni vio
+// `pb-ventilador` (procedencia.ts, renglón de L6): esa aprobación no puede aparecer por un merge.
+// Se fija el texto entero, literal, para que ninguna aprobación entre sin que se vea.
+test("CAT-2b el dibujo del ventilador NO figura como aprobado: el revisadoPor del asset propio es literal y no nombra al ventilador", () => {
+  const { revisadoPor } = procedenciaDe("tecnia-piezas-propias")
+  assert.equal(
+    revisadoPor,
+    "revisión humana de Alejandro Palestrini (Design Gate DHT11, opción A: pieza propia <pb-dht11>, 2026-10-12; llave con transistor, opción A: transistor y diodo como piezas propias, 2026-12-05); pb-lm35: dibujo aprobado por el dueño el 2026-12-06",
+  )
+  assert.doesNotMatch(revisadoPor, /ventilador/i)
 })
 
 test("CAT-3 el tope de 110 mA no es un dato de la pieza: ninguna pieza declara una corriente (no hay presupuesto de corriente que sumar)", () => {

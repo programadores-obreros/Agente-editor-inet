@@ -277,6 +277,56 @@ test("MON-1 con los 2 kΩ entre la salida y el pin queda LISTO, con el aviso de 
   assert.deepEqual(puenteada.map((m) => [m.codigo, m.datos?.causa]), [["REQUISITO_INSATISFECHO", "puenteada"]])
 })
 
+// Integración del LM35 (2026-12-06): la rama del LM35 salió antes del evaluador ESTRICTO de topología
+// de #129 (f813971: «esto y nada más» para `resistencia-serie`, por dato, no sólo para el LED), y la
+// firma dice «Tecnia Bot exige que la salida de la pieza tenga su propia resistencia y no comprueba su
+// valor». Esto prueba el LM35 contra ese evaluador, con las operaciones reales y el anexo REAL: con los
+// 2 kΩ entre VOUT y el pin queda listo y genera; sin ellos, o con algo de más en el nodo, no queda
+// listo, no genera, y el motivo es el del requisito en la salida, con SU causa (un caso bloqueado por
+// otra razón no se da por bueno). El valor no se mira: la resistencia no tiene valor en la IR.
+/** LM35 (cmp-0) en GPIO36, sus 2 kΩ (cmp-1) si `conSuR`, LED (cmp-2) en GPIO4 con su resistencia (cmp-3),
+ * las `piezas` de más (cmp-4, cmp-5, …), las `ops` de más y la regla «> 28 °C → LED». */
+const armadoLm35 = ({ piezas = [], ops = [], conSuR = true } = {}) => [
+  ["SetPlaca", { placa: ESP32 }],
+  agregar(LM35),
+  agregar("resistencia"),
+  agregar("led"),
+  agregar("resistencia"),
+  ...piezas.map(agregar),
+  pin("cmp-0", "senal", "GPIO36"),
+  ...(conSuR ? [conectar("cmp-1", "a", "cmp-0", "senal")] : []),
+  pin("cmp-2", "anodo", "GPIO4"),
+  conectar("cmp-3", "a", "cmp-2", "anodo"),
+  ...ops,
+  ["SetComportamiento", { comportamiento: { cuando: { sensor: "cmp-0", capacidad: "temperatura", comparador: ">", umbral: C(28) }, entonces: { actuador: "cmp-2", accion: "encender" } } }],
+]
+/** Los motivos bloqueantes del requisito de la salida del LM35: [requisito, terminal, causa]. */
+const delRequisitoDelLm35 = (p) => bloqueantes(p).filter((m) => m.codigo === "REQUISITO_INSATISFECHO" && m.datos?.componente === LM35).map((m) => [m.datos.requisito, m.datos.terminal, m.datos.causa ?? null])
+
+test("MON-2 contra el evaluador estricto de #129: con los 2 kΩ entre VOUT y el pin, listo y con programa; sin ellos o con algo de más en el nodo, ni listo ni programa, por el requisito de la salida", () => {
+  const sano = proyecto(armadoLm35())
+  assert.deepEqual(bloqueantes(sano), [])
+  assert.equal(listo(sano), true)
+  assert.equal(generarPrograma(sano, K).ok, true, "control: el armado sano genera con el anexo real")
+  const casos = [
+    ["sin los 2 kΩ", armadoLm35({ conSuR: false }), null],
+    ["una segunda resistencia en VOUT", armadoLm35({ piezas: ["resistencia"], ops: [conectar("cmp-4", "a", "cmp-0", "senal")] }), "con-otra-conexion"],
+    ["la pata libre de los 2 kΩ a otra pieza", armadoLm35({ piezas: ["resistencia"], ops: [conectar("cmp-1", "b", "cmp-4", "a")] }), "con-otra-conexion"],
+    ["la señal de otro pin en VOUT", armadoLm35({ piezas: ["pulsador"], ops: [pin("cmp-4", "senal", "GPIO18"), conectar("cmp-4", "senal", "cmp-0", "senal")] }), "con-otra-conexion"],
+    ["el LM35 unido consigo mismo (VOUT con GND)", armadoLm35({ ops: [conectar("cmp-0", "senal", "cmp-0", "gnd")] }), "con-otra-conexion"],
+    ["algo en GND, que va fijo al riel", armadoLm35({ piezas: ["resistencia"], ops: [conectar("cmp-4", "a", "cmp-0", "gnd")] }), "con-otra-conexion"],
+    ["los 2 kΩ compartidos con el ánodo del LED", armadoLm35({ ops: [conectar("cmp-1", "b", "cmp-2", "anodo")] }), "compartida"],
+  ]
+  for (const [nombre, ops, causa] of casos) {
+    const p = proyecto(ops)
+    assert.equal(listo(p), false, nombre)
+    assert.deepEqual(delRequisitoDelLm35(p), [["resistencia-serie", "senal", causa]], nombre)
+    const g = generarPrograma(p, K)
+    assert.equal(g.ok, false, nombre)
+    assert.equal(g.error.codigo, "CODEGEN_PROYECTO_NO_LISTO", nombre)
+  }
+})
+
 // ════════════════════════════════════════════════════════════════════════════════════
 // El aviso
 // ════════════════════════════════════════════════════════════════════════════════════
