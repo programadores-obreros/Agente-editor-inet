@@ -47,13 +47,14 @@ type ModuloCondicionNumerica = typeof import("../vista-fisica/condicion-numerica
 
 // ════════════════════════════════════════════════════════════════════════════════════
 // R-6 (reabierto, Phase 3 — DECISIONS 2531e09, contrato B7): whitelist CERRADA de
-// EXACTAMENTE 8 tipos: los 6 de siempre más `SetComportamiento` y
-// `QuitarComportamiento`. Las reglas (comportamientos) pasan por el MISMO Project
-// Engine que todo lo demás: la tool sólo las transporta. `CambiarComponente` sigue
-// afuera, igual que cualquier tipo desconocido o mal escrito.
+// EXACTAMENTE 9 tipos: los 6 de siempre, `SetComportamiento`, `QuitarComportamiento` y
+// `SetPropiedades` (H4 de la sesión de placa del 2026-12-06: un servo agregado sin sus
+// posiciones no tenía cómo corregirse). Las reglas (comportamientos) pasan por el MISMO
+// Project Engine que todo lo demás: la tool sólo las transporta. `CambiarComponente`
+// sigue afuera, igual que cualquier tipo desconocido o mal escrito.
 // ════════════════════════════════════════════════════════════════════════════════════
 
-const OPERACIONES_PERMITIDAS: readonly TipoOperacion[] = Object.freeze(["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento"])
+const OPERACIONES_PERMITIDAS: readonly TipoOperacion[] = Object.freeze(["SetPlaca", "AgregarComponente", "QuitarComponente", "AsignarPin", "Conectar", "Desconectar", "SetComportamiento", "QuitarComportamiento", "SetPropiedades"])
 
 /** Máximo de operaciones por llamada (R-6) — con más, se rechaza EXPLÍCITO, nunca se
  * trunca, aplica parcial ni se divide en varias transacciones (§3.1 del diseño). */
@@ -244,6 +245,10 @@ function resumenDeComponente(componente: Componente, proyecto: Snapshot["proyect
     pines: componente.pines,
     // Con el proyecto: así la descripción dice también a qué está CONECTADO cada terminal.
     descripcionPines: deps.descripcionPinesDeComponente(componente, catalogo, proyecto),
+    // H4 (sesión de placa, 2026-12-06): sin esto el agente veía el motivo de propiedad pero no
+    // qué valores tenía la pieza, y `SetPropiedades` reemplaza la bolsa entera: para corregir
+    // una tiene que poder ver las demás.
+    propiedades: componente.propiedades,
   }
 }
 
@@ -423,7 +428,7 @@ export default tool({
 Para no adivinar ids: llamá \`leer\` primero: trae el vocabulario válido (placas, componentes, terminales, ejemplos).
 
 Cuatro \`accion\`:
-- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
+- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines/propiedades) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
 - \`simular\`: dry-run — nunca persiste, nunca sube la revisión, sólo anticipa qué pasaría.
 - \`aplicar\`: commitea de verdad, todo o nada (una transacción atómica: o entran TODAS las operaciones del lote, o ninguna).
 - \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
@@ -432,7 +437,7 @@ Toda salida empieza con un campo \`resultado\` (texto llano inequívoco): "SÓLO
 
 \`simular\`/\`aplicar\` necesitan:
 - \`baseRevision\`: la revisión que leíste con \`leer\` justo antes — si alguien más (el alumno desde el navegador, u otra llamada tuya) ya cambió el proyecto, la operación se rechaza con un motivo claro en vez de pisar ese cambio. Nunca inventes este número ni lo copies de una llamada vieja: si no lo tenés a mano, llamá \`leer\` primero.
-- \`operaciones\`: de 1 a ${MAXIMO_OPERACIONES} operaciones \`{tipo, payload}\`. Sólo se aceptan estos 8 tipos (lista cerrada): ${OPERACIONES_PERMITIDAS.join(", ")}. Cualquier otro tipo (incluido CambiarComponente) se rechaza SIN tocar el proyecto. Las reglas ("mientras la entrada esté presionada, la salida está encendida") se crean con SetComportamiento y se quitan con QuitarComportamiento (por id, el que devuelve \`leer\`): pasan por el mismo Project Engine, que decide si entran. \`vocabulario.operaciones\` trae el payload EXACTO de ejemplo. Una regla de NIVEL describe un estado mientras la condición es verdadera; no es un evento ni una memoria ("cuando lo aprieto una vez", "que quede prendido" no se pueden expresar así).
+- \`operaciones\`: de 1 a ${MAXIMO_OPERACIONES} operaciones \`{tipo, payload}\`. Sólo se aceptan estos 9 tipos (lista cerrada): ${OPERACIONES_PERMITIDAS.join(", ")}. Cualquier otro tipo (incluido CambiarComponente) se rechaza SIN tocar el proyecto. Si una pieza trae \`propiedadesRequeridas\` en el vocabulario, van en \`AgregarComponente.propiedades\`, cada una como número dentro de su rango (\`vocabulario.operaciones.AgregarComponente\` muestra cómo). Si ya está agregada y le faltan o están mal (un motivo de propiedad en \`leer\`), NO la quites: corregila con SetPropiedades \`{componente, propiedades}\`, que REEMPLAZA la bolsa entera, así que mandalas todas, no sólo la que cambia; \`leer\` muestra las que tiene cada pieza en \`componentes[].propiedades\`. Las reglas ("mientras la entrada esté presionada, la salida está encendida") se crean con SetComportamiento y se quitan con QuitarComportamiento (por id, el que devuelve \`leer\`): pasan por el mismo Project Engine, que decide si entran. \`vocabulario.operaciones\` trae el payload EXACTO de ejemplo. Una regla de NIVEL describe un estado mientras la condición es verdadera; no es un evento ni una memoria ("cuando lo aprieto una vez", "que quede prendido" no se pueden expresar así).
 
 Si otra sesión ya tiene este proyecto abierto, la tool te lo va a decir en vez de pisarlo.`,
   args: {

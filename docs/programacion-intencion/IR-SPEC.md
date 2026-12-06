@@ -13,6 +13,11 @@ campos que no son obvios por su nombre:
 
 - `Proyecto.catalogoVersion`/`catalogoHash`: el par legible-por-humanos / hash de
   contenido del catálogo vigente en el último commit exitoso (ver §6).
+- `Componente.propiedades`: bolsa abierta (§6.5). La IR no valida sus claves ni sus
+  valores; lo que el tipo declara (`ComponenteCatalogo.propiedades`) lo diagnostica
+  `validar-tecnico.ts` (`PROPIEDAD_INVALIDA`, representable). Se escribe al agregar la
+  pieza (`AgregarComponente.propiedades`) y, desde H4 (2026-12-06), con `SetPropiedades`,
+  que la reemplaza ENTERA (`OPERATIONS.md` §4).
 - `Componente.pines`: `Record<string, string | null>` — terminal → id de
   `RegistroPin` (placas.ts) o `null` = todavía no asignado. Las claves son las que
   declara `ComponenteCatalogo.terminales[].id` (Gate 3); la IR misma no valida esto

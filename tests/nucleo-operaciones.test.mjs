@@ -988,7 +988,7 @@ test("un string vacio DENTRO de payload no es forma invalida — sigue siendo RE
 // `aplicarOperacion` como por `ejecutarOperacion` (RX2-01: `ejecutarOperacion`
 // delega en `aplicarOperacion` para el resultado de aplicación, y materializa su
 // PROPIA copia sólo para el eco del sobre).
-test("aplicarOperacion/ejecutarOperacion usan SIEMPRE el payload MATERIALIZADO en los 8 tipos de operacion, nunca vuelven a leer el payload crudo (Proxy con getOwnPropertyDescriptor/get inconsistentes, hallazgo M3 W9-M2a)", () => {
+test("aplicarOperacion/ejecutarOperacion usan SIEMPRE el payload MATERIALIZADO en los tipos de operacion, nunca vuelven a leer el payload crudo (Proxy con getOwnPropertyDescriptor/get inconsistentes, hallazgo M3 W9-M2a)", () => {
   // Envuelve `target` (el valor MATERIALIZADO, A) en un Proxy cuyo
   // `getOwnPropertyDescriptor` reporta fielmente los descriptores de `target`
   // (pasa la materialización sin problema, produce exactamente A), pero cuyo `get`
@@ -1084,9 +1084,17 @@ test("aplicarOperacion/ejecutarOperacion usan SIEMPRE el payload MATERIALIZADO e
       divergentes: { tipoNuevo: "tipo-que-no-existe" }, // crudo: TIPO_CATALOGO_DESCONOCIDO si se relee
       verificarAceptado: (r) => assert.equal(r.proyecto.componentes.find((c) => c.id === "cmp-0")?.tipo, "dht22", "debe cambiar al tipo MATERIALIZADO, nunca al del trap get"),
     },
+    {
+      nombre: "SetPropiedades",
+      proyecto: () => proyectoConDosComponentes(),
+      target: { componente: "cmp-0", propiedades: { brillo: 1 } },
+      divergentes: { componente: "cmp-inexistente" }, // crudo: REFERENCIA_INEXISTENTE si se relee
+      verificarAceptado: (r) => assert.deepEqual(r.proyecto.componentes.find((c) => c.id === "cmp-0")?.propiedades, { brillo: 1 }, "debe escribir la bolsa en cmp-0 (el MATERIALIZADO), nunca fallar por 'cmp-inexistente' (el del trap get)"),
+    },
   ]
 
-  assert.equal(casos.length, 8, "control: los 8 tipos de TipoOperacion, uno por cada case del switch de despacho")
+  // QuitarComportamiento (Phase 3) nunca tuvo caso acá: el control decía 8 con 9 tipos.
+  assert.equal(casos.length, 9, "control: un caso por tipo de TipoOperacion, salvo QuitarComportamiento")
 
   for (const { nombre, proyecto, target, divergentes, verificarAceptado } of casos) {
     const payloadDivergente = payloadConRelecturaCrudaDivergente(target, divergentes)
