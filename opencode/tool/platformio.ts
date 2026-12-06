@@ -7,6 +7,7 @@ import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path"
 import { raizDeProgramasDerivados } from "../carga/programas-derivados.ts"
 import { argvDeCargaHeredada, lanzarCarga } from "../carga/ejecutar.ts"
 import { identificar, PUERTO_WINDOWS, puertoValido } from "../carga/identidad.ts"
+import { guardarBanco, leerBanco, rutaBanco } from "../carga/registro.ts"
 import {
   CODIGO_CANCELADO,
   CODIGO_NO_LANZO,
@@ -221,6 +222,128 @@ export function dentroDeLosProgramasDerivados(ruta: string, entorno: NodeJS.Proc
   const igualar = (r: string) => (sep === "\\" ? r.toLowerCase() : r)
   const rel = relative(igualar(real(raizDeProgramasDerivados(entorno))), igualar(real(ruta)))
   return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+}
+
+/*
+ * UN PROYECTO FÍSICO NO SE CARGA CON ESTA TOOL.
+ *
+ * Sesión de placa del 2026-12-06 (0.7.0.1, evidencia en
+ * `tecnia-bot-docs/catalogo-30/evidencia-sesion-1/`): el espacio de trabajo tenía un proyecto
+ * físico (`.tecnia-vista-fisica/activo.json`, revisión 57, un servo) y el modelo, en vez de
+ * `programa` con `accion: "cargar"`, leyó el `platformio.ini` y el `src/main.cpp` de la RAÍZ
+ * (del 24/11, nada que ver con el proyecto) y los cargó con `platformio` `flash`
+ * (`opencode.log:6395-6396`, y el cartel «cambio d195e0» de esta tool en `:6414`). El prompt
+ * se lo prohíbe; lo desobedeció y la tool lo dejó pasar. Resultado: no se sabe qué programa
+ * quedó en la placa, el banco (`.banco.json`) siguió diciendo revisión 51 y la prueba no
+ * validó el código generado. Un «cargado» que no está atado a ninguna revisión es un OK falso.
+ *
+ * Por eso `flash` y `both` se niegan, ANTES de lanzar nada, si la carpeta que se va a compilar
+ * y cargar (`cwd`: la del `project_path`, o la de la sesión si no se pasó ninguno) tiene un
+ * proyecto físico CON PIEZAS. `compile` sigue: no toca la placa. `monitor`, `diagnostico` y
+ * `reparar` no suben nada.
+ *
+ * SÓLO LA CARPETA QUE SE CARGA, NO LA DE LA SESIÓN (regresión de la primera versión de esta
+ * guarda, encontrada en la auditoría de la sesión par). En el Tecnia Bot instalado la carpeta de
+ * la sesión es siempre `Documents\Tecnia Bot`, y el prompt sigue mandando los proyectos INET,
+ * las láminas y los sketches a `platformio` `flash` con `project_path` a su subcarpeta. Si la
+ * guarda mirara también la carpeta de la sesión, con usar `proyecto-fisico` una sola vez el
+ * docente no podría cargar NUNCA MÁS un proyecto INET, y el acceso directo no deja abrir Tecnia
+ * Bot en otra carpeta. Lo que el incidente necesitaba frenar es cargar la RAÍZ que tiene el
+ * proyecto; el banco de esa raíz, cuando se carga otra cosa desde una subcarpeta, no se deja
+ * mentir: se invalida (ver «EL BANCO NO PUEDE MENTIR»).
+ *
+ * `activo.json` vacío (0 bytes) o sin piezas: NO frena — no hay nada que `programa` pueda
+ * cargar, y el banco igual se invalida si había una carga anotada. Ilegible (no es JSON, no es
+ * un objeto, no se puede abrir): SÍ frena. No se puede saber si tiene piezas, y si las tiene es
+ * exactamente el caso del incidente; el costo de frenar es bajo porque el camino legítimo (la
+ * subcarpeta con `project_path`) sigue abierto. Fallar cerrado acá no le cierra ninguna puerta
+ * al docente.
+ *
+ * La ruta es la de `vista-fisica/ubicacion-proyecto.ts` (`directorioDeDatos` +
+ * `ID_PROYECTO_DEFAULT`); no se importa porque los tests copian este archivo solo. Un test
+ * compara las dos para que no se separen.
+ */
+export const RUTA_PROYECTO_FISICO = [".tecnia-vista-fisica", "activo.json"] as const
+
+export type ProyectoFisicoQueFrena = { ruta: string; ilegible: boolean }
+
+/** El proyecto físico de `carpeta` si frena la carga (con piezas, o ilegible); `null` si no. */
+export function proyectoFisicoQueFrena(carpeta: string): ProyectoFisicoQueFrena | null {
+  const ruta = join(carpeta, ...RUTA_PROYECTO_FISICO)
+  if (!existsSync(ruta)) return null
+  let texto: string
+  try {
+    texto = readFileSync(ruta, "utf-8")
+  } catch {
+    return { ruta, ilegible: true }
+  }
+  if (texto.trim() === "") return null
+  let ir: unknown
+  try {
+    ir = JSON.parse(texto)
+  } catch {
+    return { ruta, ilegible: true }
+  }
+  if (typeof ir !== "object" || ir === null || Array.isArray(ir)) return { ruta, ilegible: true }
+  const componentes = (ir as { componentes?: unknown }).componentes
+  return Array.isArray(componentes) && componentes.length > 0 ? { ruta, ilegible: false } : null
+}
+
+export function rechazoPorProyectoFisico(p: ProyectoFisicoQueFrena): string {
+  return (
+    (p.ilegible
+      ? "NO SE CARGÓ — esta carpeta tiene un proyecto físico cuyo archivo no se pudo leer: no se puede saber " +
+        "si tiene piezas, y si las tiene, cargar otra cosa acá dejaría en la placa un programa que no es el suyo."
+      : "NO SE CARGÓ — esta carpeta tiene un proyecto físico con piezas.") +
+    ' Ese proyecto se carga con la tool `programa` (`accion: "cargar"`), que genera el programa desde el ' +
+    "proyecto y deja anotada la revisión.\n" +
+    `Proyecto: \`${p.ruta}\`. No se lanzó nada ni se tocó la placa. No reintentes con \`platformio\` ` +
+    "`flash`/`both` en esta carpeta.\n" +
+    "Un proyecto INET o un sketch suelto se carga desde su subcarpeta: `platformio` `flash` con " +
+    "`project_path` apuntando a la carpeta que tiene su platformio.ini."
+  )
+}
+
+/*
+ * EL BANCO NO PUEDE MENTIR.
+ *
+ * `.tecnia-vista-fisica/.banco.json` anota, en `ultimaCarga`, qué revisión del proyecto físico
+ * cargó `programa` en la placa (`carga/cargar-programa.ts`, `registrar()`). Si después esta tool
+ * carga OTRA cosa (un proyecto INET desde una subcarpeta, un sketch), esa anotación queda falsa:
+ * la placa ya no tiene esa revisión. Se borra `ultimaCarga` (y `placaFisica`, que sólo se anota
+ * junto con ella) y se deja `ultimoIntento` con el código `CARGA_POR_PLATFORMIO`. El formato no
+ * admite una `ultimaCarga` sin revisión, y una con revisión inventada sería mentir de otra
+ * forma: lo honesto es que no diga ninguna. `ultimaCompilacion` queda: lo compilado sigue
+ * siendo cierto.
+ *
+ * Se hace después de lanzar la carga, salga bien o mal: una carga que falló a mitad puede haber
+ * dejado la placa borrada. Se miran la carpeta de la sesión y la del `project_path`. Si no hay
+ * banco, o no tiene carga anotada, no se toca nada. Lo que diga la carga no cambia: el aviso
+ * del banco va aparte, al final.
+ *
+ * Escribe con `guardarBanco` de `carga/registro.ts` (temporal + rename, no atraviesa enlaces),
+ * el mismo camino que usa `programa`: un solo formato, un solo módulo que lo escribe.
+ */
+export const CODIGO_CARGA_POR_PLATFORMIO = "CARGA_POR_PLATFORMIO"
+
+export function invalidarBancosTrasCargar(carpetas: readonly string[], ahora: Date): string {
+  const avisos: string[] = []
+  for (const carpeta of new Set(carpetas)) {
+    if (!existsSync(rutaBanco(carpeta))) continue
+    const banco = leerBanco(carpeta)
+    if (banco && banco.ultimaCarga === undefined && banco.placaFisica === undefined) continue
+    const { ultimaCarga: _c, placaFisica: _p, ...resto } = banco ?? {}
+    const r = guardarBanco(carpeta, { ...resto, ultimoIntento: { fechaUtc: ahora.toISOString(), codigo: CODIGO_CARGA_POR_PLATFORMIO } })
+    avisos.push(
+      r.ok
+        ? `Aparte: el proyecto físico de \`${carpeta}\` tenía anotada una carga hecha con \`programa\`; como esta ` +
+            "tool pudo poner otra cosa en la placa, esa anotación se borró. Para volver a tener ese proyecto " +
+            'en la placa, `programa` con `accion: "cargar"`.'
+        : `Aparte: el proyecto físico de \`${carpeta}\` tiene anotada una carga hecha con \`programa\` y NO se pudo ` +
+            `borrar (${r.detalle}): esa anotación puede decir una revisión que ya no está en la placa.`,
+    )
+  }
+  return avisos.length > 0 ? `\n\n${avisos.join("\n")}` : ""
 }
 
 export function esCarpeta(ruta: string): boolean {
@@ -3251,6 +3374,15 @@ Pines y checklist: compile avisa de pines problematicos; en ESP32, un pin de la 
       )
     }
 
+    // Con un proyecto físico con piezas en la carpeta que se carga, cargar es cosa de `programa`
+    // (ver «UN PROYECTO FÍSICO NO SE CARGA CON ESTA TOOL»). Antes de `pio --version`: no se lanza nada.
+    if (args.action === "flash" || args.action === "both") {
+      const fisico = proyectoFisicoQueFrena(cwd)
+      if (fisico) return rechazoPorProyectoFisico(fisico)
+    }
+    // Después de lanzar una carga, salga bien o mal (ver «EL BANCO NO PUEDE MENTIR»).
+    const avisoDelBanco = () => invalidarBancosTrasCargar([ctx.directory, cwd], new Date())
+
     // `diagnostico` informa que falta, y `reparar` existe PARA cuando falta: si
     // el pre-chequeo corriera tambien para `reparar`, devolveria "anda al menu
     // inicio" y la rama de reparacion seria inalcanzable justo en el unico caso
@@ -3470,11 +3602,12 @@ Pines y checklist: compile avisa de pines problematicos; en ESP32, un pin de la 
           if (no) return no
         }
         const result = await cargar(puerto)
+        const banco = avisoDelBanco()
         if (result.code === 0) {
           const anotada = guardarUltimaCarga(cwd, analisis, hwid, sinReconocer !== undefined)
-          return `Codigo cargado exitosamente en ${puerto}.` + avisosTrasCargar(analisis) + (carga.aviso ?? "") + (anotada ? "" : NO_PUDE_ANOTAR)
+          return `Codigo cargado exitosamente en ${puerto}.` + avisosTrasCargar(analisis) + (carga.aviso ?? "") + (anotada ? "" : NO_PUDE_ANOTAR) + banco
         }
-        return noTermino(result, "cargar el codigo") ?? `Error al cargar el codigo:\n\n${explicarFalla(result)}`
+        return (noTermino(result, "cargar el codigo") ?? `Error al cargar el codigo:\n\n${explicarFalla(result)}`) + banco
       }
 
       case "both": {
@@ -3514,13 +3647,14 @@ Pines y checklist: compile avisa de pines problematicos; en ESP32, un pin de la 
           if (no) return `La compilacion fue bien. ${no}`
         }
         const flash = await cargar(puerto)
+        const banco = avisoDelBanco()
         if (flash.code === 0) {
           const anotada = guardarUltimaCarga(cwd, analisis, hwid, sinReconocer !== undefined)
-          return `Compilacion y carga exitosa en ${puerto}.` + avisosTrasCargar(analisis) + (carga.aviso ?? "") + (anotada ? "" : NO_PUDE_ANOTAR)
+          return `Compilacion y carga exitosa en ${puerto}.` + avisosTrasCargar(analisis) + (carga.aviso ?? "") + (anotada ? "" : NO_PUDE_ANOTAR) + banco
         }
         return (
-          noTermino(flash, "cargar el codigo") ??
-          `La compilacion fue bien pero hubo un error al cargar:\n\n${explicarFalla(flash)}`
+          (noTermino(flash, "cargar el codigo") ??
+            `La compilacion fue bien pero hubo un error al cargar:\n\n${explicarFalla(flash)}`) + banco
         )
       }
 
