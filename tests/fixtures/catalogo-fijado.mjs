@@ -95,10 +95,18 @@
 // con la restricción nueva quitada de los pines dio exactamente el hash fijado de la 2.9.0; no se
 // copió de un test en rojo.
 
+// 2.16.0 — Echo en GPIO0 (OK falso hallado el 2026-12-06): el Echo del HC-SR04 declara
+// `bajoEnReposo` (entra al hash) y en GPIO0 da `PIN_ARRANQUE_EN_BAJO` (bloquea). Se salta de la
+// 2.10.0 a la 2.16.0 a propósito: de la 2.11.0 a la 2.15.0 las usan otras ramas. Las listas de abajo
+// no cambian: no se suma ninguna pieza y nadie entra ni sale de `oficiales`. `anterior` pasa a ser
+// 2.10.0. El hash se calculó con `construirCatalogoMinimoReal()` sobre los datos, y la misma cuenta
+// con `bajoEnReposo` quitado del Echo dio exactamente el hash fijado de la 2.10.0; no se copió de un
+// test en rojo.
+
 export const CATALOGO_FIJADO = Object.freeze({
-  version: "2.10.0",
-  hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80",
+  version: "2.16.0",
+  hash: "7522400acaf4bd1ebc4a33c777d05f21666affe97c19257ea699a0323be6b832",
   componentesShippeados: Object.freeze(["boya", "dht11", "dht22", "final-de-carrera", "hcsr04", "interruptor", "led", "ntc", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
   oficiales: Object.freeze(["arduino-uno", "boya", "dht11", "dht22", "esp32-devkit-v1", "final-de-carrera", "hcsr04", "interruptor", "led", "pulsador", "reed", "resistencia", "sensor-inclinacion", "servo-sg90"]),
-  anterior: Object.freeze({ version: "2.9.0", hash: "adc0b20e718de2814add798a60b3418040f3e613aa7f49219c0f76a7508ff411" }),
+  anterior: Object.freeze({ version: "2.10.0", hash: "982fa0cdd71604d4e6852111c5a383fad4a0719cec1f05e9072d58b31d9f7b80" }),
 })
