@@ -82,7 +82,7 @@ export interface HerramientasDeCarga {
   /** En qué sistema corre. En producción, `process.platform`; los tests la inyectan. */
   readonly plataforma?: string
   /** Sólo Windows: la foto de procesos (quién abrió a quién y con qué línea), o por qué no se pudo sacar. En producción, `leerProcesosDeWindowsConMotivo`; los tests la inyectan. */
-  readonly procesosDeWindows?: () => LecturaDeProcesosDeWindows
+  readonly procesosDeWindows?: () => LecturaDeProcesosDeWindows | Promise<LecturaDeProcesosDeWindows>
   /** Sólo Windows: de dónde se lee `TECNIA_SIN_MARCA`. En producción, `process.env`; los tests lo inyectan. */
   readonly entornoDelLanzador?: NodeJS.ProcessEnv
   /** Sólo Windows: dónde está el lanzador instalado. En producción, `rutaDelLanzadorEnWindows()`; los tests la inyectan. */
@@ -540,8 +540,12 @@ export function porQueNoVieneDelLanzador(l: Lanzamiento): string | null {
   return suya === l.marca ? null : "la marca del lanzador no corresponde a este OpenCode"
 }
 
-/** Pasos 1 y 2. `null` si se puede seguir. Va ANTES de abrir el proyecto. */
-export function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<HerramientasDeCarga, "agenteQueNoPuedeCargar" | "lineaDeComando" | "configuracion" | "lanzador" | "plataforma" | "procesosDeWindows" | "rutaDelLanzadorEnWindows" | "entornoDelLanzador">): ResultadoDeCarga | null {
+/**
+ * Pasos 1 y 2. `null` si se puede seguir. Va ANTES de abrir el proyecto. Es asincrónica por
+ * Windows: la foto de procesos sale de PowerShell con un `spawn` y un tope propio, no con
+ * `spawnSync` (oven-sh/bun#33932, ver `correr-con-tope.ts`).
+ */
+export async function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<HerramientasDeCarga, "agenteQueNoPuedeCargar" | "lineaDeComando" | "configuracion" | "lanzador" | "plataforma" | "procesosDeWindows" | "rutaDelLanzadorEnWindows" | "entornoDelLanzador">): Promise<ResultadoDeCarga | null> {
   // LA PLATAFORMA, ANTES QUE EL LANZADOR. Esta carga está habilitada en Linux y en Windows; el
   // lanzador `tecnia-bot` sólo lo instala install.sh. Mirando primero el lanzador, en Mac la
   // respuesta era siempre SIN_LANZADOR: «cerrá OpenCode y abrí Tecnia Bot escribiendo
@@ -572,7 +576,7 @@ export function porQueNoSePuedeCargar(ctx: ContextoDeCarga, h: Pick<Herramientas
   if (plataforma === "win32") {
     // La marca es barata y la foto no (arranca PowerShell): sin marca no hace falta sacarla.
     if (lanzador.marca !== undefined) {
-      const lectura = (h.procesosDeWindows ?? leerProcesosDeWindowsConMotivo)()
+      const lectura = await (h.procesosDeWindows ?? leerProcesosDeWindowsConMotivo)()
       if (lectura.ok) procesos = lectura.procesos
       else fallaDeLaFoto = lectura.falla
     }
