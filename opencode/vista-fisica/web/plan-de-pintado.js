@@ -157,7 +157,9 @@ export function planDePintado(modeloDeVista, opciones = {}) {
         }
         continue
       }
-      cables.push({ id: cable.id, camino: cable.camino ?? null, desde, hasta })
+      const rotuloDesde = rotuloDePunta(cable.desde, cable.hasta, componentesPorIdEsquema)
+      const rotuloHasta = rotuloDePunta(cable.hasta, cable.desde, componentesPorIdEsquema)
+      cables.push({ id: cable.id, camino: cable.camino ?? null, desde: rotuloDesde ? { ...desde, rotulo: rotuloDesde } : desde, hasta: rotuloHasta ? { ...hasta, rotulo: rotuloHasta } : hasta })
     }
     instrucciones.push({ tipo: "cableado", cables })
   }
@@ -273,6 +275,23 @@ function extremoDibujable(extremo, placaId) {
   const anclas = extremo.anclasWokwi ?? (extremo.nombreWokwi ? [extremo.nombreWokwi] : [])
   if (anclas.length === 0) return null
   return { entidad: { tipo: "componente", id: extremo.componente }, anclas: [...anclas], etiqueta: null, potencia: false, rolPotencia: null }
+}
+
+// H11: el rótulo que la vista dibuja, en letra legible, junto a la punta de un cable que termina
+// en una pieza. Sale sólo de lo que ya mandó el servidor; nunca de una tabla de acá:
+// - la punta de un GPIO en una pata `puente` (una pieza de apoyo por la que pasa el pin, como la
+//   resistencia de la llave o la del LED) dice a qué pin va: «pin GPIO25». Sin eso no se sabía
+//   cuál de las dos puntas iguales de la resistencia es el pin y cuál va a la base;
+// - la pata que el servidor ya nombra con la MISMA letra que el dibujo («base (B)», pata «B» del
+//   transistor) lleva esa letra: en el dibujo es diminuta, y es lo que hay que leer para pinchar.
+function rotuloDePunta(extremo, otro, componentesPorId) {
+  if (extremo.tipo !== "terminal") return null
+  const terminal = componentesPorId.get(extremo.componente)?.terminales?.[extremo.terminal]
+  if (!terminal) return null
+  if (otro.tipo === "pinPlaca" && terminal.estado === "puente") return `pin ${otro.pinSemantico}`
+  const letra = extremo.nombreWokwi
+  if (typeof letra === "string" && /^[A-Z]$/.test(letra) && new RegExp(`\\(${letra}(?![A-Za-z])`).test(terminal.etiqueta)) return letra
+  return null
 }
 
 function etiquetaDeRol(rol) {

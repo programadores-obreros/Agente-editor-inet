@@ -136,7 +136,12 @@
      ComponentKnowledge); el ruteo de los cables, `ruteo.js`. El rol se lee por el título, la
      posición y el borde de cada zona, nunca sólo por el color.
      LA GEOMETRÍA NO SE TOCA: la grilla, el `zoom` de las piezas y los márgenes de los carriles
-     son los que `ruteo.js` y `cableado.js` miden para llevar cada cable a su pin. */
+     son los que `ruteo.js` y `cableado.js` miden para llevar cada cable a su pin.
+     Cada columna de los costados crece hasta lo que necesita su contenido (`min-content`), y el
+     esquema con ellas: una fila de piezas de apoyo (resistencia, transistor, diodo y la carga)
+     es más ancha que el piso de 240 px, y con el piso fijo se salía del marco de su zona y el
+     nombre de la última pieza quedaba cortado contra el borde (H11). Los pisos de 180 y 240 px
+     siguen, en la zona. */
   #circuito { display: flex; flex-wrap: wrap; gap: var(--e4); align-items: flex-start; overflow-x: auto; }
   #circuito > div { flex: 1 1 100%; }
   /* Sin piezas no hay pines que elegir ni conexiones que listar: no se muestran un subtítulo y un
@@ -144,16 +149,16 @@
   #bloque-pines:not(:has(label)), .tb-plegable:not(:has(#cables li)) { display: none; }
   #bloque-pines > * + * { margin-top: var(--e4); }
   #circuito > [data-esquema] {
-    flex: 1 1 100%; position: relative; display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(240px, 1fr);
-    align-items: stretch; min-width: 900px; padding: 12px; border-radius: var(--r-m);
+    flex: 1 1 100%; position: relative; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+    align-items: stretch; min-width: min-content; padding: 12px; border-radius: var(--r-m);
     background: var(--papel); border: 1px solid var(--linea); color: var(--tinta);
   }
   [data-zona] { padding: 10px 14px 18px; border-radius: var(--r-m); display: flex; flex-direction: column; }
   [data-zona] h3 { font-size: var(--t-l); line-height: 1.2; font-weight: 700; }
   [data-zona] > p { margin: 2px 0 10px; font-size: var(--t-s); color: var(--tinta-2); }
-  [data-zona="entrada"] { border: 2px solid var(--entrada); background: var(--entrada-f); }
+  [data-zona="entrada"] { min-width: 180px; border: 2px solid var(--entrada); background: var(--entrada-f); }
   [data-zona="entrada"] h3 { color: var(--entrada); }
-  [data-zona="salida"] { border: 2px dashed var(--salida); background: var(--salida-f); }
+  [data-zona="salida"] { min-width: 240px; border: 2px dashed var(--salida); background: var(--salida-f); }
   [data-zona="salida"] h3 { color: var(--salida); }
   [data-zona="controlador"] { padding: 10px 176px 64px; text-align: center; }
   [data-zona="controlador"] h3 { color: var(--ctrl); }
@@ -165,7 +170,11 @@
   /* El nombre va ARRIBA de la pieza: debajo queda libre para los cables. */
   [data-pieza] { display: inline-flex; flex-direction: column-reverse; align-items: center; gap: 4px; }
   [data-nombre-pieza] { font-size: var(--t-m); font-weight: 700; }
-  [data-fila-fusion] { display: flex; align-items: flex-end; gap: 36px; padding-bottom: 40px; }
+  /* Debajo de la fila corren, cada uno en su carril, los cables que van a la placa por abajo de
+     las piezas (`ruteo.js`): después del lugar de los rótulos de punta (24 px), uno cada 14 px.
+     Una llave de transistor lleva cuatro (pin, GND, y 5 V del diodo y de la carga): 24 + 4 × 14,
+     más aire para que la explicación de abajo no quede tachada por el último (H11). */
+  [data-fila-fusion] { display: flex; align-items: flex-end; gap: 36px; padding-bottom: 88px; }
   [data-explicacion-de] { font-size: var(--t-s); max-width: 240px; text-align: center; color: var(--tinta-2); }
   [data-nota-conexion] { font-size: var(--t-s); max-width: 240px; text-align: center; padding: 4px 8px; border-radius: var(--r-s); background: var(--aviso-f); color: var(--aviso); }
   [data-zona] [data-sin-representacion] { border: 2px dashed var(--linea-control); border-radius: var(--r-m); padding: 8px 10px; font-size: var(--t-s); max-width: 240px; }
@@ -173,6 +182,11 @@
   [data-estado-vacio] { flex: 1 1 100%; padding: var(--e6); border: 2px dashed var(--linea-control); border-radius: var(--r-m); text-align: center; color: var(--tinta-2); }
   [data-zona] wokwi-esp32-devkit-v1 { display: inline-block; zoom: 1.7; }
   [data-zona] wokwi-pushbutton, [data-zona] wokwi-led, [data-zona] wokwi-resistor, [data-zona] wokwi-dht22, [data-zona] pb-dht11 { display: inline-block; zoom: 1.5; }
+  /* H11: el dibujo de la resistencia es un <svg> en línea, más bajo que el renglón: quedaba
+     apoyado abajo de su caja y las patas medidas (`pinInfo`, desde el borde de arriba) caían
+     por encima de las puntas dibujadas. Sin renglón, la caja es el dibujo y cada cable termina
+     en su punta. */
+  [data-zona] wokwi-resistor { line-height: 0; }
   /* La pieza (o la regla) afectada por un aviso se remarca según la severidad: presentación pura,
      del atributo `data-afectado` que pone pintar.js. El trazo cambia con la severidad (lleno,
      rayado, punteado), no sólo el color. */
@@ -189,6 +203,8 @@
   svg[data-cableado] .cable .borde { stroke: var(--papel); stroke-width: 9; }
   svg[data-cableado] .cable circle { fill: currentColor; }
   svg[data-cableado] .cable text { font: 600 13px var(--sans); fill: var(--tinta); paint-order: stroke; stroke: var(--papel); stroke-width: 4px; }
+  /* H11: la letra de la pata y el «pin GPIO25» de la punta libre, legibles (≥ 11 px a 1280). */
+  svg[data-cableado] .rotulos-punta text { font: 700 13px var(--sans); fill: var(--tinta); paint-order: stroke; stroke: var(--papel); stroke-width: 4px; }
   svg[data-cableado] .color-0 { color: var(--cable-0); }
   svg[data-cableado] .color-1 { color: var(--cable-1); }
   svg[data-cableado] .color-2 { color: var(--cable-2); }

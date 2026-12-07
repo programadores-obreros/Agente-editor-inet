@@ -23,7 +23,7 @@ import { crearPanelCodigo, renglonDelPrograma } from "./vista-codigo.js"
 import { crearCodigoPorLineas } from "./codigo-por-lineas.js"
 import { crearVinculoBloquesCodigo } from "./vinculo-bloques-codigo.js"
 import { nombresDelPrograma, pintarNombresDelPrograma } from "./clave-del-programa.js"
-import { dibujarCableado } from "./cableado.js"
+import { dibujarCableado, encajarEsquema } from "./cableado.js"
 import { conectarNavegacion } from "./navegacion.js"
 import { conectarTema } from "./tema.js"
 import { conectarImpresion } from "./impresion.js"
@@ -733,7 +733,10 @@ function programarCableado() {
       cableadoProgramado = false
       if (imprimiendo) return // se pidió antes de empezar a imprimir: se redibuja al terminar
       const piezas = piezasDelCircuito()
-      if (piezas) dibujarCableado(document, piezas, ultimoCableado)
+      if (!piezas) return
+      // Primero que entre a lo ancho (H11: notebooks de 1280/1366), después se mide y se dibuja.
+      encajarEsquema(contenedores.circuito, piezas)
+      dibujarCableado(document, piezas, ultimoCableado)
     }),
   )
 }
