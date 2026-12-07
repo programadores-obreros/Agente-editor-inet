@@ -23,6 +23,9 @@ const STUB_HACIA_PLACA = 30
 const CARRIL_BASE = 104 // distancia del primer carril al borde de la placa (deja lugar al rótulo del pin)
 const CARRIL_PASO = 14 // separación entre carriles vecinos
 const RODEO_MARGEN = 42 // distancia del rodeo al borde de arriba/abajo de la placa (pasa por encima del nombre de la placa)
+// Debajo de una pieza queda este lugar libre para el rótulo de su punta («pin GPIO25», ver
+// `cableado.js`): un tramo entre dos piezas que pasa por abajo lo respeta (H11).
+export const LUGAR_ROTULO = 24
 const MAX_ESPEJABLES = 6
 const MAX_EVALUACIONES = 60000
 
@@ -73,7 +76,7 @@ export function rutear(entrada) {
       evaluaciones++
       const trazos = preparados.map((p) => trazarCable(p, candidato, clavePlaca ? entidades[clavePlaca].rect : null))
       const puntaje = puntuar(trazos)
-      if (mejor === null || puntaje.cruces < mejor.puntaje.cruces || (puntaje.cruces === mejor.puntaje.cruces && puntaje.largo < mejor.puntaje.largo - 1e-6)) {
+      if (mejor === null || mejora(puntaje, mejor.puntaje)) {
         mejor = { puntaje, trazos, espejadas: [...espejadas] }
       }
       if (evaluaciones >= MAX_EVALUACIONES) break
@@ -136,9 +139,10 @@ function prepararCable(cable, geometria, clavePlaca, entidades) {
   const base = { id: cable.id, camino: cable.camino, potencia: cable.desde.potencia || cable.hasta.potencia }
   if (desdeEsPlaca === hastaEsPlaca || !clavePlaca) {
     // El tramo que une dos patas por abajo pasa por debajo de las cajas que cortaría a la altura
-    // de sus tramos de salida (en el ventilador, el del colector cruzaba el diodo por sus letras).
+    // de sus tramos de salida (en el ventilador, el del colector cruzaba el diodo por sus letras),
+    // y deja libre, debajo de cada una, el lugar del rótulo de punta (`LUGAR_ROTULO`).
     const [sa, sb] = [conStub(elegido.pa), conStub(elegido.pb)]
-    const cortadas = cajasEnElTramo(entidades, clavePlaca, sa[0], sb[0], Math.max(sa[1], sb[1]))
+    const cortadas = cajasEnElTramo(entidades, clavePlaca, sa[0], sb[0], Math.max(sa[1], sb[1]), LUGAR_ROTULO)
     const debajoDe = Math.max(-Infinity, ...cortadas.map((clave) => entidades[clave].rect.y + entidades[clave].rect.h))
     return { ...base, forma: "pieza", a: elegido.pa, b: elegido.pb, rotulo: null, debajoDe }
   }
@@ -159,30 +163,32 @@ function prepararCable(cable, geometria, clavePlaca, entidades) {
   const tapada = (pieza.salida === "izq" || pieza.salida === "der") && cajasEnElTramo(entidades, clavePlaca, borde, q[0], q[1]).length > 0
   if (pieza.salida !== "abajo" && !tapada) return { ...base, forma, pin, pieza, ladoPin, ladoPieza, etiqueta: extremoPlaca.etiqueta }
   const columna = tapada ? q[0] : pieza.x
-  return { ...base, forma, pin, pieza, ladoPin, ladoPieza, etiqueta: extremoPlaca.etiqueta, abajo: { columna, alejamiento: Math.abs(columna - borde), fondo: fondoDeLaFila(entidades, clavePlaca, borde, columna, pieza, clavePieza) } }
+  return { ...base, forma, pin, pieza, ladoPin, ladoPieza, etiqueta: extremoPlaca.etiqueta, abajo: { columna, alejamiento: Math.abs(columna - borde), fondo: fondoDeLaFila(entidades, clavePlaca, borde, pieza, clavePieza) } }
 }
 
-/** Claves de las piezas (no la placa) cuya caja corta el tramo horizontal (x1..x2, y). */
-function cajasEnElTramo(entidades, clavePlaca, x1, x2, y) {
+/** Claves de las piezas (no la placa) cuya caja, estirada `debajo` px hacia abajo, corta el tramo horizontal (x1..x2, y). */
+function cajasEnElTramo(entidades, clavePlaca, x1, x2, y, debajo = 0) {
   const [xa, xb] = [Math.min(x1, x2), Math.max(x1, x2)]
   return Object.keys(entidades).filter((clave) => {
     const r = entidades[clave].rect
-    return clave !== clavePlaca && r.y < y && y < r.y + r.h && r.x < xb && xa < r.x + r.w
+    return clave !== clavePlaca && r.y < y && y < r.y + r.h + debajo && r.x < xb && xa < r.x + r.w
   })
 }
 
 /**
  * Lo más bajo de la fila de la pieza (cajas y patas: una pata puede caer un pelo por debajo de su
- * caja) entre el borde de la placa y la columna por la que sube el cable. La fila son las piezas
- * que comparten altura con la propia: una pieza apilada más abajo en la zona no cuenta.
+ * caja). La fila son las piezas del mismo lado de la placa que comparten altura con la propia:
+ * una pieza apilada más abajo en la zona no cuenta. Todos los cables de una fila comparten el
+ * mismo fondo, y por eso sus carriles nunca caen uno sobre otro.
  */
-function fondoDeLaFila(entidades, clavePlaca, borde, columna, pieza, clavePieza) {
+function fondoDeLaFila(entidades, clavePlaca, borde, pieza, clavePieza) {
   const propia = entidades[clavePieza].rect
-  const [xa, xb] = [Math.min(borde, columna, propia.x), Math.max(borde, columna, propia.x + propia.w)]
+  const placa = entidades[clavePlaca].rect
+  const delLado = (r) => (borde === placa.x ? r.x + r.w <= placa.x : r.x >= placa.x + placa.w)
   let fondo = pieza.y
   for (const [clave, e] of Object.entries(entidades)) {
     const r = e.rect
-    if (clave === clavePlaca || r.x >= xb || r.x + r.w <= xa) continue
+    if (clave === clavePlaca || (clave !== clavePieza && !delLado(r))) continue
     if (r.y >= propia.y + propia.h || r.y + r.h <= propia.y) continue
     fondo = Math.max(fondo, r.y + r.h, ...Object.values(e.pines).map((p) => r.y + p.y * e.zoom))
   }
@@ -191,8 +197,8 @@ function fondoDeLaFila(entidades, clavePlaca, borde, columna, pieza, clavePieza)
 
 /**
  * Los cables que van a la placa por debajo de una misma fila corren cada uno por su carril: el
- * primero donde terminan los tramos que bajan (`STUB_HACIA_PLACA` bajo el fondo de la fila) y cada
- * otro, un `CARRIL_PASO` más abajo. Antes cada uno bajaba `STUB_HACIA_PLACA` desde SU pata: dos
+ * primero un `CARRIL_PASO` por debajo del lugar de los rótulos de punta (`LUGAR_ROTULO`, por donde
+ * también pasan los tramos entre piezas) y cada otro, un `CARRIL_PASO` más abajo. Antes cada uno bajaba `STUB_HACIA_PLACA` desde SU pata: dos
  * patas a la misma altura (el + del ventilador y el emisor del transistor) daban dos cables, de
  * 5 V y de GND, uno encima del otro. El más cercano a la placa va arriba: así el que baja más
  * lejos no corta el carril de otro.
@@ -208,7 +214,7 @@ function asignarCarrilesDeAbajo(preparados) {
   const y = new Map()
   for (const fila of filas.values()) {
     fila.sort((a, b) => a.abajo.alejamiento - b.abajo.alejamiento || (a.id < b.id ? -1 : 1))
-    fila.forEach((p, i) => y.set(p.id, p.abajo.fondo + STUB_HACIA_PLACA + i * CARRIL_PASO))
+    fila.forEach((p, i) => y.set(p.id, p.abajo.fondo + LUGAR_ROTULO + (1 + i) * CARRIL_PASO))
   }
   return preparados.map((p) => (p.abajo ? { ...p, abajo: { ...p.abajo, y: y.get(p.id) } } : p))
 }
@@ -238,24 +244,35 @@ function* candidatosDeCarriles(preparados, rectPlaca) {
   const rodeos = preparados.filter((p) => p.forma === "rodeo").map((p) => p.id)
   const ordenesIzq = izq.length <= 6 ? [...permutaciones(izq)] : [izq]
   const ordenesDer = der.length <= 6 ? [...permutaciones(der)] : [der]
-  for (let m = 0; m < 1 << rodeos.length; m++) {
-    const niveles = { arriba: 0, abajo: 0 }
-    const rodeo = new Map(
-      rodeos.map((id, i) => {
-        const lado = m & (1 << i) ? "abajo" : "arriba"
-        return [id, { lado, nivel: niveles[lado]++ }]
-      }),
-    )
-    for (const oi of ordenesIzq) {
-      for (const od of ordenesDer) {
-        const carril = new Map()
-        oi.forEach((id, i) => carril.set(`izq:${id}`, rectPlaca.x - CARRIL_BASE - i * CARRIL_PASO))
-        od.forEach((id, i) => carril.set(`der:${id}`, rectPlaca.x + rectPlaca.w + CARRIL_BASE + i * CARRIL_PASO))
-        yield { carril, rodeo }
+  // El lado del rodeo va ADENTRO: con muchos cables el presupuesto (`MAX_EVALUACIONES`) se acaba
+  // antes de recorrer todo, y con el rodeo afuera sólo se probaban los primeros lados (todos por
+  // arriba). Así cada orden de carriles se prueba con todos los lados: en la llave del buzzer
+  // quedan 5 cruces entre cables de distinto nodo, contra 9 (H11).
+  for (const oi of ordenesIzq) {
+    for (const od of ordenesDer) {
+      for (let m = 0; m < 1 << rodeos.length; m++) {
+        yield armarCandidato(rectPlaca, rodeos, oi, od, m)
       }
     }
   }
 }
+
+/** Un candidato: orden de carriles a cada lado (`oi`, `od`, el primero pegado a la placa) y lado del rodeo de cada cable (bit `i` de `m`: abajo). */
+function armarCandidato(rectPlaca, rodeos, oi, od, m) {
+  const carril = new Map()
+  oi.forEach((id, i) => carril.set(`izq:${id}`, rectPlaca.x - CARRIL_BASE - i * CARRIL_PASO))
+  od.forEach((id, i) => carril.set(`der:${id}`, rectPlaca.x + rectPlaca.w + CARRIL_BASE + i * CARRIL_PASO))
+  const niveles = { arriba: 0, abajo: 0 }
+  const rodeo = new Map(
+    rodeos.map((id, i) => {
+      const lado = m & (1 << i) ? "abajo" : "arriba"
+      return [id, { lado, nivel: niveles[lado]++ }]
+    }),
+  )
+  return { carril, rodeo }
+}
+
+const mejora = (a, b) => a.cruces < b.cruces || (a.cruces === b.cruces && a.largo < b.largo - 1e-6)
 
 function trazarCable(p, candidato, rectPlaca) {
   const base = { id: p.id, camino: p.camino, potencia: p.potencia }
@@ -270,7 +287,7 @@ function trazarCable(p, candidato, rectPlaca) {
       const xm = (sa[0] + sb[0]) / 2
       medio = [[xm, sa[1]], [xm, sb[1]]]
     } else {
-      const yc = p.a.salida === "arriba" && p.b.salida === "arriba" ? Math.min(sa[1], sb[1]) : Math.max(sa[1], sb[1], p.debajoDe + STUB)
+      const yc = p.a.salida === "arriba" && p.b.salida === "arriba" ? Math.min(sa[1], sb[1]) : Math.max(sa[1], sb[1], p.debajoDe + LUGAR_ROTULO)
       medio = [[sa[0], yc], [sb[0], yc]]
     }
     return { ...base, puntos: limpiar([a, sa, ...medio, sb, b]), extremos: [a, b], rotulo: null }
@@ -330,11 +347,18 @@ export function seCruzan([a1, a2], [b1, b2]) {
   return false
 }
 
+/**
+ * Cruces entre cables de DISTINTO nodo. Dos cables que salen del mismo pin son el mismo nodo (el
+ * 5 V de la carga y el del diodo, desde VIN): que se crucen no confunde a nadie, y contarlos hacía
+ * que el ruteo prefiriera cruzar el GPIO25 con el pulsador antes que separar esos dos (H11).
+ */
 export function contarCruces(trazos) {
   let cruces = 0
   const segs = trazos.map(segmentos)
+  const mismoNodo = (a, b) => a.extremos.some((p) => b.extremos.some((q) => p[0] === q[0] && p[1] === q[1]))
   for (let i = 0; i < segs.length; i++) {
     for (let j = i + 1; j < segs.length; j++) {
+      if (mismoNodo(trazos[i], trazos[j])) continue
       for (const a of segs[i]) for (const b of segs[j]) if (seCruzan(a, b)) cruces++
     }
   }

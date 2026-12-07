@@ -171,8 +171,8 @@
   [data-pieza] { display: inline-flex; flex-direction: column-reverse; align-items: center; gap: 4px; }
   [data-nombre-pieza] { font-size: var(--t-m); font-weight: 700; }
   /* Debajo de la fila corren, cada uno en su carril, los cables que van a la placa por abajo de
-     las piezas (`ruteo.js`): el primero a 30 px del fondo de la fila y cada otro 14 px más abajo.
-     Una llave de transistor lleva cuatro (pin, GND, y 5 V del diodo y de la carga): 30 + 3 × 14,
+     las piezas (`ruteo.js`): después del lugar de los rótulos de punta (24 px), uno cada 14 px.
+     Una llave de transistor lleva cuatro (pin, GND, y 5 V del diodo y de la carga): 24 + 4 × 14,
      más aire para que la explicación de abajo no quede tachada por el último (H11). */
   [data-fila-fusion] { display: flex; align-items: flex-end; gap: 36px; padding-bottom: 88px; }
   [data-explicacion-de] { font-size: var(--t-s); max-width: 240px; text-align: center; color: var(--tinta-2); }
@@ -182,6 +182,11 @@
   [data-estado-vacio] { flex: 1 1 100%; padding: var(--e6); border: 2px dashed var(--linea-control); border-radius: var(--r-m); text-align: center; color: var(--tinta-2); }
   [data-zona] wokwi-esp32-devkit-v1 { display: inline-block; zoom: 1.7; }
   [data-zona] wokwi-pushbutton, [data-zona] wokwi-led, [data-zona] wokwi-resistor, [data-zona] wokwi-dht22, [data-zona] pb-dht11 { display: inline-block; zoom: 1.5; }
+  /* H11: el dibujo de la resistencia es un <svg> en línea, más bajo que el renglón: quedaba
+     apoyado abajo de su caja y las patas medidas (`pinInfo`, desde el borde de arriba) caían
+     por encima de las puntas dibujadas. Sin renglón, la caja es el dibujo y cada cable termina
+     en su punta. */
+  [data-zona] wokwi-resistor { line-height: 0; }
   /* La pieza (o la regla) afectada por un aviso se remarca según la severidad: presentación pura,
      del atributo `data-afectado` que pone pintar.js. El trazo cambia con la severidad (lleno,
      rayado, punteado), no sólo el color. */
@@ -198,6 +203,8 @@
   svg[data-cableado] .cable .borde { stroke: var(--papel); stroke-width: 9; }
   svg[data-cableado] .cable circle { fill: currentColor; }
   svg[data-cableado] .cable text { font: 600 13px var(--sans); fill: var(--tinta); paint-order: stroke; stroke: var(--papel); stroke-width: 4px; }
+  /* H11: la letra de la pata y el «pin GPIO25» de la punta libre, legibles (≥ 11 px a 1280). */
+  svg[data-cableado] .rotulos-punta text { font: 700 13px var(--sans); fill: var(--tinta); paint-order: stroke; stroke: var(--papel); stroke-width: 4px; }
   svg[data-cableado] .color-0 { color: var(--cable-0); }
   svg[data-cableado] .color-1 { color: var(--cable-1); }
   svg[data-cableado] .color-2 { color: var(--cable-2); }

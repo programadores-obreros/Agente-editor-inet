@@ -12,6 +12,8 @@
 // como estaba: se prueba en Node con un documento falso (`tests/ventana-impresion.test.mjs`).
 // `conectarImpresion` es el cableado de los eventos del navegador y del botón.
 
+import { ESTILOS_DEL_ENCAJE } from "./cableado.js"
+
 /**
  * El ancho útil de la hoja, en píxeles de CSS. Sale de la hoja que declara `index.html`
  * (`@page { size: A4 landscape; margin: 1.2cm }`): 297 mm − 2 × 12 mm = 273 mm ≈ 1031 px, menos
@@ -42,8 +44,12 @@ export function prepararParaImprimir(doc) {
   const esquema = circuito?.firstElementChild ?? null
   let previo = null
   if (esquema && esquema.offsetWidth > 0) {
+    // El achique para la ventana (`cableado.js::encajarEsquema`) se saca: el papel tiene el suyo.
+    // Sólo se tocan (y después se reponen) los que tiene puestos; `width` y `flex`, siempre.
+    const tocados = [...new Set(["width", "flex", ...ESTILOS_DEL_ENCAJE.filter((p) => esquema.style[p])])]
+    previo = { zoom: circuito.style.zoom, estilos: Object.fromEntries(tocados.map((p) => [p, esquema.style[p]])) }
+    for (const propiedad of tocados) esquema.style[propiedad] = ""
     const ancho = esquema.offsetWidth
-    previo = { width: esquema.style.width, flex: esquema.style.flex, zoom: circuito.style.zoom }
     esquema.style.width = `${ancho}px`
     esquema.style.flex = "none"
     circuito.style.zoom = String(escalaParaLaHoja(ancho))
@@ -55,8 +61,7 @@ export function prepararParaImprimir(doc) {
     restaurado = true
     for (const plegado of plegados) plegado.open = false
     if (previo) {
-      esquema.style.width = previo.width
-      esquema.style.flex = previo.flex
+      Object.assign(esquema.style, previo.estilos)
       circuito.style.zoom = previo.zoom
     }
   }
