@@ -15,6 +15,7 @@
 //  I. la vista no crea verdad electrónica propia (sigue a ComponentKnowledge)
 //  J. recargar produce la misma proyección
 //  + ruteo.js: geometría pura (cruces, extremos, rodeo, determinismo)
+//  + H11: la llave de transistor sin cables encimados y con la carga dentro de su marco
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -633,4 +634,159 @@ test("ruteo: un extremo sin pin medible no se inventa — el cable queda en `omi
   const r = rutear({ entidades: ENTIDADES, cables })
   assert.deepEqual(r.omitidos, ["x"])
   assert.equal(r.trazos.length, 0)
+})
+
+// ════════════════════════════════════════════════════════════════════════════════════
+// H11 — la llave de transistor se dibujaba encimada y con el nombre de la carga cortado
+// ════════════════════════════════════════════════════════════════════════════════════
+//
+// QUÉ ESTABA MAL (visto en la notebook el 2026-12-06): ESP32 + pulsador + buzzer activo de 5 V con
+// su llave (PN2222A, 330 Ω, 1N4007). Eléctricamente bien, pero en la zona de la resistencia y el
+// transistor corrían casi encimados el cable verde de GPIO25, el gris de GND del emisor, el rojo
+// de 5 V del diodo y el cuerpo de la resistencia; y «Buzzer activo» quedaba cortado contra el borde
+// derecho del marco de Salida. Medido en Chromium headless ANTES del arreglo: verde y GND a 9,5 px
+// durante 105 px, verde y 5 V a 3,4 px durante 77 px, y el 5 V del diodo atravesando la
+// resistencia y el transistor. El nombre «Buzzer activo» terminaba 43,8 px FUERA de su marco.
+//
+// LAS CAUSAS, tres, todas de la vista (nada eléctrico cambió):
+// 1. `puntoDeAncla` elegía el borde de salida de una pata por la distancia en píxeles: la pata de
+//    afuera del transistor (tres patas abajo, pieza angosta) quedaba más cerca del costado y salía
+//    de costado, a la altura de las patas, cruzando la resistencia de al lado. Ahora la distancia
+//    se mide en proporción al lado de la pieza.
+// 2. El cable a una pata que sale de costado llegaba en línea recta a la altura de la pata: con
+//    las piezas de apoyo en fila, atravesaba las de adelante (y la propia, si la pata está del
+//    lado de afuera). Y los cables que bajan a la placa lo hacían 30 px desde SU pata: dos patas a
+//    la misma altura (el + del ventilador y el emisor) daban 5 V y GND uno encima del otro. Ahora
+//    los que van por debajo de una fila tienen cada uno su carril.
+// 3. La columna de Salida tenía un piso fijo (240 px) y no crecía: la fila de cuatro piezas se
+//    salía del marco. Ahora las columnas de los costados crecen con su contenido.
+//
+// EL CRITERIO de «encimados»: dos cables distintos corren pegados si van paralelos a menos de
+// 14 px (`CARRIL_PASO`, la separación que el mismo ruteo usa entre carriles vecinos: con el borde
+// de 9 px de cada cable, más cerca se leen como un solo manojo). Se tolera hasta 30 px de ese
+// tramo (`STUB_HACIA_PLACA`): son los tramos de salida de dos patas vecinas de una misma pieza
+// (las del buzzer están a 10 px). No cuentan dos cables que salen del MISMO pin: son el mismo
+// nodo, y correr juntos es mostrar el empalme (el 5 V de la carga y el del diodo, desde VIN).
+//
+// Mutaciones (probadas rotas y restauradas en el commit de H11):
+// - volver a la distancia en píxeles en `puntoDeAncla` → H11-3 rojo (H11-1 sigue verde: con los
+//   carriles de abajo, la pata que sale de costado igual llega por debajo de la fila)
+// - sacar los carriles de abajo (cada cable baja 30 px desde su pata, llega recto) → H11-1 y H11-2 rojos
+// - volver a `minmax(240px, 1fr)` con `min-width: 900px` → H11-4 rojo
+// - dejar la fila con su `padding-bottom: 40px` de antes → H11-4 rojo
+// LO QUE NO PRUEBA: que en la notebook del dueño se vea igual (se midió en Chromium headless a
+// 1600 y 1280 px de ancho, no en su pantalla); otros tamaños de ventana; proyectos con dos filas
+// de piezas de apoyo en la misma zona.
+
+const { LLAVE_BUZZER, LLAVE_VENTILADOR } = await import(join(REPO, "tests/fixtures/ruteo-llave-h11.mjs"))
+const PEGADOS_PX = 14
+const PARALELO_TOLERADO_PX = 30
+
+const tramosDe = (t) => t.puntos.slice(1).map((b, i) => [t.puntos[i], b])
+const mismoPunto = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01
+
+/** Pares de cables (que no salen del mismo pin) que corren pegados más de lo tolerado: [a, b, largo]. */
+function cablesEncimados(trazos) {
+  const encimados = []
+  for (let i = 0; i < trazos.length; i++) {
+    for (let j = i + 1; j < trazos.length; j++) {
+      const [a, b] = [trazos[i], trazos[j]]
+      if (a.extremos.some((p) => b.extremos.some((q) => mismoPunto(p, q)))) continue
+      let largo = 0
+      for (const [a1, a2] of tramosDe(a)) {
+        for (const [b1, b2] of tramosDe(b)) {
+          for (const eje of [0, 1]) {
+            const otro = 1 - eje
+            if (a1[otro] !== a2[otro] || b1[otro] !== b2[otro] || Math.abs(a1[otro] - b1[otro]) >= PEGADOS_PX) continue
+            const comun = Math.min(Math.max(a1[eje], a2[eje]), Math.max(b1[eje], b2[eje])) - Math.max(Math.min(a1[eje], a2[eje]), Math.min(b1[eje], b2[eje]))
+            largo = Math.max(largo, comun)
+          }
+        }
+      }
+      if (largo > PARALELO_TOLERADO_PX) encimados.push([a.id, b.id, Math.round(largo)])
+    }
+  }
+  return encimados
+}
+
+/** Piezas que un cable atraviesa sin ser uno de sus extremos: [cable, pieza]. */
+function piezasAtravesadas(entrada, trazos) {
+  const atravesadas = []
+  for (const t of trazos) {
+    const cable = entrada.cables.find((c) => c.id === t.id)
+    for (const [clave, e] of Object.entries(entrada.entidades)) {
+      if (e.esPlaca || clave === cable.desde.clave || clave === cable.hasta.clave) continue
+      const { x, y, w, h } = e.rect
+      const corta = tramosDe(t).some(([a, b]) =>
+        a[1] === b[1] ? a[1] > y && a[1] < y + h && Math.max(a[0], b[0]) > x && Math.min(a[0], b[0]) < x + w : a[0] > x && a[0] < x + w && Math.max(a[1], b[1]) > y && Math.min(a[1], b[1]) < y + h,
+      )
+      if (corta) atravesadas.push([t.id, clave])
+    }
+  }
+  return atravesadas
+}
+
+test("H11 los dos guards marcan lo que tienen que marcar (y no lo que no)", () => {
+  const trazo = (id, puntos) => ({ id, puntos, extremos: [puntos[0], puntos.at(-1)] })
+  // Como el verde y el GND de antes: 9,5 px de distancia durante 105 px.
+  assert.deepEqual(cablesEncimados([trazo("verde", [[0, 265], [105, 265]]), trazo("gnd", [[0, 274.5], [105, 274.5]])]), [["verde", "gnd", 105]])
+  // A 14 px ya no están pegados; pegados pero sólo 30 px, tampoco (dos tramos de salida).
+  assert.deepEqual(cablesEncimados([trazo("a", [[0, 0], [200, 0]]), trazo("b", [[0, 14], [200, 14]])]), [])
+  assert.deepEqual(cablesEncimados([trazo("a", [[0, 0], [0, 30]]), trazo("b", [[10, 0], [10, 30]])]), [])
+  // Dos cables que salen del mismo pin son el mismo nodo.
+  assert.deepEqual(cablesEncimados([trazo("a", [[0, 0], [200, 0]]), trazo("b", [[0, 0], [0, 5], [200, 5]])]), [])
+  assert.deepEqual(cablesEncimados([trazo("a", [[0, 0], [200, 0]]), trazo("b", [[1, 0], [1, 5], [200, 5]])]), [["a", "b", 199]], "si no es el mismo pin, sí")
+  const entrada = {
+    entidades: { "componente:r": { rect: { x: 50, y: 250, w: 90, h: 36 }, esPlaca: false }, "componente:d": { rect: { x: 300, y: 250, w: 90, h: 46 }, esPlaca: false } },
+    cables: [{ id: "k", desde: { clave: "placa:p" }, hasta: { clave: "componente:d" } }],
+  }
+  assert.deepEqual(piezasAtravesadas(entrada, [trazo("k", [[0, 261], [304, 261]])]), [["k", "componente:r"]])
+  assert.deepEqual(piezasAtravesadas(entrada, [trazo("k", [[0, 330], [290, 330], [290, 261], [304, 261]])]), [])
+})
+
+test("H11-1 ruteo: en la llave del buzzer y del ventilador (y en la referencia) ningún par de cables corre pegado", () => {
+  for (const [nombre, entrada] of [["buzzer", LLAVE_BUZZER], ["ventilador", LLAVE_VENTILADOR], ["referencia", { entidades: ENTIDADES, cables: CABLES_REFERENCIA }]]) {
+    const r = rutear(entrada)
+    assert.deepEqual(r.omitidos, [], nombre)
+    assert.deepEqual(cablesEncimados(r.trazos), [], `${nombre}: cables encimados`)
+  }
+})
+
+test("H11-2 ruteo: ningún cable atraviesa una pieza que no es la suya", () => {
+  for (const [nombre, entrada] of [["buzzer", LLAVE_BUZZER], ["ventilador", LLAVE_VENTILADOR], ["referencia", { entidades: ENTIDADES, cables: CABLES_REFERENCIA }]]) {
+    assert.deepEqual(piezasAtravesadas(entrada, rutear(entrada).trazos), [], nombre)
+  }
+})
+
+test("H11-3 ruteo: las patas del transistor salen hacia abajo, y la resistencia sigue saliendo por sus puntas", () => {
+  const transistor = LLAVE_BUZZER.entidades["componente:cmp-2"]
+  assert.deepEqual(["E", "B", "C"].map((p) => puntoDeAncla(transistor, p, false).salida), ["abajo", "abajo", "abajo"])
+  const resistencia = LLAVE_BUZZER.entidades["componente:cmp-3"]
+  assert.deepEqual(["1", "2"].map((p) => puntoDeAncla(resistencia, p, false).salida), ["izq", "der"])
+  // Y todo tramo sigue siendo horizontal o vertical, de pin a pin.
+  for (const entrada of [LLAVE_BUZZER, LLAVE_VENTILADOR]) {
+    for (const t of rutear(entrada).trazos) {
+      for (const [a, b] of tramosDe(t)) assert.ok(a[0] === b[0] || a[1] === b[1], `${t.id}: tramo diagonal`)
+      assert.deepEqual([t.puntos[0], t.puntos.at(-1)], t.extremos)
+    }
+  }
+})
+
+test("H11-4 marco: las columnas de los costados crecen con su contenido, y debajo de la fila caben los carriles", () => {
+  // Medido en Chromium headless: con el piso fijo, «Buzzer activo» terminaba 43,8 px fuera del
+  // marco de Salida; con estas reglas, 26 px adentro (a 1600 y a 1280 px de ventana: a 1280 el
+  // esquema se desplaza de costado, como ya hacía, en vez de achicar el marco).
+  const css = cssDeLaPagina().replace(/\/\*[\s\S]*?\*\//g, "")
+  const reglas = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), cuerpo: m[2] }))
+  const propiedad = (selector, nombre) => {
+    const r = reglas.find((x) => x.selector === selector && new RegExp(`(?:^|;)\\s*${nombre}\\s*:`).test(x.cuerpo))
+    return r ? r.cuerpo.match(new RegExp(`(?:^|;)\\s*${nombre}\\s*:\\s*([^;]+)`))[1].trim() : null
+  }
+  assert.equal(propiedad("#circuito > [data-esquema]", "grid-template-columns"), "minmax(min-content, 1fr) auto minmax(min-content, 1fr)")
+  assert.equal(propiedad("#circuito > [data-esquema]", "min-width"), "min-content", "un ancho mínimo fijo deja a las columnas salirse del esquema")
+  assert.equal(propiedad('[data-zona="salida"]', "min-width"), "240px", "el piso de Salida sigue, en la zona")
+  assert.equal(propiedad('[data-zona="entrada"]', "min-width"), "180px", "el piso de Entrada sigue, en la zona")
+  // Cuatro cables por debajo de la fila de la llave: el primero a 30 px y cada otro 14 más abajo.
+  const debajo = Number.parseFloat(propiedad("[data-fila-fusion]", "padding-bottom"))
+  assert.ok(debajo >= 30 + 3 * 14 + 8, `debajo de la fila hay ${debajo} px: el último carril tacharía la explicación`)
 })
