@@ -389,6 +389,101 @@ function operacionesParaVaciar(proyecto: Proyecto): readonly OperacionCruda[] {
   ]
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════
+// EL CARTEL DE `vaciar` (hallazgo H13, notebook real, 2026-12-06).
+//
+// En una sola charla el modelo vació el proyecto CUATRO veces: tres mientras probaba la llave
+// del transistor y una cuando le pidieron cambiar el buzzer por el ventilador conservando los
+// cables. Tenía `simular` a mano. La única defensa era un texto de la descripción («usala SÓLO
+// después de que la persona haya dicho que sí»), la misma clase de defensa que el prompt, que
+// el modelo ya se había salteado. Ahora el sí lo da el DOCENTE, en el cartel de permiso de
+// OpenCode (`ctx.ask`, el mismo mecanismo que `preguntarChecklist` de `platformio.ts` usa
+// para la carga): el modelo no puede contestarlo.
+//
+// Falla CERRADO: sin `ctx.ask` (tests, otro anfitrión, una versión de OpenCode que no lo
+// tenga), con un rechazo, con una cancelación o con cualquier error del cartel, no se borra.
+//
+// OJO, LO QUE ESTE ARCHIVO NO PUEDE ARREGLAR: el agente Tecnia Bot tiene `"*": "deny"` y sólo
+// deja preguntar a lo que empieza con «¿Revisaste el circuito?». Hasta que su archivo tenga
+// la regla `"Vas a borrar el proyecto entero*": "ask"`, OpenCode deniega este cartel sin
+// mostrarlo y `vaciar` contesta CARTEL_DENEGADO: no borra, pero tampoco se puede vaciar.
+// ════════════════════════════════════════════════════════════════════════════════════
+
+/** El comienzo fijo del cartel: es lo que tiene que nombrar la regla `ask` del agente. */
+export const PREGUNTA_VACIAR = "Vas a borrar el proyecto entero"
+
+const contar = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`
+
+export function preguntaParaVaciar(proyecto: Pick<Proyecto, "componentes" | "conexiones" | "comportamientos">): string {
+  const piezas = contar(proyecto.componentes.length, "pieza", "piezas")
+  const cables = contar(proyecto.conexiones.length, "cable", "cables")
+  const reglas = contar(proyecto.comportamientos.length, "regla", "reglas")
+  return `${PREGUNTA_VACIAR}: ${piezas}, ${cables} y ${reglas}. No queda copia. ¿Lo borro?`
+}
+
+type RespuestaDelCartel = { tipo: "si" } | { tipo: "no"; codigo: string; motivo: string }
+
+type Ask = (input: { permission: string; patterns: string[]; always: string[]; metadata: Record<string, unknown> }) => Promise<unknown>
+
+/** Por qué el cartel no dio un sí. `comoRechazo` es el de la carga; se importa perezoso (D13). */
+async function motivoDelNo(error: unknown): Promise<{ codigo: string; motivo: string }> {
+  let r: { tipo: "rechazo"; feedback?: string } | { tipo: "denegado" } | null = null
+  try {
+    r = (await import("./platformio.ts")).comoRechazo(error)
+  } catch {
+    r = null
+  }
+  if (r?.tipo === "rechazo") return { codigo: "CARTEL_RECHAZADO", motivo: `el docente no aprobó vaciar${r.feedback ? ` (escribió: «${r.feedback}»)` : ""}` }
+  if (r?.tipo === "denegado") return { codigo: "CARTEL_DENEGADO", motivo: `la configuración de permisos no deja mostrar el cartel para vaciar (falta la regla \`"${PREGUNTA_VACIAR}*": ask\` del agente Tecnia Bot), y sin la aprobación del docente no se borra` }
+  const detalle = error instanceof Error ? error.message : String(error)
+  return { codigo: "CARTEL_FALLIDO", motivo: `el cartel para aprobar vaciar falló (${detalle}), y sin la aprobación del docente no se borra` }
+}
+
+/**
+ * Le pide al DOCENTE que apruebe vaciar. Sólo un "Allow" vuelve como sí. El cartel corre en
+ * carrera contra `ctx.abort`: si la charla se corta primero, es un no para siempre (el sí que
+ * llegue después no tiene a nadie esperándolo). Cada cartel lleva un patrón único y `always`
+ * vacío: un "Allow always" no puede aprobar el próximo vaciado.
+ */
+async function pedirAprobacionParaVaciar(ctx: unknown, proyecto: Proyecto, idProyecto: string, revision: number): Promise<RespuestaDelCartel> {
+  const c = ctx as { ask?: unknown; abort?: AbortSignal } | null | undefined
+  if (typeof c?.ask !== "function") {
+    return { tipo: "no", codigo: "CARTEL_NO_DISPONIBLE", motivo: "no puedo mostrar el cartel para que el docente apruebe vaciar, y sin esa aprobación no se borra" }
+  }
+  const ask = c.ask as Ask
+  const signal = c.abort
+  const cancelado: RespuestaDelCartel = { tipo: "no", codigo: "CANCELADO", motivo: "se canceló antes de que el docente aprobara vaciar" }
+  if (signal?.aborted) return cancelado
+  let soltar = () => {}
+  const corte = new Promise<"corte">((resolver) => {
+    if (!signal) return
+    const alAbortar = () => resolver("corte")
+    signal.addEventListener("abort", alAbortar, { once: true })
+    soltar = () => signal.removeEventListener("abort", alAbortar)
+  })
+  try {
+    const pregunta = Promise.resolve()
+      .then(() =>
+        ask.call(c, {
+          permission: preguntaParaVaciar(proyecto),
+          patterns: [`vaciar ${idProyecto} ${randomUUID()}`],
+          always: [],
+          metadata: { idProyecto, revision, piezas: proyecto.componentes.length, cables: proyecto.conexiones.length, reglas: proyecto.comportamientos.length },
+        }),
+      )
+      .then(
+        () => ({ si: true as const }),
+        (error: unknown) => ({ error }),
+      )
+    const r = await Promise.race([pregunta, corte])
+    if (r === "corte" || signal?.aborted) return cancelado
+    if ("error" in r) return { tipo: "no", ...(await motivoDelNo(r.error)) }
+    return { tipo: "si" }
+  } finally {
+    soltar()
+  }
+}
+
 /**
  * F-06 (PHASE_3_WAVE_0_DESIGN.md): línea `resultado` inequívoca, SIEMPRE al frente de
  * la salida de `simular`/`aplicar` (ya resuelto el lote contra el Engine) — distingue,
@@ -426,7 +521,7 @@ Cuatro \`accion\`:
 - \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
 - \`simular\`: dry-run — nunca persiste, nunca sube la revisión, sólo anticipa qué pasaría.
 - \`aplicar\`: commitea de verdad, todo o nada (una transacción atómica: o entran TODAS las operaciones del lote, o ninguna).
-- \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
+- \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Antes de borrar, la tool le muestra al docente un cartel con lo que se pierde y sólo borra si el docente lo aprueba ahí: no le vuelvas a preguntar vos, que el cartel ya pregunta. Si no lo aprueba, no cambió nada: no insistas. NO es para probar ni para cambiar una pieza: para probar algo usá \`simular\` (no toca el proyecto); para cambiar una pieza por otra conservando lo demás, usá \`aplicar\` con un solo lote que la quite y agregue la nueva y rehaga sus cables y reglas. \`vaciar\` es sólo para empezar un proyecto nuevo.
 
 Toda salida empieza con un campo \`resultado\` (texto llano inequívoco): "SÓLO LECTURA" para \`leer\`, "VACIADO — revisión X→Y" para un \`vaciar\` que entró, "SIMULACIÓN" para un \`simular\` resuelto, "APLICADO — revisión X→Y" para un \`aplicar\` que entró, o "NO SE APLICÓ NADA — <motivo>" para cualquier rechazo (de transporte, del Engine, o stale). Nunca afirmes una acción que no veas confirmada en esa línea.
 
@@ -436,7 +531,7 @@ Toda salida empieza con un campo \`resultado\` (texto llano inequívoco): "SÓLO
 
 Si otra sesión ya tiene este proyecto abierto, la tool te lo va a decir en vez de pisarlo.`,
   args: {
-    accion: tool.schema.enum(["leer", "simular", "aplicar", "vaciar"]).describe("'leer' para ver el estado actual; 'simular' para un dry-run (no persiste); 'aplicar' para commitear de verdad; 'vaciar' para empezar de nuevo (quita todo; no guarda copia)."),
+    accion: tool.schema.enum(["leer", "simular", "aplicar", "vaciar"]).describe("'leer' para ver el estado actual; 'simular' para un dry-run (no persiste); 'aplicar' para commitear de verdad; 'vaciar' para empezar un proyecto nuevo (quita todo; no guarda copia; el docente lo aprueba en un cartel)."),
     baseRevision: tool.schema
       .number()
       .optional()
@@ -571,6 +666,36 @@ Si otra sesión ya tiene este proyecto abierto, la tool te lo va a decir en vez 
             2,
           )
         }
+        // Una `baseRevision` que no es la vigente se rechaza ACÁ, sin cartel: no se le pregunta
+        // al docente por algo que de todos modos no se va a poder hacer.
+        if (baseRevision !== antes.revision) {
+          const valida = Number.isInteger(baseRevision) && baseRevision >= 0
+          return JSON.stringify(
+            {
+              resultado: valida ? "NO SE APLICÓ NADA — el proyecto cambió; volvé a leer" : "NO SE APLICÓ NADA — baseRevision inválida (tiene que ser la revisión que trae 'leer')",
+              accion: args.accion,
+              idProyecto,
+              ok: false,
+              rechazadoPor: "tool",
+              codigo: valida ? "BASE_REVISION_DESACTUALIZADA" : "BASE_REVISION_INVALIDA",
+              baseRevision,
+              revisionActual: antes.revision,
+            },
+            null,
+            2,
+          )
+        }
+        // El cartel, ANTES de borrar. Sólo el sí del docente sigue; todo lo demás no toca nada.
+        const aprobacion = await pedirAprobacionParaVaciar(ctx, antes.proyecto, idProyecto, antes.revision)
+        if (aprobacion.tipo === "no") {
+          return JSON.stringify(
+            { resultado: `NO SE APLICÓ NADA — ${aprobacion.motivo}`, accion: args.accion, idProyecto, ok: false, rechazadoPor: aprobacion.codigo === "CARTEL_RECHAZADO" ? "docente" : "tool", codigo: aprobacion.codigo, baseRevision, revisionActual: antes.revision },
+            null,
+            2,
+          )
+        }
+        // Lo que se aprobó es lo que había en `antes.revision`. Si mientras el cartel estaba
+        // abierto alguien cambió el proyecto, el Engine rechaza el lote por revisión vieja.
         const vaciado = servicio.aplicarTransaccion(construirSobres(paraVaciar, baseRevision))
         const despues = servicio.snapshot() as SnapshotConVista
         const motivosDelVaciado = deps.explicarMotivosConCatalogoReal(vaciado.motivos, proyectoParaExplicar(vaciado, despues)).map(proyectarMotivoParaAgente)

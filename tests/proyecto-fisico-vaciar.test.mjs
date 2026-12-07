@@ -24,6 +24,20 @@
 // núcleo. Por eso el resultado y la descripción dicen que no hay copia.
 //
 // Mutaciones corridas sobre una copia fuera del repo: ver el commit.
+//
+// EL CARTEL (hallazgo H13, notebook real, 2026-12-06). En una sola charla el modelo vació el
+// proyecto CUATRO veces: tres probando la llave del transistor y una cuando le pidieron cambiar
+// el buzzer por el ventilador conservando los cables. La única defensa era el texto «usala SÓLO
+// después de que la persona haya dicho que sí»: un pedido al modelo, que el modelo puede
+// saltear. Desde entonces `vaciar` le pide el sí al DOCENTE con `ctx.ask` (el cartel de permiso
+// de OpenCode, el mismo de la carga) y falla cerrado: sin `ask`, con un no o con una
+// cancelación, no se borra nada.
+//
+// ADAPTACIÓN DE LOS TESTS DE ANTES: `llamar` ahora pasa por defecto un `ask` que dice que sí
+// (`SI`). Sin eso, todos los tests que vacían de verdad se ponían rojos por CARTEL_NO_DISPONIBLE,
+// que es justamente lo que tiene que pasar sin cartel. Lo que esos tests prueban (qué queda,
+// en cuántas revisiones, qué dice el resultado) es lo que pasa DESPUÉS del sí, y no cambió.
+// Los casos sin `ask`, con un no y con una cancelación tienen sus propios tests, abajo.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -34,7 +48,9 @@ import { REPO, nuevoDir, nuevoIdProyecto } from "./phase2-helpers.mjs"
 const proyectoFisico = (await import(join(REPO, "opencode/tool/proyecto-fisico.ts"))).default
 const { directorioDeDatos } = await import(join(REPO, "opencode/tool/vista-fisica.ts"))
 
-const llamar = async (args, dir) => JSON.parse(await proyectoFisico.execute(args, { directory: dir }))
+/** El docente aprieta "Allow once": `ctx.ask` de OpenCode resuelve sin valor. */
+const SI = async () => {}
+const llamar = async (args, dir, extra = { ask: SI }) => JSON.parse(await proyectoFisico.execute(args, { directory: dir, ...extra }))
 const enDisco = (c) => JSON.parse(readFileSync(join(directorioDeDatos(c.dir), `${c.idProyecto}.json`), "utf8"))
 
 /** Un proyecto vacío, sólo con la placa. */
@@ -319,7 +335,13 @@ test("la descripción de la tool nombra las cuatro acciones y avisa que vaciar n
   assert.match(d, /Cuatro `accion`/)
   for (const accion of ["leer", "simular", "aplicar", "vaciar"]) assert.match(d, new RegExp("- `" + accion + "`:"))
   assert.match(d, /No guarda copia: lo que había se pierde/)
-  assert.match(d, /SÓLO después de que la persona haya dicho que sí/)
+  // Antes decía «SÓLO después de que la persona haya dicho que sí»: ese pedido al modelo es el
+  // que falló en H13. Ahora la descripción dice que el cartel lo muestra la tool (para que el
+  // modelo no pregunte dos veces) y manda a `simular`/`aplicar` para probar o cambiar una pieza.
+  assert.match(d, /la tool le muestra al docente un cartel con lo que se pierde y sólo borra si el docente lo aprueba ahí/)
+  assert.match(d, /no le vuelvas a preguntar vos, que el cartel ya pregunta/)
+  assert.match(d, /NO es para probar ni para cambiar una pieza: para probar algo usá `simular`/)
+  assert.match(d, /para cambiar una pieza por otra conservando lo demás, usá `aplicar` con un solo lote/)
   assert.match(d, /"VACIADO — revisión X→Y"/)
   assert.match(d, /las operaciones las arma la tool a partir de lo que hay, no las mandes vos/)
   assert.match(proyectoFisico.args.baseRevision.description, /'simular'\/'aplicar'\/'vaciar'/)
@@ -417,5 +439,155 @@ test("el ESQUEMA de la tool acepta `vaciar`: es lo que valida OpenCode antes de 
   const { accion } = proyectoFisico.args
   for (const valida of ["leer", "simular", "aplicar", "vaciar"]) assert.equal(accion.safeParse(valida).success, true, valida)
   assert.equal(accion.safeParse("borrar-todo").success, false)
-  assert.match(accion.description, /'vaciar' para empezar de nuevo \(quita todo; no guarda copia\)/)
+  // Adaptado en H13: el texto suma que el docente lo aprueba en un cartel.
+  assert.match(accion.description, /'vaciar' para empezar un proyecto nuevo \(quita todo; no guarda copia; el docente lo aprueba en un cartel\)/)
+})
+
+// ---------------------------------------------------------------------------
+// El cartel de vaciar (H13): el sí lo da el docente, no el modelo
+// ---------------------------------------------------------------------------
+
+/** Un `ask` que anota lo que recibió y contesta como se le diga. */
+function cartel(contesta) {
+  const pedidos = []
+  const ask = async (pedido) => {
+    pedidos.push(pedido)
+    return contesta(pedido)
+  }
+  return { ask, pedidos }
+}
+
+/** Lo que tira OpenCode cuando el docente aprieta Reject (ver `comoRechazo` en platformio.ts). */
+const rechazo = () => Object.assign(new Error("The user rejected permission to use this specific tool call."), { _tag: "PermissionRejectedError" })
+
+const archivo = (c) => readFileSync(join(directorioDeDatos(c.dir), `${c.idProyecto}.json`), "utf8")
+
+test("H13: con el sí del docente, vaciar borra; el cartel dice cuánto se pierde y que no queda copia", async () => {
+  const c = await armado()
+  const k = cartel(() => undefined)
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: k.ask })
+  assert.equal(r.ok, true, JSON.stringify(r))
+  assert.equal(k.pedidos.length, 1, "un cartel, uno solo")
+  assert.equal(k.pedidos[0].permission, "Vas a borrar el proyecto entero: 3 piezas, 1 cable y 1 regla. No queda copia. ¿Lo borro?")
+  // `always` vacío y un patrón único: un "Allow always" no aprueba el próximo vaciado.
+  assert.deepEqual(k.pedidos[0].always, [])
+  assert.equal(k.pedidos[0].patterns.length, 1)
+  assert.match(k.pedidos[0].patterns[0], new RegExp(`^vaciar ${c.idProyecto} [0-9a-f-]{36}$`))
+  assert.deepEqual(enDisco(c).componentes, [])
+})
+
+test("H13: si el docente dice que no, NO se aplica nada: ni la revisión ni el archivo cambian (byte a byte)", async () => {
+  const c = await armado()
+  const antes = archivo(c)
+  const k = cartel(() => {
+    throw rechazo()
+  })
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: k.ask })
+  assert.equal(k.pedidos.length, 1, "el cartel se mostró")
+  assert.equal(r.ok, false, JSON.stringify(r))
+  assert.equal(r.resultado, "NO SE APLICÓ NADA — el docente no aprobó vaciar")
+  assert.equal(r.codigo, "CARTEL_RECHAZADO")
+  assert.equal(r.revisionActual, c.revision)
+  assert.equal(archivo(c), antes)
+  const lectura = await llamar({ accion: "leer", idProyecto: c.idProyecto }, c.dir)
+  assert.equal(lectura.revision, c.revision)
+  assert.equal(lectura.componentes.length, 3)
+})
+
+test("H13: si la charla se cancela con el cartel abierto, no se borra nada, ni con un sí que llegue después", async () => {
+  const c = await armado()
+  const antes = archivo(c)
+  const corte = new AbortController()
+  let soltarSi
+  const k = cartel(
+    () =>
+      new Promise((resolver) => {
+        soltarSi = resolver
+        corte.abort()
+      }),
+  )
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: k.ask, abort: corte.signal })
+  soltarSi()
+  await new Promise((r) => setImmediate(r))
+  assert.equal(k.pedidos.length, 1)
+  assert.equal(r.ok, false, JSON.stringify(r))
+  assert.equal(r.codigo, "CANCELADO")
+  assert.match(r.resultado, /^NO SE APLICÓ NADA — /)
+  assert.equal(archivo(c), antes)
+})
+
+test("H13: con la charla ya cancelada no se muestra el cartel ni se borra", async () => {
+  const c = await armado()
+  const antes = archivo(c)
+  const corte = new AbortController()
+  corte.abort()
+  const k = cartel(() => undefined)
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: k.ask, abort: corte.signal })
+  assert.equal(k.pedidos.length, 0)
+  assert.equal(r.codigo, "CANCELADO")
+  assert.equal(archivo(c), antes)
+})
+
+test("H13: sin `ctx.ask` (tests, otro anfitrión) falla CERRADO: no borra", async () => {
+  const c = await armado()
+  const antes = archivo(c)
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, {})
+  assert.equal(r.ok, false, JSON.stringify(r))
+  assert.equal(r.codigo, "CARTEL_NO_DISPONIBLE")
+  assert.match(r.resultado, /^NO SE APLICÓ NADA — no puedo mostrar el cartel/)
+  assert.equal(archivo(c), antes)
+})
+
+test("H13: si la configuración deniega el cartel, o el cartel falla, no se borra y se dice por qué", async () => {
+  const c = await armado()
+  const antes = archivo(c)
+  const denegado = cartel(() => {
+    throw Object.assign(new Error("The user has specified a rule which prevents you from using this specific tool call."), { _tag: "PermissionDeniedError" })
+  })
+  let r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: denegado.ask })
+  assert.equal(r.codigo, "CARTEL_DENEGADO")
+  assert.match(r.resultado, /"Vas a borrar el proyecto entero\*": ask/)
+  const roto = cartel(() => {
+    throw new Error("se cayó el puente")
+  })
+  r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: roto.ask })
+  assert.equal(r.codigo, "CARTEL_FALLIDO")
+  assert.match(r.resultado, /se cayó el puente/)
+  assert.equal(archivo(c), antes)
+})
+
+test("H13: un proyecto ya vacío no muestra cartel: contesta PROYECTO_YA_VACIO como siempre", async () => {
+  const c = await conPlaca()
+  const k = cartel(() => undefined)
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: 1 }, c.dir, { ask: k.ask })
+  assert.equal(r.codigo, "PROYECTO_YA_VACIO")
+  assert.equal(k.pedidos.length, 0)
+})
+
+test("H13: con una baseRevision vieja no se le pregunta al docente por algo que no se va a poder hacer", async () => {
+  const c = await armado()
+  const k = cartel(() => undefined)
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision - 1 }, c.dir, { ask: k.ask })
+  assert.equal(r.resultado, "NO SE APLICÓ NADA — el proyecto cambió; volvé a leer")
+  assert.equal(k.pedidos.length, 0)
+})
+
+test("H13: si el proyecto cambia mientras el cartel está abierto, el sí no borra lo nuevo", async () => {
+  // Lo aprobado es lo que había al mostrar el cartel. Si alguien cambia el proyecto en el medio,
+  // el Engine rechaza el lote por revisión vieja.
+  const c = await armado()
+  const k = cartel(async () => {
+    const r = await llamar({ accion: "aplicar", idProyecto: c.idProyecto, baseRevision: c.revision, operaciones: [{ tipo: "AgregarComponente", payload: { tipo: "led" } }] }, c.dir)
+    assert.equal(r.ok, true, JSON.stringify(r))
+  })
+  const r = await llamar({ accion: "vaciar", idProyecto: c.idProyecto, baseRevision: c.revision }, c.dir, { ask: k.ask })
+  assert.equal(r.ok, false, JSON.stringify(r))
+  assert.equal(r.resultado, "NO SE APLICÓ NADA — el proyecto cambió; volvé a leer")
+  assert.equal(enDisco(c).componentes.length, 4)
+})
+
+test("H13: el texto del cartel usa singular y plural según la cuenta", async () => {
+  const { preguntaParaVaciar } = await import(join(REPO, "opencode/tool/proyecto-fisico.ts"))
+  const de = (n) => Array.from({ length: n }, () => ({}))
+  assert.equal(preguntaParaVaciar({ componentes: de(2), conexiones: de(0), comportamientos: de(3) }), "Vas a borrar el proyecto entero: 2 piezas, 0 cables y 3 reglas. No queda copia. ¿Lo borro?")
 })
