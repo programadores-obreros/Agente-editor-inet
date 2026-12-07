@@ -222,9 +222,54 @@ function construirSobres(operacionesCrudas: readonly OperacionCruda[], baseRevis
 
 /** Proyección del motivo para el agente (§3.1): código, severidad, clasificación,
  * entidad y la explicación determinista — NUNCA `datos` crudo (el agente explica con
- * el texto de `explicacion`, no infiere causas del dato interno). */
+ * el texto de `explicacion`, no infiere causas del dato interno). Única excepción,
+ * por lista blanca: `arreglo` (H10, ver `arregloParaAgente`). */
 function proyectarMotivoParaAgente(motivo: MotivoVista) {
-  return { codigo: motivo.codigo, severidad: motivo.severidad, clasificacion: motivo.clasificacion ?? null, entidad: motivo.entidad ?? null, explicacion: motivo.explicacion }
+  const base = { codigo: motivo.codigo, severidad: motivo.severidad, clasificacion: motivo.clasificacion ?? null, entidad: motivo.entidad ?? null, explicacion: motivo.explicacion }
+  const arreglo = arregloParaAgente(motivo.datos)
+  return arreglo === undefined ? base : { ...base, arreglo }
+}
+
+/**
+ * H10 (notebook, 2026-12-06): el modelo se trabó armando la llave del buzzer porque el texto decía
+ * la causa («la pata − va sólo al colector y al ánodo») pero no QUÉ cable sobraba. El motivo del
+ * Engine lo sabe (`falta`/`sobra`/`sobraUnoDe`, `CableDeLlave` en catalogo.ts); acá se le pasa al
+ * agente SÓLO eso, por lista blanca: esas tres claves, cada punta con `componente`/`tipo`/`terminal`/
+ * `rol` como texto corto, y un tope de cables por lista. El resto de `datos` sigue sin salir: nada de
+ * lo que escribe el alumno viaja por acá, sólo ids de instancia y nombres del catálogo. Sin ningún
+ * cable que decir, el motivo queda exactamente como antes (sin `arreglo`).
+ */
+const CLAVES_DE_ARREGLO = ["falta", "sobra", "sobraUnoDe"] as const
+const CLAVES_DE_PUNTA = ["componente", "tipo", "terminal", "rol"] as const
+const MAXIMO_CABLES_POR_LISTA = 8
+const MAXIMO_LARGO_DE_CAMPO = 64
+type CableParaAgente = { readonly desde: Readonly<Record<string, string>>; readonly hasta: Readonly<Record<string, string>> }
+
+function puntaParaAgente(punta: unknown): Record<string, string> | undefined {
+  if (punta === null || typeof punta !== "object") return undefined
+  const salida: Record<string, string> = {}
+  for (const clave of CLAVES_DE_PUNTA) {
+    const valor = (punta as Record<string, unknown>)[clave]
+    if (typeof valor === "string" && valor.length > 0 && valor.length <= MAXIMO_LARGO_DE_CAMPO) salida[clave] = valor
+  }
+  return typeof salida.tipo === "string" ? salida : undefined
+}
+
+function arregloParaAgente(datos: unknown): Partial<Record<(typeof CLAVES_DE_ARREGLO)[number], readonly CableParaAgente[]>> | undefined {
+  if (datos === null || typeof datos !== "object") return undefined
+  const arreglo: Partial<Record<(typeof CLAVES_DE_ARREGLO)[number], readonly CableParaAgente[]>> = {}
+  for (const clave of CLAVES_DE_ARREGLO) {
+    const lista = (datos as Record<string, unknown>)[clave]
+    if (!Array.isArray(lista)) continue
+    const cables = lista.slice(0, MAXIMO_CABLES_POR_LISTA).flatMap((c: unknown): CableParaAgente[] => {
+      if (c === null || typeof c !== "object") return []
+      const desde = puntaParaAgente((c as Record<string, unknown>).desde)
+      const hasta = puntaParaAgente((c as Record<string, unknown>).hasta)
+      return desde && hasta ? [{ desde, hasta }] : []
+    })
+    if (cables.length > 0) arreglo[clave] = cables
+  }
+  return Object.keys(arreglo).length > 0 ? arreglo : undefined
 }
 
 /**
@@ -423,7 +468,7 @@ export default tool({
 Para no adivinar ids: llamá \`leer\` primero: trae el vocabulario válido (placas, componentes, terminales, ejemplos).
 
 Cuatro \`accion\`:
-- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
+- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano (y, cuando el motivo sabe qué cable arreglar, \`arreglo\`: \`falta\`/\`sobra\`/\`sobraUnoDe\`, cada cable con sus dos puntas; una punta sin \`terminal\` ni \`rol\` es cualquier pata de esa pieza), MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
 - \`simular\`: dry-run — nunca persiste, nunca sube la revisión, sólo anticipa qué pasaría.
 - \`aplicar\`: commitea de verdad, todo o nada (una transacción atómica: o entran TODAS las operaciones del lote, o ninguna).
 - \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
