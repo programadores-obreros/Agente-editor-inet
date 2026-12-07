@@ -222,9 +222,79 @@ function construirSobres(operacionesCrudas: readonly OperacionCruda[], baseRevis
 
 /** Proyección del motivo para el agente (§3.1): código, severidad, clasificación,
  * entidad y la explicación determinista — NUNCA `datos` crudo (el agente explica con
- * el texto de `explicacion`, no infiere causas del dato interno). */
+ * el texto de `explicacion`, no infiere causas del dato interno). Única excepción,
+ * por lista blanca: `arreglo` (H10, ver `arregloParaAgente`), más una nota fija por\n * requisito sólo para el modelo (`notaParaElModelo`, ver `NOTA_PARA_EL_MODELO_POR_REQUISITO`). */
 function proyectarMotivoParaAgente(motivo: MotivoVista) {
-  return { codigo: motivo.codigo, severidad: motivo.severidad, clasificacion: motivo.clasificacion ?? null, entidad: motivo.entidad ?? null, explicacion: motivo.explicacion }
+  const base = { codigo: motivo.codigo, severidad: motivo.severidad, clasificacion: motivo.clasificacion ?? null, entidad: motivo.entidad ?? null, explicacion: motivo.explicacion }
+  const arreglo = arregloParaAgente(motivo.datos)
+  const requisito = motivo.codigo === "REQUISITO_INSATISFECHO" ? (motivo.datos as Record<string, unknown> | undefined)?.requisito : undefined
+  const nota = typeof requisito === "string" ? NOTA_PARA_EL_MODELO_POR_REQUISITO[requisito] : undefined
+  return { ...base, ...(arreglo === undefined ? {} : { arreglo }), ...(nota === undefined ? {} : { notaParaElModelo: nota }) }
+}
+
+/**
+ * H10, confirmado en la notebook (2026-12-06), palabras del modelo: «cuando intento conectar la
+ * resistencia a la pata del buzzer (que es donde va el pin), lo rechaza por la primera regla; y si no
+ * la conecto ahí, lo rechaza por la segunda». Creía que el pin es una pata física de la que sale un
+ * cable a la resistencia. Esta nota es SÓLO para el modelo (no es texto para el alumno) y dice lo que
+ * hace el núcleo, nada más:
+ * - `defectoDeTransistor` (nucleo/catalogo.ts): la base toca exactamente una resistencia y nada más;
+ *   esa resistencia tiene una pata en la base y nada más ahí, y la OTRA pata sin ninguna conexión
+ *   (si no, «resistencia-de-base-sin-pata-libre»); las patas se buscan por quién las toca, `a` y `b`
+ *   valen igual.
+ * - `evaluarLlave`: la pata de control toca sólo el colector de un transistor y el ánodo de un diodo
+ *   (si no, «pata-de-control-con-otra-conexion»).
+ * - La vista (`snapshot-a-vista.ts`) dibuja el cable del GPIO de la placa a la punta libre de la
+ *   resistencia, no a la pata de la carga (verificado el 2026-12-06 con la resistencia al revés).
+ * Por requisito, no por pieza: vale para toda carga que pida la llave.
+ */
+const NOTA_DE_LA_LLAVE =
+  "En esta llave, el pin que se asigna a la pata de control de la carga es, físicamente, la punta libre de la resistencia de base: el cable del GPIO de la placa llega ahí solo, sin ninguna conexión en el proyecto. Esa punta no se une a nada, tampoco a la pata de la carga. La otra punta de la resistencia (cualquiera de las dos, a o b) va a la base del transistor y a nada más. La pata de control de la carga se une sólo al colector del transistor y al ánodo del diodo."
+const NOTA_PARA_EL_MODELO_POR_REQUISITO: Readonly<Record<string, string>> = Object.freeze({
+  "llave-transistor": NOTA_DE_LA_LLAVE,
+  "diodo-de-rueda-libre": NOTA_DE_LA_LLAVE,
+})
+
+/**
+ * H10 (notebook, 2026-12-06): el modelo se trabó armando la llave del buzzer porque el texto decía
+ * la causa («la pata − va sólo al colector y al ánodo») pero no QUÉ cable sobraba. El motivo del
+ * Engine lo sabe (`falta`/`sobra`/`sobraUnoDe`, `CableDeLlave` en catalogo.ts); acá se le pasa al
+ * agente SÓLO eso, por lista blanca: esas tres claves, cada punta con `componente`/`tipo`/`terminal`/
+ * `rol` como texto corto, y un tope de cables por lista. El resto de `datos` sigue sin salir: nada de
+ * lo que escribe el alumno viaja por acá, sólo ids de instancia y nombres del catálogo. Sin ningún
+ * cable que decir, el motivo queda exactamente como antes (sin `arreglo`).
+ */
+const CLAVES_DE_ARREGLO = ["falta", "sobra", "sobraUnoDe"] as const
+const CLAVES_DE_PUNTA = ["componente", "tipo", "terminal", "rol"] as const
+const MAXIMO_CABLES_POR_LISTA = 8
+const MAXIMO_LARGO_DE_CAMPO = 64
+type CableParaAgente = { readonly desde: Readonly<Record<string, string>>; readonly hasta: Readonly<Record<string, string>> }
+
+function puntaParaAgente(punta: unknown): Record<string, string> | undefined {
+  if (punta === null || typeof punta !== "object") return undefined
+  const salida: Record<string, string> = {}
+  for (const clave of CLAVES_DE_PUNTA) {
+    const valor = (punta as Record<string, unknown>)[clave]
+    if (typeof valor === "string" && valor.length > 0 && valor.length <= MAXIMO_LARGO_DE_CAMPO) salida[clave] = valor
+  }
+  return typeof salida.tipo === "string" ? salida : undefined
+}
+
+function arregloParaAgente(datos: unknown): Partial<Record<(typeof CLAVES_DE_ARREGLO)[number], readonly CableParaAgente[]>> | undefined {
+  if (datos === null || typeof datos !== "object") return undefined
+  const arreglo: Partial<Record<(typeof CLAVES_DE_ARREGLO)[number], readonly CableParaAgente[]>> = {}
+  for (const clave of CLAVES_DE_ARREGLO) {
+    const lista = (datos as Record<string, unknown>)[clave]
+    if (!Array.isArray(lista)) continue
+    const cables = lista.slice(0, MAXIMO_CABLES_POR_LISTA).flatMap((c: unknown): CableParaAgente[] => {
+      if (c === null || typeof c !== "object") return []
+      const desde = puntaParaAgente((c as Record<string, unknown>).desde)
+      const hasta = puntaParaAgente((c as Record<string, unknown>).hasta)
+      return desde && hasta ? [{ desde, hasta }] : []
+    })
+    if (cables.length > 0) arreglo[clave] = cables
+  }
+  return Object.keys(arreglo).length > 0 ? arreglo : undefined
 }
 
 /**
@@ -423,7 +493,7 @@ export default tool({
 Para no adivinar ids: llamá \`leer\` primero: trae el vocabulario válido (placas, componentes, terminales, ejemplos).
 
 Cuatro \`accion\`:
-- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano, MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
+- \`leer\`: snapshot resumido — revisión, componentes (id/tipo/nombre/rol/pines/descripcionPines) y los motivos vigentes con su explicación en texto llano (y, cuando el motivo sabe qué cable arreglar, \`arreglo\`: \`falta\`/\`sobra\`/\`sobraUnoDe\`, cada cable con sus dos puntas; una punta sin \`terminal\` ni \`rol\` es cualquier pata de esa pieza; y \`notaParaElModelo\` con cómo se arma esa pieza en el proyecto), MÁS \`vocabulario\` (placas/componentes/terminales/operaciones de ejemplo, derivados del catálogo real) y \`condicionesNumericas\` (los comparadores, y para cada sensor del proyecto y cada tipo del catálogo sus capacidades medibles con etiqueta, magnitud, unidades, unidad canónica, rango y si se pueden usar: los datos para armar una regla con un número, nunca escritos a mano), y \`generabilidad\` (por placa, componente, capacidad y acción: si llega hoy a un programa compilable con \`programa\`, en qué placas —\`generableEn\`— y, si no, el \`CODEGEN_*\` o el problema de admisión que lo impide).
 - \`simular\`: dry-run — nunca persiste, nunca sube la revisión, sólo anticipa qué pasaría.
 - \`aplicar\`: commitea de verdad, todo o nada (una transacción atómica: o entran TODAS las operaciones del lote, o ninguna).
 - \`vaciar\`: EMPEZAR DE NUEVO. Quita TODAS las reglas, los cables y las piezas del proyecto en una sola transacción (todo o nada) y deja la placa como estaba. Sólo pide \`baseRevision\`; las operaciones las arma la tool a partir de lo que hay, no las mandes vos. **No guarda copia: lo que había se pierde.** Usala SÓLO después de que la persona haya dicho que sí a empezar de nuevo, habiéndole avisado que el proyecto actual se borra.
