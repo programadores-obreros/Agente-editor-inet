@@ -301,7 +301,47 @@ export const HCSR04: ComponenteDatos = {
   compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
 }
 
-export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04]
+// ── servo-sg90 ──────────────────────────────────────────────────────────────────────
+// CK-SERVO (revisión eléctrica humana de Alejandro Palestrini, 2026-12-03; fuentes: TowerPro,
+// página del producto SG90, con sus respuestas a compradores; Kjell & Company, hoja del artículo
+// 87897; y la hoja sin firma «SG90 9 g Micro Servo». No hay hoja formal del fabricante: deuda
+// SERVO-FUENTE-01). Modelo pedagógico: el micro servo SG90 de 9 g, tres cables y 180° nominales.
+// El fabricante avisa que circulan copias: la pieza del aula puede serlo (deuda SERVO-COPIA-01).
+// - Rojo al riel de 5 V (`V5`): 4,8 a 6 V. Marrón a GND.
+// - Naranja (señal): la placa le manda un pulso, así que el pin es SALIDA y tiene que poder
+//   generar esa señal (`requierePwm`). El servo no entrega tensión por ese cable (inferido: es
+//   una entrada de control), por eso NO declara `nivelDeSalida` ni pide adaptación de nivel.
+// - Dos posiciones, en grados, de 0 a 180: la de trabajo (acción `mover`) y la de reposo
+//   (`volver`). El recorrido real está en conflicto entre fuentes (TowerPro responde «0 a 150°
+//   salvo que se indique») y no se midió: «180°» puede quedar corto (deuda SERVO-RECORRIDO-01).
+// - Un solo servo por proyecto y un aviso de alimentación: el consumo está en conflicto entre
+//   fuentes («0,5 A a 2 A» según TowerPro, que recomienda fuente externa; menos de 600 mA según
+//   Kjell), no se midió y no hay dato de cuánto entrega VIN. Es un límite declarado por decisión
+//   del dueño, no una garantía (deuda SERVO-CORRIENTE-01).
+// - Hasta el corte de código no tiene escritura en el generador: la pieza queda NO GENERABLE.
+const ANGULO_DEL_SERVO = { min: { valor: 0, unidad: "grado", magnitud: "angulo" }, max: { valor: 180, unidad: "grado", magnitud: "angulo" } } as const
+export const SERVO_SG90: ComponenteDatos = {
+  id: "servo-sg90",
+  clase: "actuador",
+  terminales: [
+    { id: "vcc", rol: "alimentacion", electrica: "riel-fijo", destinoFijo: "V5" },
+    { id: "senal", rol: "senal", electrica: "digital", direccion: "salida", requierePwm: true },
+    { id: "gnd", rol: "tierra", electrica: "riel-fijo", destinoFijo: "GND" },
+  ],
+  capacidades: [],
+  requisitos: [],
+  acciones: ["mover", "volver"],
+  propiedades: [
+    { id: "posicionDeTrabajo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "mover" },
+    { id: "posicionDeReposo", magnitud: "angulo", unidad: "grado", rango: ANGULO_DEL_SERVO, estadoDe: "volver" },
+  ],
+  maximoPorProyecto: 1,
+  avisos: ["alimentacion-no-garantizada"],
+  // La validez eléctrica por placa sale de la revisión por par, no de esta lista (ver `INTERRUPTOR`).
+  compatibilidades: { placas: ["esp32-devkit-v1", "arduino-uno"] },
+}
+
+export const COMPONENTES_CATALOGO_MINIMO: readonly ComponenteDatos[] = [LED, RESISTENCIA, PULSADOR, DHT22, NTC, INTERRUPTOR, DHT11, HCSR04, SERVO_SG90]
 
 // Sólo °C↔°F (T_diseno_consolidado.md §4.1: "unidades? ... sólo °C↔°F"). Ningún
 // componente shippeado usa Fahrenheit hoy — esta conversión existe para que la rama B
@@ -337,4 +377,10 @@ export const CONVERSIONES_UNIDAD_MINIMAS: readonly ConversionUnidad[] = [
 // requisito `adaptacion-nivel`. Cambio MENOR, mismo criterio que 2.2.0 y 2.4.0: se suma un tipo sin
 // cambiar el significado de los existentes (ninguna pieza anterior declara los campos nuevos). Los
 // proyectos 2.4.0 lo ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
-export const VERSION_CATALOGO_MINIMO = "2.5.0"
+// 2.6.0 — CK-SERVO: se agrega `servo-sg90` con las acciones complementarias `mover` ↔ `volver` en el
+// registro, la magnitud `angulo` en `grado`, y tres campos nuevos de la pieza que entran al hash:
+// `propiedades` (las dos posiciones), `maximoPorProyecto` y `avisos`. Cambio MENOR, mismo criterio
+// que 2.2.0, 2.4.0 y 2.5.0: se suma un tipo sin cambiar el significado de los existentes (ninguna
+// pieza anterior declara los campos nuevos ni ofrece las acciones nuevas). Los proyectos 2.5.0 lo
+// ven con `CATALOGO_CAMBIO_DETECTADO` (informativo; `createdWith` no se reescribe).
+export const VERSION_CATALOGO_MINIMO = "2.6.0"
