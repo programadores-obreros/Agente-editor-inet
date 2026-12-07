@@ -113,7 +113,10 @@ const delRequisito = (p, entidad = "cmp-0") =>
       assert.equal(m.severidad, "blocking")
       assert.equal(m.clasificacion, "representable")
       assert.equal(m.categoria, "componente")
-      const { componente, requisito, terminal, esperado, resistenciaDeBase, valor, ...resto } = m.datos
+      // H10 (2026-12-06): `falta`/`sobra`/`sobraUnoDe` (qué cable arreglar) se sacan acá: este archivo
+      // mira la CAUSA; el cable de cada causa lo mira `llave-resistencia-simetrica.test.mjs`.
+      const { componente, requisito, terminal, esperado, resistenciaDeBase, valor, falta, sobra, sobraUnoDe, ...resto } = m.datos
+      for (const lista of [falta, sobra, sobraUnoDe]) assert.ok(Array.isArray(lista), "falta/sobra/sobraUnoDe van siempre, aunque vacías")
       assert.equal(componente, CARGA)
       assert.equal(terminal, "llave")
       assert.equal(esperado, requisito === "llave-transistor" ? "transistor-pn2222a" : "diodo-1n4007")
