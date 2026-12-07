@@ -71,3 +71,26 @@ test("ARR-2 un motivo sin cables que decir queda igual que antes: sin `arreglo`,
   assert.ok(leido.motivos.length > 0, `control: hace falta algún motivo para mirar: ${JSON.stringify(leido)}`)
   for (const m of leido.motivos) assert.deepEqual(Object.keys(m).sort(), ["clasificacion", "codigo", "entidad", "explicacion", "severidad"], JSON.stringify(m))
 })
+
+// H10, confirmado en la notebook: el modelo dijo «cuando intento conectar la resistencia a la pata del
+// buzzer (que es donde va el pin), lo rechaza por la primera regla; y si no la conecto ahí, lo rechaza
+// por la segunda». Creía que el pin es una pata de la que sale un cable. La nota fija le dice cómo es.
+// Mutación verificada: sacar la nota del mapa por requisito → ARR-3 en rojo.
+const NOTA =
+  "En esta llave, el pin que se asigna a la pata de control de la carga es, físicamente, la punta libre de la resistencia de base: el cable del GPIO de la placa llega ahí solo, sin ninguna conexión en el proyecto. Esa punta no se une a nada, tampoco a la pata de la carga. La otra punta de la resistencia (cualquiera de las dos, a o b) va a la base del transistor y a nada más. La pata de control de la carga se une sólo al colector del transistor y al ánodo del diodo."
+
+test("ARR-3 todo REQUISITO_INSATISFECHO de la llave (transistor o diodo) le lleva al modelo la nota fija de dónde está el pin; el texto para el alumno no la incluye", async () => {
+  const { simulado, leido, ids } = await buzzerConLlave({ trampa: true })
+  for (const [paso, r] of Object.entries({ simulado, leido })) {
+    const m = r.motivos.find((x) => x.codigo === "REQUISITO_INSATISFECHO" && x.entidad?.id === ids.buzzer)
+    assert.equal(m.notaParaElModelo, NOTA, paso)
+    assert.ok(!String(m.explicacion).includes("punta libre"), `${paso}: la nota no se mete en el texto del alumno`)
+  }
+  // También desde el diodo: el buzzer solo, sin llave ni diodo, da los dos requisitos.
+  const c = { dir: nuevoDir("arreglo"), idProyecto: nuevoIdProyecto("arreglo") }
+  const r = await llamar({ accion: "aplicar", idProyecto: c.idProyecto, baseRevision: 0, operaciones: [{ tipo: "SetPlaca", payload: { placa: "esp32-devkit-v1" } }, { tipo: "AgregarComponente", payload: { tipo: "buzzer-activo-5v" } }] }, c.dir)
+  assert.equal(r.ok, true, JSON.stringify(r))
+  const deLaLlave = (await llamar({ accion: "leer", idProyecto: c.idProyecto }, c.dir)).motivos.filter((x) => x.codigo === "REQUISITO_INSATISFECHO")
+  assert.equal(deLaLlave.length, 2, JSON.stringify(deLaLlave))
+  for (const m of deLaLlave) assert.equal(m.notaParaElModelo, NOTA)
+})
